@@ -1,8 +1,12 @@
 # cve_prioritizer_serve
 
 A read-only HTTP API that answers "which of these CVEs should I patch
-first?" from a local snapshot of NVD, EPSS and CISA KEV data. A companion
-web page lives in the [cve_prioritizer_view](https://github.com/karup/cve_prioritizer_view)
+first?" from a local snapshot of NVD, EPSS and CISA KEV data. The work is
+done by the library `cve_prioritizer_lib` (snapshot, refresh, scoring,
+facts, decision table, plugins); `cve_prioritizer_serve` is a thin HTTP
+layer over it, and the library works on its own, without a web server. A
+companion web page lives in the
+[cve_prioritizer_view](https://github.com/karup/cve_prioritizer_view)
 repository and is served with `--site`. To get daily updates, run the
 server with `--auto-refresh`: it refreshes the snapshot in the background
 whenever it is over 24 h old.
@@ -29,8 +33,8 @@ git clone https://github.com/karup/cve_prioritizer_view
 cd cve_prioritizer_serve
 python -m venv .venv
 .venv\Scripts\python -m pip install -e ..\CVE_Prioritizer
-.venv\Scripts\python -m pip install -e .
-.venv\Scripts\python -m cve_prioritizer_serve.refresh
+.venv\Scripts\python -m pip install -e .\lib -e .\api
+.venv\Scripts\python -m cve_prioritizer_lib refresh
 .venv\Scripts\python -m cve_prioritizer_serve --site ..\cve_prioritizer_view\site
 ```
 
@@ -46,8 +50,8 @@ git clone https://github.com/karup/cve_prioritizer_view
 cd cve_prioritizer_serve
 python3 -m venv .venv
 .venv/bin/python -m pip install -e ../CVE_Prioritizer
-.venv/bin/python -m pip install -e .
-.venv/bin/python -m cve_prioritizer_serve.refresh
+.venv/bin/python -m pip install -e ./lib -e ./api
+.venv/bin/python -m cve_prioritizer_lib refresh
 .venv/bin/python -m cve_prioritizer_serve --site ../cve_prioritizer_view/site
 ```
 
@@ -57,7 +61,7 @@ refresh step has completed.
 Notes on the first run:
 
 - For a small development build instead of the full snapshot:
-  `python -m cve_prioritizer_serve.refresh --years 2024 --data-dir data-test`.
+  `python -m cve_prioritizer_lib refresh --years 2024 --data-dir data-test`.
 
 - The refresh downloads about 300 MB of public feeds and takes a few
   minutes (measured: about 95 s on a fast connection). It writes the
@@ -132,7 +136,7 @@ Request bodies are limited to 1 MiB. Responses over 1 KB are gzipped.
 Every response carries security headers; API responses get
 `Cache-Control: no-store`.
 
-## API
+## Use the API
 
 The contract is in [docs/api-contract.md](docs/api-contract.md). Endpoints
 under `/api/v1`: `GET /health`, `GET /meta`, `POST /score`,
@@ -171,6 +175,40 @@ Shortened answer:
 Every valid unique ID gets exactly one row, in request order, even when
 the snapshot does not know it. Malformed ids are listed under `invalid`
 and get no row.
+
+## Use the library
+
+The HTTP API is a thin layer over `cve_prioritizer_lib`. Other projects
+use the library without a web server, and an MCP server will be a second
+thin layer on it. The front door:
+
+```python
+from cve_prioritizer_lib import Library, Settings
+
+lib = Library(Settings(data_dir="data"))  # or Settings.from_env()
+lib.refresh(log=print)                    # build the snapshot once
+
+answer = lib.score(cves=["CVE-2021-44228"], facts=True)
+for row in answer["results"]:
+    print(row["cve"], row["priority"], row["reason"])
+
+lib.close()
+```
+
+The answers are the same dicts the API serves, ready for JSON: also
+`lib.health()`, `lib.meta()`, `lib.environment()`, `lib.sources()`,
+`lib.products("nginx", limit=5)`, `lib.cve("CVE-2021-44228")` and
+`lib.lookup(systems=[...])`. `lib.run(name, values)` takes plain values
+(also as text, because a query string has nothing else), checks them
+against the operation's fields and calls it; `lib.operations()` is the
+table of what the library can do, and `operation.json_schema()` a JSON
+Schema of its input. Errors are `LibraryError(code, message)` with the
+codes of the contract; the library never names an HTTP status. Importing
+the library or making a `Library` starts nothing and reads no environment
+variable; only `Settings.from_env()` does.
+
+The example above is also a test file (`lib/tests/test_readme_library.py`
+runs it against a small snapshot), so it keeps working.
 
 ## Which CVEs affect what I run
 
@@ -237,10 +275,10 @@ groups and the file parsers. It works without a snapshot and carries an ETag,
 so the page revalidates it with a 304.
 
 The table and the building blocks are data in
-`src/cve_prioritizer_serve/environment/`, with a guide (`README.md` there).
-After a change, run:
+`lib/src/cve_prioritizer_lib/environment/`, with a guide (`README.md`
+there). After a change, run:
 
-    python -m cve_prioritizer_serve check-environment
+    python -m cve_prioritizer_lib check-environment
 
 It checks every field, runs the `stops` examples through the rules and reports
 every problem at once.
@@ -324,7 +362,7 @@ name it `owners:OwnerPlugin` in `THREAT_PLUGINS`:
 ```python
 # owners.py: put it somewhere on PYTHONPATH, then use
 # THREAT_PLUGINS=owners:OwnerPlugin
-import cve_prioritizer_serve.plugins as plugins
+import cve_prioritizer_lib.plugins as plugins
 
 
 class OwnerPlugin(plugins.Plugin):
@@ -344,7 +382,7 @@ class OwnerPlugin(plugins.Plugin):
                 yield cve_id.strip(), {"owner": owner.strip()}
 ```
 
-The example above is also a test file (`tests/test_readme_plugin.py`
+The example above is also a test file (`lib/tests/test_readme_plugin.py`
 runs it), so it keeps working. The `owners.txt` it opens is looked for in
 the folder the server (or the refresh) was started from; put it there or
 give an absolute path.
@@ -389,13 +427,16 @@ bodies or CVE lists are never logged.
 ## Development
 
 ```
-.venv\Scripts\python -m pip install -e .[dev]
+.venv\Scripts\python -m pip install -e ..\CVE_Prioritizer
+.venv\Scripts\python -m pip install -e ".\lib[dev]" -e ".\api[dev]"
 .venv\Scripts\python -m pytest
 ```
 
-Tests use inline fixtures and never touch the network. See
-[CONTRIBUTING.md](CONTRIBUTING.md) for the rules that matter, and
-[SECURITY.md](SECURITY.md) for reporting vulnerabilities.
+The two suites run from the repository root: the library tests are in
+`lib/tests`, the API tests in `api/tests`. Tests use inline fixtures and
+never touch the network. See [CONTRIBUTING.md](CONTRIBUTING.md) for the
+rules that matter, and [SECURITY.md](SECURITY.md) for reporting
+vulnerabilities.
 
 ## Third-party licences
 

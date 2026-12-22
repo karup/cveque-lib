@@ -1,0 +1,51 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cve_prioritizer_lib"
+version = "0.1.0"
+description = "CVE prioritization library: snapshot store, refresh, scoring, facts and the decision table"
+license = "BSD-3-Clause"
+requires-python = ">=3.11"
+authors = [{ name = "cve_prioritizer contributors" }]
+keywords = ["CVE", "CVSS", "EPSS", "KEV", "vulnerability"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: System Administrators",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Security",
+]
+# No web framework here: the library works without one and the HTTP API is a
+# thin layer on top (cve_prioritizer_serve).
+dependencies = [
+    "requests>=2.34",
+    "ijson>=3.6",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=9.2"]
+
+[project.urls]
+Homepage = "https://github.com/karup/cve_prioritizer_serve"
+Repository = "https://github.com/karup/cve_prioritizer_serve"
+Issues = "https://github.com/karup/cve_prioritizer_serve/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+# The environment data ships with the package: the decision table, the
+# entities and the parsers are read at start and served by the API.
+[tool.setuptools.package-data]
+cve_prioritizer_lib = [
+    "environment/*.json",
+    "environment/parsers/*.json",
+    "environment/README.md",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

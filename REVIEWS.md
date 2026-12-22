@@ -3,6 +3,10 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: library and API apart, 2026-12-22
+
+The code split into `lib/` (package `cve_prioritizer_lib`: snapshot, refresh, scoring, facts, decision table, plugins and the operations table; no web framework, every answer a plain dict) and `api/` (package `cve_prioritizer_serve`: route table, one dispatcher, the error map, the HTTP middleware). The answers did not change: the 61 requests recorded before the split (`api/tests/fixtures/recorded_responses.json`) are byte-identical after it. Kept by tests: no library file imports a web name, and the library imports and answers in an interpreter where those names are blocked; only `rules.py` imports the core; the API imports only the public library names and names no table or CVE field; a test operation added to the operations table is served by the API with one line in the route table and its schema is valid JSON Schema. The library wheel installs with no web framework and the README example ran from it in a venv outside the repo: a full refresh (451,456 CVEs) and a scored row (`CVE-2021-44228 P1+`). 582 tests pass (341 library, 241 API), each suite alone and both together under 20 s; no network in any test.
+
 ## Unreleased: product and version lookup, 2026-12-22
 
 Self-review by the developer who wrote the code, then a maintainer review of the lookup; the five maintainer findings are in their own table below.

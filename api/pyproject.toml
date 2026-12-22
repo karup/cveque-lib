@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cve_prioritizer_serve"
+version = "0.1.0"
+description = "Read-only HTTP API over a local snapshot of NVD, EPSS and CISA KEV data"
+license = "BSD-3-Clause"
+requires-python = ">=3.11"
+authors = [{ name = "cve_prioritizer contributors" }]
+keywords = ["CVE", "CVSS", "EPSS", "KEV", "vulnerability"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: System Administrators",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Security",
+]
+dependencies = [
+    "cve_prioritizer_lib",
+    "fastapi>=0.168",
+    "uvicorn>=0.58",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=9.2", "httpx>=0.29"]
+
+[project.urls]
+Homepage = "https://github.com/karup/cve_prioritizer_serve"
+Repository = "https://github.com/karup/cve_prioritizer_serve"
+Issues = "https://github.com/karup/cve_prioritizer_serve/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

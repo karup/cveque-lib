@@ -46,4 +46,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the count it was measured against.
 - `GET /api/v1/environment` serves the CISA decision table and building
   blocks, with an ETag and 304 revalidation; the data ships in the package
-  and is checked by `python -m cve_prioritizer_serve check-environment`.
+  and is checked by `python -m cve_prioritizer_lib check-environment`.
+
+### Changed
+
+- The code split into a library and a thin API. `lib/` (package
+  `cve_prioritizer_lib`) does all the work: snapshot, refresh, scoring,
+  facts, decision table, plugins and the operations table; it has no web
+  framework and works without one. `api/` (package
+  `cve_prioritizer_serve`) only passes through: a route table, one
+  dispatcher, the error map and the HTTP middleware. The answers do not
+  change: the 61 recorded requests of
+  `api/tests/fixtures/recorded_responses.json` are byte-identical after
+  the split. `python -m cve_prioritizer_serve.refresh` is now
+  `python -m cve_prioritizer_lib refresh`, the checker is
+  `python -m cve_prioritizer_lib check-environment`, and the plugins
+  import from `cve_prioritizer_lib.plugins`. The library can be used
+  without a server: `from cve_prioritizer_lib import Library, Settings`.

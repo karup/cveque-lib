@@ -14,7 +14,7 @@ cd cve_prioritizer_serve
 python -m venv .venv
 .venv\Scripts\python -m pip install -e ..\CVE_Prioritizer   # Windows
 .venv/bin/python -m pip install -e ../CVE_Prioritizer       # macOS/Linux
-.venv\Scripts\python -m pip install -e .[dev]
+.venv\Scripts\python -m pip install -e ".\lib[dev]" -e ".\api[dev]"
 ```
 
 On macOS/Linux use `.venv/bin/python` for every command below.
@@ -25,15 +25,20 @@ On macOS/Linux use `.venv/bin/python` for every command below.
 .venv\Scripts\python -m pytest
 ```
 
-Tests never use the network. Downloads in tests go through a fake HTTP
-session, and all fixtures are inline. If you add a feature, add a test that
-fails without it.
+Both suites run from the repository root: the library tests are in
+`lib/tests`, the API tests in `api/tests`; each also runs alone
+(`.venv\Scripts\python -m pytest lib/tests`). Tests never use the network.
+Downloads in tests go through a fake HTTP session, and all fixtures are
+inline. If you add a feature, add a test that fails without it.
 
 No linter or formatter is configured; style is checked in review. To run
 the server locally for manual testing, follow the Quick start in README.md.
 
 ## Rules that matter to outsiders
 
+- The library (`lib/`, `cve_prioritizer_lib`) does all work; the API
+  (`api/`, `cve_prioritizer_serve`) only passes through. The API imports
+  only the public library names and names no database table or CVE field.
 - The API contract in `docs/api-contract.md` is fixed. Do not change request
   or response shapes in a pull request. Open an issue first; contract
   changes are decided before code.

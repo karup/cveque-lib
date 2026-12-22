@@ -1,0 +1,292 @@
+"""Tests for versions.py: comparison, the verdict table, best_of. No network."""
+
+import pytest
+
+from cve_prioritizer_lib import versions
+
+
+def row(**over):
+    """One affects row; every column the judge reads, at its empty value."""
+    base = {
+        "version": "",
+        "version_update": "",
+        "start": "",
+        "start_incl": 0,
+        "end": "",
+        "end_incl": 0,
+        "platform": 0,
+    }
+    base.update(over)
+    return base
+
+
+# ------------------------------------------------------------ compare_versions
+
+
+@pytest.mark.parametrize(
+    "a, b, expected",
+    [
+        ("1.1.1k", "1.1.1l", -1),
+        ("1.1.1l", "1.1.1k", 1),
+        ("9", "10", -1),
+        ("10", "9", 1),
+        ("1.0", "1.0.0", 0),
+        ("1.0.0", "1.0", 0),
+        ("16.1", "16.1-rc1", None),
+        ("16.1-rc1", "16.1", None),
+        ("10.3(3.4)", "10.3.3.4", 0),
+        ("10.3(3.4)", "10.3.4", -1),
+        ("10.3\\(3.4\\)", "10.3(3.4)", 0),
+        ("10.3(3.4)", "10.3(3.5)", -1),
+        ("", "1.0", None),
+        ("1.0", "", None),
+        ("", "", None),
+        ("*", "1.0", None),
+        ("-", "1.0", None),
+        ("1.0", "*", None),
+        (None, "1.0", None),
+        ("1.0", None, None),
+        (1.0, "1.0", None),
+        ("1.0", 1.0, None),
+        ("1.25.3", "1.25.3", 0),
+        ("1.26.3", "1.25.3", 1),
+        ("2.0-beta9", "2.0", None),
+        ("1.0", "1.0 ", 0),
+        (" 1.0", "1.0", 0),
+    ],
+)
+def test_compare_versions(a, b, expected):
+    assert versions.compare_versions(a, b) == expected
+
+
+def test_compare_versions_is_symmetric():
+    for a, b in [("9", "10"), ("1.1.1k", "1.1.1l"), ("16.1", "16.1-rc1")]:
+        first = versions.compare_versions(a, b)
+        second = versions.compare_versions(b, a)
+        assert first == -second if first is not None else second is None
+
+
+def test_compare_versions_refuses_more_digits_than_int_takes():
+    huge = "9" * 5000
+    assert versions.compare_versions(huge, "10") is None
+    assert versions.compare_versions("10", huge) is None
+    # the same text still compares equal to itself, without raising
+    assert versions.compare_versions(huge, huge) == 0
+    assert versions.compare_versions("9" * 4301, "9" * 4300 + "1") is None
+
+
+def test_normalize_version():
+    assert versions.normalize_version("1.25.3") == "1.25.3"
+    assert versions.normalize_version("  1.25.3  ") == "1.25.3"
+    assert versions.normalize_version("v1.25.3") == "1.25.3"
+    assert versions.normalize_version("V1.25.3") == "1.25.3"
+    assert versions.normalize_version("v") == "v"
+    assert versions.normalize_version("  v  9 ") == "v  9"
+    assert versions.normalize_version("") is None
+    assert versions.normalize_version("   ") is None
+    assert versions.normalize_version(None) is None
+    assert versions.normalize_version(7) is None
+
+
+# ------------------------------------------------------------------ the table
+
+
+def test_affected_exact_version():
+    verdict = versions.judge(row(version="1.25.3"), "1.25.3")
+    assert verdict == (versions.AFFECTED, None, None)
+
+
+def test_affected_inside_a_range_with_fixed_in():
+    verdict = versions.judge(
+        row(version="*", start="1.11.4", start_incl=1, end="1.26.3", end_incl=0),
+        "1.25.3",
+    )
+    assert verdict == (versions.AFFECTED, None, "1.26.3")
+
+
+def test_affected_when_the_row_means_all_versions():
+    assert versions.judge(row(version="*"), "1.0") == (versions.AFFECTED, None, None)
+    assert versions.judge(row(version=""), "1.0") == (versions.AFFECTED, None, None)
+
+
+def test_affected_without_any_version_given_for_all_versions():
+    # the row decides on its own; no version was needed
+    assert versions.judge(row(version="*"), None) == (versions.AFFECTED, None, None)
+
+
+def test_maybe_platform():
+    verdict = versions.judge(
+        row(version="*", start="1.0", start_incl=1, platform=1), "1.5"
+    )
+    assert verdict == (versions.MAYBE, versions.WHY_PLATFORM, None)
+
+
+def test_maybe_update_the_version_text_does_not_end_with():
+    verdict = versions.judge(row(version="*", version_update="sp1"), "2003")
+    assert verdict == (versions.MAYBE, versions.WHY_UPDATE, None)
+
+
+def test_update_star_and_dash_name_no_update():
+    assert versions.judge(row(version="*", version_update="*"), "2003") == (
+        versions.AFFECTED,
+        None,
+        None,
+    )
+    assert versions.judge(row(version="*", version_update="-"), "2003") == (
+        versions.AFFECTED,
+        None,
+        None,
+    )
+
+
+def test_version_that_ends_with_the_update_is_affected():
+    verdict = versions.judge(row(version="*", version_update="sp1"), "1.0-sp1")
+    assert verdict == (versions.AFFECTED, None, None)
+
+
+def test_maybe_version_when_the_row_has_no_version_information():
+    verdict = versions.judge(row(version="-"), "1.0")
+    assert verdict == (versions.MAYBE, versions.WHY_VERSION, None)
+
+
+def test_maybe_version_when_no_version_was_given():
+    assert versions.judge(row(version="1.25.3"), None) == (
+        versions.MAYBE,
+        versions.WHY_VERSION,
+        None,
+    )
+    assert versions.judge(row(start="1.0", start_incl=1, end="2.0"), None) == (
+        versions.MAYBE,
+        versions.WHY_VERSION,
+        None,
+    )
+
+
+def test_maybe_version_when_the_versions_cannot_be_compared():
+    verdict = versions.judge(row(version="16.1"), "16.1-rc1")
+    assert verdict == (versions.MAYBE, versions.WHY_VERSION, None)
+
+
+def test_no_when_outside_the_range():
+    verdict = versions.judge(
+        row(version="*", start="1.11.4", start_incl=1, end="1.26.3", end_incl=0),
+        "1.27.0",
+    )
+    assert verdict == (versions.NO, None, None)
+
+
+def test_no_when_the_exact_version_differs():
+    assert versions.judge(row(version="1.2"), "1.25.3") == (versions.NO, None, None)
+
+
+def test_no_when_one_limit_says_outside_and_the_other_is_none():
+    verdict = versions.judge(row(start="3.0", start_incl=1, end="junk"), "2.0")
+    assert verdict == (versions.NO, None, None)
+
+
+def test_maybe_version_when_one_limit_cannot_be_compared():
+    verdict = versions.judge(row(start="1.0", start_incl=1, end="junk"), "2.0")
+    assert verdict == (versions.MAYBE, versions.WHY_VERSION, None)
+
+
+def test_start_excluding():
+    inside = row(start="1.0", start_incl=0, end="2.0", end_incl=0)
+    assert versions.judge(inside, "1.0") == (versions.NO, None, None)
+    assert versions.judge(inside, "1.1") == (versions.AFFECTED, None, "2.0")
+    assert versions.judge(inside, "2.0") == (versions.NO, None, None)
+
+
+def test_end_including():
+    inside = row(start="1.0", start_incl=1, end="2.0", end_incl=1)
+    assert versions.judge(inside, "2.0") == (versions.AFFECTED, None, None)
+    assert versions.judge(inside, "2.1") == (versions.NO, None, None)
+
+
+def test_a_range_wins_over_the_version_field_of_the_cpe():
+    # the criteria names 1.0 but the range is what NVD means here
+    verdict = versions.judge(
+        row(version="1.0", start="0.9", start_incl=1, end="2.0", end_incl=0), "1.5"
+    )
+    assert verdict == (versions.AFFECTED, None, "2.0")
+
+
+def test_platform_beats_update_and_version():
+    verdict = versions.judge(
+        row(version="*", version_update="sp1", platform=1), "1.0"
+    )
+    assert verdict == (versions.MAYBE, versions.WHY_PLATFORM, None)
+
+
+def test_update_beats_version():
+    verdict = versions.judge(row(version="*", version_update="sp1"), None)
+    assert verdict == (versions.MAYBE, versions.WHY_UPDATE, None)
+
+
+def test_fixed_in_is_only_from_an_excluding_end():
+    # an inclusive end names no fix: the first version outside is unknown
+    assert versions.judge(row(end="2.0", end_incl=1), "1.0") == (
+        versions.AFFECTED,
+        None,
+        None,
+    )
+    # an end that cannot be compared names no fix either
+    assert versions.judge(row(start="1.0", start_incl=1, end="junk"), "2.0") == (
+        versions.MAYBE,
+        versions.WHY_VERSION,
+        None,
+    )
+
+
+# -------------------------------------------------------------------- best_of
+
+
+def test_best_of_affected_beats_maybe_and_no():
+    judgements = [
+        versions.judge(row(version="1.0"), "1.0"),
+        versions.judge(row(version="2.0", platform=1), "1.0"),
+        versions.judge(row(version="3.0"), "1.0"),
+    ]
+    assert versions.best_of(judgements) == (versions.AFFECTED, None, None)
+
+
+def test_best_of_takes_the_first_reason_in_contract_order():
+    judgements = [
+        versions.judge(row(version="-"), "1.0"),  # maybe/version
+        versions.judge(row(version="*", version_update="sp1"), "1.0"),  # update
+        versions.judge(row(version="*", platform=1), "1.0"),  # platform
+    ]
+    assert versions.best_of(judgements) == (versions.MAYBE, versions.WHY_PLATFORM, None)
+
+
+def test_best_of_prefers_maybe_over_no():
+    judgements = [
+        versions.judge(row(version="9.0"), "1.0"),
+        versions.judge(row(version="*", platform=1), "1.0"),
+    ]
+    assert versions.best_of(judgements) == (versions.MAYBE, versions.WHY_PLATFORM, None)
+
+
+def test_best_of_no_when_every_row_is_no():
+    judgements = [versions.judge(row(version="9.0"), "1.0")]
+    assert versions.best_of(judgements) == (versions.NO, None, None)
+
+
+def test_best_of_fixed_in_is_the_smallest_one_that_is_newer():
+    judgements = [
+        versions.judge(row(end="1.26.3", end_incl=0, start="1.0", start_incl=1), "1.25.3"),
+        versions.judge(row(end="1.27.4", end_incl=0, start="1.27.0", start_incl=1), "1.25.3"),
+    ]
+    # the second row is outside the range for 1.25.3, so only the first fixes
+    assert versions.best_of(judgements) == (versions.AFFECTED, None, "1.26.3")
+
+
+def test_best_of_fixed_in_picks_the_smallest_of_several_matches():
+    judgements = [
+        versions.judge(row(end="2.0", end_incl=0, start="1.0", start_incl=1), "1.5"),
+        versions.judge(row(end="1.6", end_incl=0, start="1.0", start_incl=1), "1.5"),
+    ]
+    assert versions.best_of(judgements) == (versions.AFFECTED, None, "1.6")
+
+
+def test_best_of_empty_is_no():
+    assert versions.best_of([]) == (versions.NO, None, None)
