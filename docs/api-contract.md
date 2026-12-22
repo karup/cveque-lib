@@ -62,9 +62,24 @@ Invalid strings are cut to 64 characters.
      "epss": {"score": 0.99999, "percentile": 1.0} | null,
      "kev": {"added": "2021-12-10", "due": "2021-12-24", "ransomware": true, "name": "…"} | null,
      "vendor": "Apache" | null, "product": "Log4j2" | null, "published": "2021-12-10T10:15:09.143" | null,
-     "extra": {"nvd_extra.exploitation": "active" | null}}
+     "extra": {"nvd_extra.exploitation": "active" | null},
+     "facts": {"kev": true, "automatable": true, "impact": "total" | "partial", "estimated": ["automatable"],
+               "network": true | false | null, "weakness": "CWE-89" | null} | null}
 
 `extra` is only there when the request names `metrics`, and then has each of them. null means unknown, never "no".
+`facts` is only there when the request has `"facts": true` (default false; also in `POST /lookup`), and always in `GET /cves/{id}`. They are
+the answers for the table of `GET /environment`. `estimated` names those worked out from the CVSS vector, or assumed as CISA
+does without one (not automatable, total), because CISA has not assessed the CVE. null for rejected and unknown CVEs.
+
+## GET /environment
+What the page needs to judge CVEs for the systems a user drew. The drawing itself is never sent. Works without a snapshot.
+
+    {"decision": {"name": "CISA BOD 26-04, table 1", "source": "https://…", "licence": "…",
+       "rows": [{"exposed": true, "kev": true, "automatable": true, "impact": "total", "days": 3, "triage": true}, … 16]},
+     "weakness_groups": {…}, "entities": […], "products": […], "parsers": […]}
+
+`days` null means "at the next upgrade". `triage` means: look for signs of compromise too. The fields of `entities`, `products`
+and `parsers` are described in `src/cve_prioritizer_serve/environment/README.md`. Has an `ETag`; `If-None-Match` gives 304.
 
 ## GET /products
 Find a product by name, for `POST /lookup`.
@@ -87,6 +102,7 @@ A `v` before a digit is removed; an empty version means null. Response:
 
     {"meta": {as in /score, plus "without_products": 100240},
      "systems": [{"ref": "t1", "unknown_products": [], "not_affected": 82,
+       "update": {"version": "1.27.4", "repairs": 12, "of": 14} | null,
        "affected": [{"cve": "CVE-2025-23419", "fixed_in": "1.26.3" | null}],
        "maybe": [{"cve": "…", "why": "platform" | "update" | "version", "fixed_in": null}]}],
      "results": [Result]}
@@ -96,6 +112,8 @@ A `v` before a digit is removed; an empty version means null. Response:
 `maybe` means the data cannot decide: `platform`, only together with other software; `update`, only a certain update or
 release candidate; `version`, no version was given or the versions cannot be compared. Show these, never hide them.
 `fixed_in` is the first version outside the range that matched, null when the data does not name one.
+`update` is the highest `fixed_in` of `affected`: updating to it or later repairs `repairs` of the `of` affected CVEs. It does not
+say that version is safe, it can have CVEs of its own. null when no fix is named.
 `unknown_products` lists ids that no CVE in the snapshot names. `not_affected` counts CVEs of these products that do not apply to this version.
 `without_products` counts CVEs without product data; a lookup cannot find them. Rejected CVEs are left out.
 More than 10,000 different CVEs give 422 `too_many_results`; a list is never cut.
