@@ -118,13 +118,13 @@ Which CVEs affect the products and versions someone runs. The options are those 
     {"systems": [{"ref": "t1", "products": ["f5:nginx", "nginx:nginx"], "version": "1.25.3" | null}],
      "cvss_threshold": 6.0, "epss_threshold": 0.2, "cvss_version": 3, "metrics": []}
 
-1 to 100 `systems`, each with a unique `ref` (1 to 64 characters), 1 to 10 `products` and an optional `version` (up to 64 characters).
+1 to 100 `systems`, each with a unique `ref` (1 to 64 characters), 1 to 40 `products` and an optional `version` (up to 64 characters).
 A `v` before a digit is removed; an empty version means null. Response:
 
     {"meta": {as in /score, plus "without_products": 100240},
      "systems": [{"ref": "t1", "unknown_products": [], "not_affected": 82,
-       "update": {"version": "1.27.4", "repairs": 12, "of": 14} | null,
-       "affected": [{"cve": "CVE-2025-23419", "fixed_in": "1.26.3" | null}],
+       "update": {"version": "1.27.4", "later_than": false, "repairs": 12, "of": 14} | null,
+       "affected": [{"cve": "CVE-2025-23419", "fixed_in": "1.26.3" | null, "last_affected": null}],
        "maybe": [{"cve": "…", "why": "platform" | "update" | "version", "fixed_in": null}]}],
      "results": [Result]}
 
@@ -132,12 +132,15 @@ A `v` before a digit is removed; an empty version means null. Response:
 `results` has every CVE named in `systems` once, with the content `/score` gives.
 `maybe` means the data cannot decide: `platform`, only together with other software; `update`, only a certain update or
 release candidate; `version`, no version was given or the versions cannot be compared. Show these, never hide them.
-`fixed_in` is the first version outside the range that matched, null when the data does not name one.
-`update` is the highest `fixed_in` of `affected`: updating to it or later repairs `repairs` of the `of` affected CVEs. It does not
-say that version is safe, it can have CVEs of its own. null when no fix is named.
+`fixed_in` is the first version outside the range that matched, null when the data does not name one. `last_affected` is the
+last version the range names when it ends inclusively, null otherwise; the two are different kinds of bound, a fix and a last reach.
+`update` is the highest bound of `affected` — the higher of each CVE's `fixed_in` and `last_affected`, the inclusive one winning a
+tie — and `later_than` says whether that best is an inclusive end. Updating to it repairs `repairs` of the `of` affected CVEs. It
+does not say that version is safe, it can have CVEs of its own. null when no bound is named.
 `unknown_products` lists ids that no CVE in the snapshot names. `not_affected` counts CVEs of these products that do not apply to this version.
 `without_products` counts CVEs without product data; a lookup cannot find them. Rejected CVEs are left out.
-More than 10,000 different CVEs give 422 `too_many_results`; a list is never cut.
+More than 30,000 different CVEs give 422 `too_many_results`, naming the systems with the most CVEs so the page can say which one to
+remove; a list is never cut.
 
 ## GET /cves/{id}
 A Result plus `description`, `modified` and an `extra` with every plugin metric known for this CVE; accepts the same three options as query

@@ -20,6 +20,11 @@ import json
 import re
 from pathlib import Path
 
+# The lookup limit of one system's product names; the checker refuses a
+# product with more cpe names than this, so no shipped product can ever be
+# refused by a lookup. Read from operations so the two never drift apart.
+from .operations import MAX_PRODUCTS
+
 # --------------------------------------------------------------- the rules
 
 TRAITS = (
@@ -498,6 +503,17 @@ def _check_entities(entities, products, weakness_groups, problems):
         for cpe in _list_of(product.get("cpe")):
             if not (isinstance(cpe, str) and _CPE_RE.fullmatch(cpe)):
                 problems.append(f"{product_id}: cpe {cpe} must be vendor:product")
+        # A product may carry many cpe names (Microsoft Office has 17), but
+        # one system in a lookup may name at most MAX_PRODUCTS of them. The
+        # lookup limit and this checker read the same constant, so a shipped
+        # product can never be refused by a lookup.
+        cpes = [cpe for cpe in _list_of(product.get("cpe"))
+                if isinstance(cpe, str)]
+        if len(cpes) > MAX_PRODUCTS:
+            problems.append(
+                f"{product_id}: {len(cpes)} cpe names, more than the "
+                f"{MAX_PRODUCTS} one system may carry"
+            )
         # order: an optional number, a tie-break only (a consumer shows a
         # product's releases newest first with it); used when everything
         # else is equal, never on its own

@@ -194,6 +194,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The `update` of a lookup system now reads the inclusive ends too. Each
+  affected entry carries `last_affected` (the last version a range names,
+  when it ends inclusively) beside `fixed_in` (the version that fixes it),
+  and the update is the highest bound of both kinds, the inclusive one
+  winning a tie, with `later_than` saying whether that best is an
+  inclusive end. Before, a range ending with "up to and including" named
+  no bound, so MySQL 8.0.34 was told 8.0.43, which repairs 2 of 220; it is
+  now told the highest bound, which repairs all of them. The version cases
+  of `cases.json` carry `last_affected` as well.
+- The lookup bounds grew with the data. One system may name up to 40 cpe
+  names (Microsoft Office has 17), and the environment checker refuses a
+  product with more, reading the same constant, so no shipped product can
+  be refused. An answer may name up to 30,000 CVEs (a normal company is
+  about 20,000 and answers in about a second); over it the answer now names
+  the systems with the most CVEs, so the page can say which one to remove.
 - `check-products` counts the **different** CVEs a product covers, not the
   sum of its cpe names (BIG-IP is 756, not 3,851; RHEL 3,623, not 10,913),
   and compares the tenth with that number. Its candidate index meets the
@@ -253,6 +268,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- "update to" ignored a range that ends with "up to and including": it
+  named no bound, so MySQL 8.0.34 was told 8.0.43, which repairs 2 of 220,
+  although 135,960 rows of the snapshot have such an end. The update reads
+  the inclusive ends now (see Changed), so those ranges name a bound and
+  the answer repairs what it can.
+- macOS also used the old cpe name `apple:mac_os_x`, whose entries without
+  an end match every new version: 60 CVEs that no update repairs for macOS
+  15.0 and 26.1. It moved to `cpe_not` with the reason; the 60 are gone.
 - The `check-products` candidate index was built from whole words, so a
   punctuated cpe name ("joomla!") was never compared with the covered one
   ("joomla") and the Cisco ASA and Joomla cpe names the reviewer listed

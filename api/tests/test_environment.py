@@ -426,6 +426,27 @@ def test_product_image_and_cpe_format(valid):
     assert any("must be vendor:product" in p for p in check_one(broken))
 
 
+def test_product_with_too_many_cpe_names_is_refused(valid):
+    # One system in a lookup may carry at most operations.MAX_PRODUCTS cpe
+    # names; the checker reads the same constant and refuses a product with
+    # more, so no shipped product can ever be refused by a lookup.
+    from cveque_lib import operations
+
+    limit = operations.MAX_PRODUCTS
+    broken = copy.deepcopy(valid)
+    product(broken, "nginx")["cpe"] = [
+        f"f5:product{i}" for i in range(limit + 1)
+    ]
+    assert any(
+        "one system may carry" in p and f"{limit + 1} cpe names" in p
+        for p in check_one(broken)
+    )
+    # exactly the limit is fine
+    ok = copy.deepcopy(valid)
+    product(ok, "nginx")["cpe"] = [f"f5:product{i}" for i in range(limit)]
+    assert not any("one system may carry" in p for p in check_one(ok))
+
+
 # ------------------------------------------------------------- parsers
 
 def test_parser_unknown_field(valid):

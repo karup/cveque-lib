@@ -329,12 +329,15 @@ def test_lookup_answers_every_row(client):
     assert system["unknown_products"] == []
     assert system["not_affected"] == 1  # CVE-2016-7798 names another version
     # only CVE-2025-23419 names a fix, so updating to it repairs 1 of 4
-    assert system["update"] == {"version": "1.26.3", "repairs": 1, "of": 4}
-    assert [(entry["cve"], entry["fixed_in"]) for entry in system["affected"]] == [
-        ("CVE-2025-23419", "1.26.3"),
-        ("CVE-2024-0008", None),
-        ("CVE-2024-0007", None),
-        ("CVE-2025-99999", None),
+    assert system["update"] == {
+        "version": "1.26.3", "later_than": False, "repairs": 1, "of": 4,
+    }
+    assert [(entry["cve"], entry["fixed_in"], entry["last_affected"])
+            for entry in system["affected"]] == [
+        ("CVE-2025-23419", "1.26.3", None),
+        ("CVE-2024-0008", None, None),
+        ("CVE-2024-0007", None, None),
+        ("CVE-2025-99999", None, None),
     ]
     assert [(entry["cve"], entry["why"]) for entry in system["maybe"]] == [
         ("CVE-2024-0002", "platform"),
@@ -443,8 +446,8 @@ def test_lookup_version_is_trimmed_and_the_v_removed(client):
     # an empty version means none: only the rows that mean every version decide
     empty = lookup(client, [{"ref": "a", "products": ["f5:nginx"], "version": ""}])
     assert empty.json()["systems"][0]["affected"] == [
-        {"cve": "CVE-2024-0008", "fixed_in": None},
-        {"cve": "CVE-2024-0007", "fixed_in": None},
+        {"cve": "CVE-2024-0008", "fixed_in": None, "last_affected": None},
+        {"cve": "CVE-2024-0007", "fixed_in": None, "last_affected": None},
     ]
 
 
@@ -547,6 +550,29 @@ def test_lookup_too_many_refuses_never_cuts(client, monkeypatch):
     assert body["error"]["code"] == "too_many_results"
     # the message asks for versions or fewer systems and names nothing
     assert "version" in body["error"]["message"]
+    assert "f5:nginx" not in response.text
+
+
+def test_lookup_too_many_names_the_systems_with_the_most(client, monkeypatch):
+    # over the limit, the answer names the systems with the most CVEs, so
+    # the page can say which one to remove; the refs are the user's own
+    # labels, given back to the same user
+    monkeypatch.setattr(service, "MAX_LOOKUP_CVES", 4)
+    response = lookup(client, [
+        {"ref": "small", "products": ["apache:log4j"]},
+        {"ref": "big", "products": ["f5:nginx"]},
+    ])
+    assert response.status_code == 422
+    body = response.json()
+    assert body["error"]["code"] == "too_many_results"
+    message = body["error"]["message"]
+    # the system with the most CVEs is named first, then the other
+    assert "big (6)" in message
+    assert "small (3)" in message
+    assert message.index("big") < message.index("small")
+    # and the advice is still there
+    assert "name a version" in message
+    # no product name is quoted
     assert "f5:nginx" not in response.text
 
 
@@ -817,7 +843,7 @@ def test_update_is_null_when_no_fix_is_named():
 def test_update_of_one_fix():
     assert service._update_entry([
         {"cve": "CVE-2024-0001", "fixed_in": "1.26.3"},
-    ]) == {"version": "1.26.3", "repairs": 1, "of": 1}
+    ]) == {"version": "1.26.3", "later_than": False, "repairs": 1, "of": 1}
 
 
 def test_update_takes_the_highest_fix_and_counts_what_it_repairs():
@@ -828,7 +854,7 @@ def test_update_takes_the_highest_fix_and_counts_what_it_repairs():
         {"cve": "D", "fixed_in": None},       # no fix named
     ]
     assert service._update_entry(affected) == {
-        "version": "1.27.0", "repairs": 3, "of": 4,
+        "version": "1.27.0", "later_than": False, "repairs": 3, "of": 4,
     }
 
 
@@ -839,7 +865,7 @@ def test_update_leaves_out_a_value_that_cannot_be_compared():
         {"cve": "C", "fixed_in": "not a version"},  # cannot be compared
     ]
     assert service._update_entry(affected) == {
-        "version": "1.27.0", "repairs": 2, "of": 3,
+        "version": "1.27.0", "later_than": False, "repairs": 2, "of": 3,
     }
 
 
@@ -860,4 +886,6 @@ def test_lookup_update_is_the_highest_fix(client):
     ])
     system = response.json()["systems"][0]
     # CVE-2025-23419 names 1.26.3; the other affected name no fix
-    assert system["update"] == {"version": "1.26.3", "repairs": 1, "of": 4}
+    assert system["update"] == {
+        "version": "1.26.3", "later_than": False, "repairs": 1, "of": 4,
+    }

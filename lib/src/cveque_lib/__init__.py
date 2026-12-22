@@ -285,10 +285,14 @@ class Library:
                     facts=facts,
                     plugins=self.settings.plugins,
                 )
-            except service.TooManyResults:
+            except service.TooManyResults as exc:
+                worst = ", ".join(
+                    f"{ref} ({count})" for ref, count in exc.systems[:3]
+                )
                 raise LibraryError(
                     "too_many_results",
-                    "too many CVEs: name a version or use fewer systems",
+                    f"too many CVEs ({exc.total}): the systems with the most "
+                    f"are {worst}; name a version or use fewer systems",
                 )
             except service.TooManyRows:
                 raise LibraryError(

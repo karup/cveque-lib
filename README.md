@@ -287,7 +287,8 @@ Shortened answer:
            "without_products": 102403},
   "systems": [
     {"ref": "web", "unknown_products": [], "not_affected": 38,
-     "affected": [{"cve": "CVE-2025-23419", "fixed_in": "1.26.3"}],
+     "affected": [{"cve": "CVE-2025-23419", "fixed_in": "1.26.3",
+                   "last_affected": null}],
      "maybe": [{"cve": "CVE-2022-41742", "why": "version", "fixed_in": null},
                {"cve": "CVE-2022-41741", "why": "version", "fixed_in": null}]}
   ],
@@ -296,11 +297,15 @@ Shortened answer:
 ```
 
 - `affected` applies to that version. `fixed_in` is the first version outside
-  the range NVD names, `null` when the data does not name one.
-- `update` is the highest `fixed_in` of the `affected`: updating to it or
+  the range NVD names, `null` when the data does not name one;
+  `last_affected` is the last version the range names when it ends
+  inclusively, `null` otherwise.
+- `update` is the highest bound of the `affected` — the higher of each CVE's
+  `fixed_in` and `last_affected`, the inclusive one winning a tie — and
+  `later_than` says whether that best is an inclusive end. Updating to it or
   later repairs `repairs` of the `of` affected CVEs. It says "repairs these",
   never "is safe": a newer version can have CVEs of its own. `null` when no
-  affected CVE names a fix.
+  affected CVE names a bound.
 - `maybe` means the data cannot decide, and the answer says why:
   `platform` (the CVE applies only together with other software, such as an
   operating system), `update` (only a certain update or release candidate),

@@ -716,7 +716,8 @@ def test_cases_counts_and_shape(exported):
     for case in versions_cases["comparisons"][:3]:
         assert set(case) == {"a", "b", "result"}
     for case in versions_cases["judgements"][:3]:
-        assert set(case) == {"version", "row", "verdict", "why", "fixed_in"}
+        assert set(case) == {"version", "row", "verdict", "why", "fixed_in",
+                             "last_affected"}
         assert set(case["row"]) == {
             "version", "version_update", "start", "start_incl",
             "end", "end_incl", "platform",
@@ -743,6 +744,7 @@ def test_cases_expected_answers_hold(exported):
         assert judgement.verdict == case["verdict"]
         assert judgement.why == case["why"]
         assert judgement.fixed_in == case["fixed_in"]
+        assert judgement.last_affected == case["last_affected"]
 
 
 def test_cases_are_deterministic(exported, snapshot, tmp_path):

@@ -22,7 +22,10 @@ from .errors import LibraryError
 # POST /lookup bounds, from the contract.
 MAX_SYSTEMS = 100
 MAX_REF_LEN = 64
-MAX_PRODUCTS = 10
+# A product can carry many cpe names (Microsoft Office has 17), so one
+# system must be able to name them all; the environment checker refuses a
+# product with more names than this, reading the same constant.
+MAX_PRODUCTS = 40
 MAX_VERSION_LEN = 64
 
 # The GET /overview periods, from the contract.

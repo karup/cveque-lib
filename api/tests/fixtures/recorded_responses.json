@@ -11471,8 +11471,8 @@
    "name": "environment",
    "status": 200,
    "headers": {
-    "etag": "\"50b243cbb2a96290d8404d7edfdf0bb560c6acd1c644087e62abebaa8d1b8207\"",
-    "content-length": "56148",
+    "etag": "\"73accdebad858dd7a28752f9171deb0fdabb9a36692b4af35b6586ad1076e0cf\"",
+    "content-length": "56262",
     "content-type": "application/json",
     "vary": "Accept-Encoding",
     "x-content-type-options": "nosniff",
@@ -14681,12 +14681,17 @@
       "name": "macOS",
       "role": "laptop",
       "cpe": [
-       "apple:macos",
-       "apple:mac_os_x"
+       "apple:macos"
       ],
       "tags": [
        "apple",
        "operating system"
+      ],
+      "cpe_not": [
+       {
+        "cpe": "apple:mac_os_x",
+        "reason": "the old name up to 10.15; its entries without an end would match every new version"
+       }
       ]
      },
      {
@@ -16279,8 +16284,8 @@
    "name": "environment_head",
    "status": 200,
    "headers": {
-    "etag": "\"50b243cbb2a96290d8404d7edfdf0bb560c6acd1c644087e62abebaa8d1b8207\"",
-    "content-length": "56148",
+    "etag": "\"73accdebad858dd7a28752f9171deb0fdabb9a36692b4af35b6586ad1076e0cf\"",
+    "content-length": "56262",
     "content-type": "application/json",
     "vary": "Accept-Encoding",
     "x-content-type-options": "nosniff",
@@ -16295,7 +16300,7 @@
    "name": "environment_304",
    "status": 304,
    "headers": {
-    "etag": "\"50b243cbb2a96290d8404d7edfdf0bb560c6acd1c644087e62abebaa8d1b8207\"",
+    "etag": "\"73accdebad858dd7a28752f9171deb0fdabb9a36692b4af35b6586ad1076e0cf\"",
     "x-content-type-options": "nosniff",
     "referrer-policy": "no-referrer",
     "x-frame-options": "DENY",
@@ -16308,8 +16313,8 @@
    "name": "environment_bad_etag",
    "status": 200,
    "headers": {
-    "etag": "\"50b243cbb2a96290d8404d7edfdf0bb560c6acd1c644087e62abebaa8d1b8207\"",
-    "content-length": "56148",
+    "etag": "\"73accdebad858dd7a28752f9171deb0fdabb9a36692b4af35b6586ad1076e0cf\"",
+    "content-length": "56262",
     "content-type": "application/json",
     "vary": "Accept-Encoding",
     "x-content-type-options": "nosniff",
@@ -19518,12 +19523,17 @@
       "name": "macOS",
       "role": "laptop",
       "cpe": [
-       "apple:macos",
-       "apple:mac_os_x"
+       "apple:macos"
       ],
       "tags": [
        "apple",
        "operating system"
+      ],
+      "cpe_not": [
+       {
+        "cpe": "apple:mac_os_x",
+        "reason": "the old name up to 10.15; its entries without an end would match every new version"
+       }
       ]
      },
      {
@@ -21940,7 +21950,7 @@
    "name": "lookup_nginx",
    "status": 200,
    "headers": {
-    "content-length": "1357",
+    "content-length": "1418",
     "content-type": "application/json",
     "vary": "Accept-Encoding",
     "x-content-type-options": "nosniff",
@@ -21965,17 +21975,20 @@
       "not_affected": 1,
       "update": {
        "version": "1.26.3",
+       "later_than": false,
        "repairs": 1,
        "of": 2
       },
       "affected": [
        {
         "cve": "CVE-2025-23419",
-        "fixed_in": "1.26.3"
+        "fixed_in": "1.26.3",
+        "last_affected": null
        },
        {
         "cve": "CVE-2024-0007",
-        "fixed_in": null
+        "fixed_in": null,
+        "last_affected": null
        }
       ],
       "maybe": [
@@ -22293,7 +22306,7 @@
    "body": {
     "error": {
      "code": "validation",
-     "message": "each system needs 1 to 10 products"
+     "message": "each system needs 1 to 40 products"
     }
    }
   },

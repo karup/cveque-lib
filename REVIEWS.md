@@ -3,6 +3,41 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: the third review round (the lookup limits, the inclusive-end update, macOS), 2026-12-22
+
+The maintainer looked up 17 products with real versions and left the three open findings of the second round's check, and a company-sized lookup showed two more. This round answers all five; the three are also recorded with their results in that check. Every finding was measured on the real snapshot.
+
+### The five findings, and the fix
+
+| Severity | Finding | Result |
+|---|---|---|
+| High | One system may name 10 cpe names, but Microsoft Office has 17: choosing it fails the whole request | The limit is 40 (`MAX_PRODUCTS`); the checker refuses a product with more names, reading the same constant; a test looks up every product of entities.json once in a small snapshot, so none can be refused |
+| High | "update to" ignores inclusive ends: MySQL 8.0.34 gets 8.0.43, repairs 2 of 220 | Each affected entry carries `last_affected` beside `fixed_in`; the update is the highest bound of both kinds, inclusive winning a tie, with `later_than`. MySQL now 8.4.0 (later_than true, 220 of 220); within the 8.0 line, 8.0.45 (219 of 220) |
+| Medium | macOS uses the old name mac_os_x: 60 CVEs no update repairs | Moved to `cpe_not`; the 60 are gone (no-bound 69→9, 62→2). A scan of every product at its highest bound found 32 products with more than 10 CVEs nothing can repair; reported, nothing changed |
+| Medium | A company lookup goes over the 10,000-CVE limit | Measured: 7 systems, 20,816 CVEs, 1.22 s, 9.95 MB plain / 517 KB gzip. Under 3 s, so the limit is 30,000; over it the answer names the systems with the most CVEs |
+| Low | Record the results and the changelog | The three findings, this section and CHANGELOG.md |
+
+### Security (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| Info | The limit-hit answer names systems by their refs | The refs are the user's own labels for their own systems, given back to the same user; no product name, no CVE list, no other user's data. The rule that an error never quotes user input is relaxed for this one message, as the finding required |
+| Info | The update and the scan touch no user data | The update is computed from the rows already judged; the scan reads the snapshot read-only, no network, no user list |
+
+### Code (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| Low | `better` must keep the fixed_in behaviour exactly | It does: each branch returns the same fixed_in as before; only `last_affected` (the larger) is added. The version tests pass; the two inclusive-end cases now name the last affected |
+| Low | The scan's "highest bound" picks odd versions | It is the reviewer's heuristic; dates and build numbers appear (Android 2024-10-05). The list is reported as-is, nothing changed |
+
+### Checks
+
+- The suites: library 579, API 372, 951 together, all pass. No network in any test.
+- The checkers are clean: "51 entities, 155 products, 16 table rows and 4 parsers are fine"; "155 products, every cpe name decided, are fine", the two lists "1544 names, 1544 decided" and "60 names, 60 decided".
+- The export runs on the real snapshot: 718 files, 693,198,379 bytes, about 33 s; `cases.json` carries the 2,000 priorities, 2,000 version cases (each now with `last_affected`) and the 119 search cases.
+- The recorded fixture was re-recorded (the lookup answers legitimately changed); the replay test passes.
+
 ## Unreleased: the second review round (cpe coverage, the two lists, the start drawings), 2026-12-22
 
 A reviewer ran the check-products lists and found eight things: the Cisco
@@ -71,9 +106,9 @@ against the code, measured on the real snapshot or run.
 
 | Severity | Finding | Result |
 |---|---|---|
-| High | Microsoft Office has more than 10 names, the limit of one system in a lookup: choosing it fails the whole request | Open, next change |
-| High | "update to" ignores ranges with an inclusive end: MySQL 8.0.34 gets 8.0.43, which repairs 2 of 220 | Open, next change |
-| Medium | macOS also uses the old name mac_os_x: 60 CVEs that no update repairs | Open, next change |
+| High | Microsoft Office has more than 10 names, the limit of one system in a lookup: choosing it fails the whole request | Fixed. The lookup limit is now 40 (`MAX_PRODUCTS` in operations.py); the environment checker refuses a product with more cpe names than that, reading the same constant, and a test looks up every product of entities.json once in a small snapshot, so no shipped product can ever be refused |
+| High | "update to" ignores ranges with an inclusive end: MySQL 8.0.34 gets 8.0.43, which repairs 2 of 220 | Fixed. Each affected entry now carries `last_affected` (the inclusive end of the matched range) beside `fixed_in`; the update is the highest bound of both kinds, the inclusive one winning a tie, and carries `later_than`. MySQL 8.0.34 now gets 8.4.0, later_than true, repairs 220 of 220: the best bound is the inclusive end of CVE-2024-21176, a range with no lower bound that 8.0.34 falls in; within the 8.0 line the best is 8.0.45, 219 of 220. The 13-product measure-only table is in the report |
+| Medium | macOS also uses the old name mac_os_x: 60 CVEs that no update repairs | Fixed. `apple:mac_os_x` moved from cpe to cpe_not with the reason "the old name up to 10.15; its entries without an end would match every new version"; it removed the 60 CVEs for macOS 15.0 and 26.1 (no-bound 69→9 and 62→2). A scan of every product at its highest known bound found 32 products with more than 10 CVEs that nothing can repair (mostly rows without a version or "all versions"); reported, nothing changed there yet |
 
 ## Unreleased: the environment rework (task 30, after the review), 2026-12-22
 

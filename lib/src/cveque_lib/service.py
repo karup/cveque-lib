@@ -23,8 +23,10 @@ INVALID_MAX_LEN = 64
 
 # More different CVEs than this in one lookup answer is refused, never cut.
 # Only the CVEs that are affected or may be count: a CVE that does not apply
-# to the version is not named by the answer.
-MAX_LOOKUP_CVES = 10000
+# to the version is not named by the answer. A normal company (a desktop, a
+# server, the kernel, a browser and Office) is about 20,000 and answers in
+# about a second, so the bound sits above that, at 30,000.
+MAX_LOOKUP_CVES = 30000
 
 # More product rows than this in one request is refused before any of them
 # is judged: the work of a request is bounded, whatever it names.
@@ -311,7 +313,19 @@ def summarize(results):
 
 
 class TooManyResults(Exception):
-    """One answer would name more CVEs than the contract allows."""
+    """One answer would name more CVEs than the contract allows.
+
+    `.total` is how many CVEs the answer would name and `.systems` is the
+    (ref, count) of every system it would name, worst first, so the error
+    can name the systems with the most CVEs and the page can say which one
+    to remove. The refs are the user's own labels for their own systems,
+    given back to the same user.
+    """
+
+    def __init__(self, total, systems):
+        super().__init__(f"{total} CVEs")
+        self.total = total
+        self.systems = systems
 
 
 class TooManyRows(Exception):
@@ -362,36 +376,79 @@ def _judge_system(conn, nums, version):
     return best
 
 
-def _update_entry(affected):
-    """The "update" of one system: the highest fixed_in of its affected CVEs
-    and how many of them that version repairs. None when no affected CVE has
-    a fixed_in.
+def _repairs_entry(entry, version, later_than):
+    """True when one affected entry is repaired by `version`.
 
-    It says "repairs these", never "is safe": a newer version can have CVEs
-    of its own. The highest is a fold over compare_versions, so one that
-    cannot be compared with the running highest is left out; comparisons go
-    through the cache, so the same two texts are not compared twice.
+    Its bound is below the best, or equal and fitting: its `fixed_in` is
+    the best, or its `last_affected` is the best and `later_than` is true.
+    A bound that cannot be compared with the best counts neither way.
     """
-    fixes = [entry["fixed_in"] for entry in affected if entry["fixed_in"]]
-    if not fixes:
-        return None
-    best = None
-    for fix in fixes:
-        if best is None:
-            best = fix
+    for key, inclusive in (("fixed_in", False), ("last_affected", True)):
+        bound = entry.get(key)
+        if not bound:
             continue
-        found = versions._compare(fix, best)
-        if found is not None and found > 0:
-            best = fix
-    repairs = 0
+        found = versions._compare(bound, version)
+        if found is None:
+            continue  # incomparable: not counted either way
+        if found < 0:
+            return True  # the bound is below the best
+        if found == 0:
+            if not inclusive:
+                return True  # the fixing version is the best
+            if later_than:
+                return True  # the last affected is the best, later_than
+    return False
+
+
+def _update_entry(affected):
+    """The "update" of one system and how many affected CVEs it repairs.
+
+    The bound of an entry is its highest fix: the larger of its
+    `fixed_in` (the version that fixes it, an excluding end) and its
+    `last_affected` (the last version it reaches, an inclusive end), the
+    inclusive one winning a tie. The best bound is the highest of all the
+    entries' bounds, the inclusive one winning a tie, and `later_than`
+    says whether that best is an inclusive end. None when no affected CVE
+    names a bound at all.
+
+    An entry is repaired when its bound is below the best, or equal and
+    fitting; a row with neither bound is not repaired and counts in `of`
+    only. It says "repairs these", never "is safe": a newer version can
+    have CVEs of its own. The highest is a fold over compare_versions, so
+    one that cannot be compared with the running highest is left out;
+    comparisons go through the cache, so the same two texts are not
+    compared twice.
+    """
+    bounds = []  # (version, inclusive) of both kinds of every entry
     for entry in affected:
-        fix = entry["fixed_in"]
-        if not fix:
+        if entry.get("fixed_in"):
+            bounds.append((entry["fixed_in"], False))
+        if entry.get("last_affected"):
+            bounds.append((entry["last_affected"], True))
+    if not bounds:
+        return None
+    best = None  # (version, inclusive), the running highest
+    for version, inclusive in bounds:
+        if best is None:
+            best = (version, inclusive)
             continue
-        found = versions._compare(fix, best)
-        if found is not None and found <= 0:
-            repairs += 1
-    return {"version": best, "repairs": repairs, "of": len(affected)}
+        found = versions._compare(version, best[0])
+        if found is None:
+            continue  # incomparable, left out
+        if found > 0:
+            best = (version, inclusive)
+        elif found == 0 and inclusive and not best[1]:
+            best = (version, True)  # the inclusive one wins a tie
+    version, later_than = best
+    repairs = sum(
+        1 for entry in affected if _repairs_entry(entry, version, later_than)
+    )
+    return {
+        "version": version,
+        "later_than": later_than,
+        "repairs": repairs,
+        "of": len(affected),
+    }
 
 
 def lookup(conn, systems, *, cvss_threshold, epss_threshold, cvss_version,
@@ -469,7 +526,19 @@ def lookup(conn, systems, *, cvss_threshold, epss_threshold, cvss_version,
     # the limit counts exactly what an answer would name: affected and
     # maybe, with the rejected ones already out
     if len(named) > MAX_LOOKUP_CVES:
-        raise TooManyResults(f"{len(named)} CVEs")
+        # name the systems with the most CVEs, so the page can say which
+        # one to remove; the refs are the user's own labels for their own
+        # systems, given back to the same user
+        counts = []
+        for system, best in zip(systems, per_system):
+            n = sum(
+                1 for cve_id, judgement in best.items()
+                if judgement.verdict != versions.NO
+                and statuses.get(cve_id) != "rejected"
+            )
+            counts.append((system["ref"], n))
+        counts.sort(key=lambda pair: (-pair[1], pair[0]))
+        raise TooManyResults(len(named), counts)
 
     results = score_ids(
         conn, sorted(named),
@@ -492,7 +561,11 @@ def lookup(conn, systems, *, cvss_threshold, epss_threshold, cvss_version,
             if statuses.get(cve_id) == "rejected":
                 continue  # rejected, so left out everywhere
             if judgement.verdict == versions.AFFECTED:
-                affected.append({"cve": cve_id, "fixed_in": judgement.fixed_in})
+                affected.append({
+                    "cve": cve_id,
+                    "fixed_in": judgement.fixed_in,
+                    "last_affected": judgement.last_affected,
+                })
             elif judgement.verdict == versions.MAYBE:
                 maybe.append(
                     {"cve": cve_id, "why": judgement.why,

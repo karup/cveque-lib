@@ -7,7 +7,7 @@ import json
 
 import pytest
 
-from cveque_lib import service, store
+from cveque_lib import environment, operations, service, store
 
 
 @pytest.fixture
@@ -314,3 +314,99 @@ def test_cve_detail_adds_description_fields(conn):
         conn, "CVE-2099-00001",
         cvss_threshold=6.0, epss_threshold=0.2, cvss_version=3,
     ) is None
+
+
+# ------------------------------------------------------------- every product
+
+
+def test_every_shipped_product_is_lookable(tmp_path):
+    # One system in a lookup may carry at most operations.MAX_PRODUCTS cpe
+    # names; a product with more would make the whole request fail with
+    # "each system needs 1 to N products". No shipped product may ever be
+    # refused, so every product that carries cpe names is looked up once,
+    # against a small snapshot. Products with no cpe (the distributions)
+    # are not looked up at all; the page says "not looked up" for them.
+    data = environment.load_environment()
+    products = [item for item in data["products"] if item.get("cpe")]
+    assert len(products) > 100  # the whole list is really covered
+
+    conn = store.connect_new(tmp_path / "build.db")
+    try:
+        for item in products:
+            systems = operations.lookup_systems(
+                [{"ref": "t", "products": item["cpe"]}]
+            )
+            answer = service.lookup(
+                conn, systems,
+                cvss_threshold=6.0, epss_threshold=0.2, cvss_version=3,
+            )
+            assert answer["systems"][0]["ref"] == "t"
+    finally:
+        conn.close()
+
+
+# ------------------------------------------------------------- update entry
+
+
+def test_update_entry_none_without_any_bound():
+    assert service._update_entry([]) is None
+    assert service._update_entry([
+        {"cve": "CVE-1", "fixed_in": None, "last_affected": None},
+    ]) is None
+
+
+def test_update_entry_an_inclusive_end_is_a_bound_and_later_than():
+    affected = [
+        {"cve": "CVE-1", "fixed_in": None, "last_affected": "8.0.45"},
+        {"cve": "CVE-2", "fixed_in": "8.0.43", "last_affected": None},
+        # a row with neither bound counts in "of" only, never repaired
+        {"cve": "CVE-3", "fixed_in": None, "last_affected": None},
+    ]
+    assert service._update_entry(affected) == {
+        "version": "8.0.45", "later_than": True, "repairs": 2, "of": 3,
+    }
+
+
+def test_update_entry_a_fixing_version_equal_to_the_best_is_repaired():
+    affected = [
+        {"cve": "CVE-1", "fixed_in": "2.0", "last_affected": None},
+        {"cve": "CVE-2", "fixed_in": "1.0", "last_affected": None},
+    ]
+    assert service._update_entry(affected) == {
+        "version": "2.0", "later_than": False, "repairs": 2, "of": 2,
+    }
+
+
+def test_update_entry_the_inclusive_bound_wins_a_tie():
+    affected = [
+        {"cve": "CVE-1", "fixed_in": "2.0", "last_affected": None},
+        {"cve": "CVE-2", "fixed_in": None, "last_affected": "2.0"},
+    ]
+    assert service._update_entry(affected) == {
+        "version": "2.0", "later_than": True, "repairs": 2, "of": 2,
+    }
+
+
+def test_update_entry_a_bound_above_the_best_is_not_repaired():
+    affected = [
+        {"cve": "CVE-1", "fixed_in": None, "last_affected": "9.0"},
+        {"cve": "CVE-2", "fixed_in": "2.0", "last_affected": None},
+    ]
+    # the best is 9.0 (inclusive); CVE-2's fix 2.0 is below it, so repaired,
+    # and CVE-1's own bound is the best, so repaired too
+    assert service._update_entry(affected) == {
+        "version": "9.0", "later_than": True, "repairs": 2, "of": 2,
+    }
+
+
+def test_update_entry_repairs_counts_only_what_the_best_covers():
+    affected = [
+        {"cve": "CVE-1", "fixed_in": None, "last_affected": "3.0"},
+        {"cve": "CVE-2", "fixed_in": None, "last_affected": "1.0"},
+        {"cve": "CVE-3", "fixed_in": "5.0", "last_affected": None},
+    ]
+    # the best is 5.0 (a fix, later_than False); 3.0 and 1.0 are below it
+    # and 5.0 equals it, so all three are repaired
+    assert service._update_entry(affected) == {
+        "version": "5.0", "later_than": False, "repairs": 3, "of": 3,
+    }

@@ -428,24 +428,30 @@ text (or none). The whole algorithm:
 5. A CVE is named by the system when its verdict is `affected` or
    `maybe`; every other judged CVE counts as `not_affected`.
 6. For each named CVE, take its row from `scores.bin`:
-   - `affected`: `{cve, fixed_in}` (`fixed_in` may be `null`);
+   - `affected`: `{cve, fixed_in, last_affected}` (`fixed_in` and `last_affected` may be `null`);
    - `maybe`: `{cve, why, fixed_in}`.
 7. Sort both lists by the ranking key (priority, then EPSS, then id), as
    the API does.
-8. The `update` of the system: the highest `fixed_in` of its affected
-   CVEs (a fold over `compare_versions`; a text that cannot be compared
-   with the running highest is left out), with how many affected CVEs
-   that version repairs (`fixed_in` at or below it) and how many
-   affected CVEs there are in all:
-   `{"version": best, "repairs": n, "of": m}`, or `null` when no
-   affected CVE has a fix. It says "repairs these", never "is safe": a
-   newer version can have CVEs of its own.
+8. The `update` of the system: the highest bound of its affected CVEs.
+   An entry's bound is its higher `fixed_in` (the version that fixes it,
+   an excluding end) or `last_affected` (the last version it reaches, an
+   inclusive end), the inclusive one winning a tie. The best is the
+   highest of all those bounds, the inclusive one winning a tie (a fold
+   over `compare_versions`; a text that cannot be compared with the
+   running highest is left out); `later_than` says whether that best is
+   an inclusive end. An entry is repaired when its bound is below the
+   best, or equal and fitting (`fixed_in` is the best, or `last_affected`
+   is the best and `later_than` is true); a row with neither bound counts
+   in `of` only. The answer is
+   `{"version": best, "later_than": bool, "repairs": n, "of": m}`, or
+   `null` when no affected CVE has a bound. It says "repairs these",
+   never "is safe": a newer version can have CVEs of its own.
 
 The API answers one system as
 `{"ref", "unknown_products", "not_affected", "update", "affected", "maybe"}`
 and the whole answer also carries the scored results of every named CVE
 (the same shape as POST /score, `docs/api-contract.md`). The API bounds
-the work of a request: at most 10,000 named CVEs and 2,000,000 judged
+the work of a request: at most 30,000 named CVEs and 2,000,000 judged
 rows; a page may bound itself the same way.
 
 ## The c/ parts: the details of every CVE
@@ -574,7 +580,7 @@ implementation agrees with every case.
   walk every rule of the comparison, then real version texts of the
   snapshot and random ones.
 - `versions.judgements` (1,000): every case is
-  `{"version", "row", "verdict", "why", "fixed_in"}`, where `row` is a
+  `{"version", "row", "verdict", "why", "fixed_in", "last_affected"}`, where `row` is a
   p/ row and `version` the text the user gave (or `null`); the expected
   answer is `judge(row, normalize_version(version))`. The structural
   cases come first (every rule of `judge` and their order), then real

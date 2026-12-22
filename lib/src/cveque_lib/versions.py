@@ -44,12 +44,18 @@ class Judgement(NamedTuple):
 
     `verdict` is affected, maybe or no; `why` is set for maybe only;
     `fixed_in` is this row's own versionEndExcluding candidate, so the
-    caller can pick the smallest one that is greater than the version.
+    caller can pick the smallest one that is greater than the version;
+    `last_affected` is this row's versionEndIncluding end, the last
+    version the range names, when the end is inclusive and it is at or
+    above the version the user runs. The two are different kinds of
+    bound: `fixed_in` is the version that fixes it, `last_affected` the
+    last one it reaches.
     """
 
     verdict: str
     why: str | None
     fixed_in: str | None
+    last_affected: str | None
 
 
 def _classify(tok):
@@ -180,6 +186,23 @@ def _fixed_in(text, end):
     return None
 
 
+def _last_affected(text, end):
+    """The last affected version, from this row's inclusive end limit.
+
+    The inclusive end is the last version the range names; it is a bound
+    only when the end is inclusive and it is at or above the version the
+    user runs (or the user gave no version and the row names none), so it
+    never names a version below what they run. An excluding end names no
+    last affected version; the first version outside it is `fixed_in`.
+    """
+    if text is None or end is None or not end[1]:
+        return None  # no version, no limit, or an excluding one
+    found = _compare(text, end[0])
+    if found is not None and found <= 0:
+        return end[0]  # the inclusive end is at or above the version
+    return None
+
+
 def judge(row, version):
     """One `affects` row against one version.
 
@@ -225,40 +248,58 @@ def judge(row, version):
             inside = None if found is None else (found == 0)
 
     fix = _fixed_in(text, end)
+    last = _last_affected(text, end)
     if inside is False:
-        return Judgement(NO, None, None)
+        return Judgement(NO, None, None, None)
     if platform:
-        return Judgement(MAYBE, WHY_PLATFORM, fix)
+        return Judgement(MAYBE, WHY_PLATFORM, fix, last)
     if update is not None and not (text is not None and text.endswith(update)):
-        return Judgement(MAYBE, WHY_UPDATE, fix)
+        return Judgement(MAYBE, WHY_UPDATE, fix, last)
     if inside is None:
-        return Judgement(MAYBE, WHY_VERSION, fix)
-    return Judgement(AFFECTED, None, fix)
+        return Judgement(MAYBE, WHY_VERSION, fix, last)
+    return Judgement(AFFECTED, None, fix, last)
+
+
+def _max_last(x, y):
+    """The larger of two last_affected texts; the other when one is none."""
+    if x is None:
+        return y
+    if y is None:
+        return x
+    found = _compare(y, x)
+    if found is not None and found > 0:
+        return y
+    return x
 
 
 def better(a, b):
     """The better of two judgements of one CVE.
 
     affected beats maybe, maybe beats no; of two maybes the reason comes in
-    the contract's order: platform, update, version. `fixed_in` keeps the
-    smaller of the two candidates, so the answer names the first fix.
+    the contract's order: platform, update, version. The winner keeps its
+    own verdict and reason; `fixed_in` keeps the winner's candidate, or the
+    smaller of the two when the verdict and the reason are equal, so the
+    answer names the first fix; `last_affected` keeps the larger of the
+    two, the widest inclusive end.
     """
+    last = _max_last(a.last_affected, b.last_affected)
     if _RANK[b.verdict] > _RANK[a.verdict]:
-        return b
+        return Judgement(b.verdict, b.why, b.fixed_in, last)
     if _RANK[b.verdict] < _RANK[a.verdict]:
-        return a
+        return Judgement(a.verdict, a.why, a.fixed_in, last)
     if a.verdict == MAYBE:
         if a.why is None:
-            return b
+            return Judgement(b.verdict, b.why, b.fixed_in, last)
         if b.why is not None and WHY_ORDER.index(b.why) < WHY_ORDER.index(a.why):
-            return b
+            return Judgement(b.verdict, b.why, b.fixed_in, last)
     if a.fixed_in and b.fixed_in and _compare(b.fixed_in, a.fixed_in) == -1:
-        return Judgement(a.verdict, a.why, b.fixed_in)
-    return a
+        return Judgement(a.verdict, a.why, b.fixed_in, last)
+    return Judgement(a.verdict, a.why, a.fixed_in, last)
 
 
 def best_of(judgements):
-    """The best answer over all rows of one CVE, as (verdict, why, fixed_in).
+    """The best answer over all rows of one CVE, as (verdict, why,
+    fixed_in, last_affected).
 
     No rows at all means "no", which is what a CVE with nothing to say
     about this version is.
@@ -267,5 +308,5 @@ def best_of(judgements):
     for judgement in judgements:
         best = judgement if best is None else better(best, judgement)
     if best is None or best.verdict == NO:
-        return NO, None, None
-    return best.verdict, best.why, best.fixed_in
+        return NO, None, None, None
+    return best.verdict, best.why, best.fixed_in, best.last_affected

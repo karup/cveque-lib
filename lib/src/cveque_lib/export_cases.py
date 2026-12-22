@@ -295,6 +295,7 @@ def _judgement_case(row, version):
         "verdict": judgement.verdict,
         "why": judgement.why,
         "fixed_in": judgement.fixed_in,
+        "last_affected": judgement.last_affected,
     }
 
 
