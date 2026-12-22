@@ -3,6 +3,13 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: the near could repair fewer than possible, 2026-12-22
+
+| Severity | Finding | Result |
+|---|---|---|
+| Medium | The quick count of repairs did not know the exception for CVEs that also name a more precise version, so it could stand below the exact count and stop the search early. For php 5.2.3 the near was "later than 5.2.14" (91 repairs) where 5.2.15 repairs 98. The counts shown were always exact. Found by comparing with the browser's own exact count | Fixed: the quick count makes the same exception. On 361 recorded systems one answer changes, this one. Test: `test_the_near_counts_a_cve_that_names_its_versions_precisely` |
+| Low | Versions with letters or brackets (Cisco "14.1(1)") have no full order, so the quick count can still stand 1 to 3 below the exact one there: 8 of 2,069 candidates, no recorded answer changes | Accepted for the beta, written down here |
+
 ## Unreleased: task 37, rules that were written twice, 2026-12-22
 
 Four rules stood in two places each (one of them in four): choosing a

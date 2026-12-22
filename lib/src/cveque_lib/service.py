@@ -489,7 +489,7 @@ def _repair_candidates(rows_by_cve, version):
     )
 
 
-def _exact_not_no_spans(cand, field, cache):
+def _exact_not_no_spans(cand, field, cache, precise=False):
     """The candidate index ranges where an exact-version row (no range, the
     version in the `version` field) is not "no".
 
@@ -497,10 +497,12 @@ def _exact_not_no_spans(cand, field, cache):
     with the field and is neither equal to it nor a whole-number beginning
     or beginning of it; everywhere else - equal, a beginning, a beginning
     of, or not comparable - the data cannot put the version outside, so the
-    row is not "no" (that is what `judge` answers). The runs are cached per
+    row is not "no" (that is what `judge` answers). `precise` True is the
+    exception of `judge`: the CVE also names a more precise version in this
+    line, so a mere beginning is outside, a "no". The runs are cached per
     field, because one product names the same exact version over and over
     and the candidate list is fixed for one difference array."""
-    spans = cache.get(field)
+    spans = cache.get((field, precise))
     if spans is not None:
         return spans
     runs = []
@@ -511,8 +513,10 @@ def _exact_not_no_spans(cand, field, cache):
         not_no = (
             found is None
             or found == 0
-            or versions.begins_whole(cv, field)
-            or versions.begins_whole(field, cv)
+            or (not precise and (
+                versions.begins_whole(cv, field)
+                or versions.begins_whole(field, cv)
+            ))
         )
         if not_no:
             if lo is None:
@@ -524,11 +528,11 @@ def _exact_not_no_spans(cand, field, cache):
             lo = hi = None
     if lo is not None:
         runs.append((lo, hi))
-    cache[field] = runs
+    cache[(field, precise)] = runs
     return runs
 
 
-def _not_no_spans(row, cand, later_than, exact_cache):
+def _not_no_spans(row, cand, later_than, exact_cache, exacts=None):
     """The candidate index ranges where this row is not "no", as a list of
     (lo, hi), empty when it is "no" at every candidate. `later_than` False
     judges the candidate version itself; True judges a version just past it,
@@ -548,7 +552,11 @@ def _not_no_spans(row, cand, later_than, exact_cache):
         if later_than:
             # one exact version is never landed on by "just past" a candidate
             return []
-        return _exact_not_no_spans(cand, field, exact_cache)
+        spans = _exact_not_no_spans(cand, field, exact_cache)
+        strict = _exact_not_no_spans(cand, field, exact_cache, True)
+        if spans != strict and versions._named_more_precisely(field, exacts):
+            return strict  # the exception `judge` makes for this CVE
+        return spans
     # a range: where the version sits inside the range is where the row is
     # not "no", found by two binary searches on the sorted candidates, never
     # by judging every candidate (that was far too slow). A version just
@@ -617,8 +625,11 @@ def _group_repairs(rows_by_cve, cand, later_than, of):
     exact_cache = {}
     for rows in rows_by_cve.values():
         ranges = []
+        exacts = _exact_versions(rows)
         for row in rows:
-            ranges.extend(_not_no_spans(row, cand, later_than, exact_cache))
+            ranges.extend(
+                _not_no_spans(row, cand, later_than, exact_cache, exacts)
+            )
         for lo, hi in _merge_ranges(ranges):
             diff[lo] += 1
             diff[hi + 1] -= 1

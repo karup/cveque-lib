@@ -372,6 +372,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The nearest update in the same version line is the one that repairs the most CVEs, also when a CVE names several exact versions.
 - One odd record no longer stops every later export: the import checks
   the CVE id form, the CVSS score (finite, 0 to 10) and the dates,
   skipping a record with a wrong id and nulling a wrong score or date

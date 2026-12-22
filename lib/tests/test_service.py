@@ -871,3 +871,33 @@ def test_export_cases_goes_through_the_shared_choice(monkeypatch, conn):
     from cveque_lib.config import DEFAULT_CVSS_VERSION
     assert seen == [(json.dumps({"cvssMetricV31": []}), DEFAULT_CVSS_VERSION)]
     assert pool == [(False, None, 0.5)]
+
+
+def _exact_row(version):
+    return {"version": version, "version_update": "", "start": None,
+            "start_incl": 0, "end": None, "end_incl": 0, "platform": 0,
+            "product": 1}
+
+
+def test_the_near_counts_a_cve_that_names_its_versions_precisely():
+    """CVE-2 names 5, 5.2 and 5.2.4, so 5.2.15 is outside: a repair. The
+    quick count read it as open there, stopped too early and gave the
+    version that repairs fewer (found by the browser's exact count,
+    php 5.2.3, 2026-12-22)."""
+    rows = {
+        "CVE-1": [{**_exact_row("*"), "end": "5.2.14", "end_incl": 1}],
+        "CVE-3": [{**_exact_row("*"), "end": "5.2.15"}],
+        "CVE-4": [{**_exact_row("*"), "end": "7.0"}],
+    }
+    for n in range(20, 30):
+        rows[f"CVE-{n}"] = [
+            _exact_row("5"), _exact_row("5.2"), _exact_row("5.2.4"),
+        ]
+    for later_than in (False, True):
+        cand = ["5.2.14", "5.2.15", "7.0"]
+        quick = service._group_repairs(rows, cand, later_than, len(rows))
+        exact = [service._rejudge(rows, v, later_than)[0] for v in cand]
+        assert all(q >= e for q, e in zip(quick, exact))
+    _update, near, _by = service._repair_from_rows(rows, len(rows), "5.2.3")
+    assert (near["version"], near["later_than"]) == ("5.2.15", False)
+    assert near["repairs"] == 12
