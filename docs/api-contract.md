@@ -129,26 +129,38 @@ A `v` before a digit is removed; an empty version means null. Response:
 
     {"meta": {as in /score, plus "without_products": 100240},
      "systems": [{"ref": "t1", "unknown_products": [], "not_affected": 82,
-       "update": {"version": "1.27.4", "later_than": false, "repairs": 12, "of": 14} | null,
-       "near": {"version": "1.26.3", "later_than": false, "repairs": 1, "of": 14} | null,
-       "affected": [{"cve": "CVE-2025-23419", "fixed_in": "1.26.3" | null, "last_affected": null}],
+       "version_form": "ok" | "unknown", "version_example": "10.0.22631.4037" | null,
+       "update": {"version": "1.27.4", "later_than": false, "repairs": 12, "maybe": 1, "of": 14} | null,
+       "near": {"version": "1.26.3", "later_than": false, "repairs": 1, "maybe": 0, "of": 14} | null,
+       "affected": [{"cve": "CVE-2025-23419", "fixed_in": "1.26.3" | null, "last_affected": null,
+                     "repaired_by": {"update": true, "near": false}}],
        "maybe": [{"cve": "…", "why": "platform" | "update" | "version", "fixed_in": null}]}],
      "results": [Result]}
 
 `systems` is in request order. `affected` and `maybe` start with the highest priority, then the highest EPSS, then by id.
 `results` has every CVE named in `systems` once, with the content `/score` gives.
 `maybe` means the data cannot decide: `platform`, only together with other software; `update`, only a certain update or
-release candidate; `version`, no version was given or the versions cannot be compared. Show these, never hide them.
+release candidate; `version`, no version was given, the versions cannot be compared, or one version is only the beginning
+of the other (a row that names `8.0` against `8.0.2` is a maybe, never a "no"). Show these, never hide them.
 `fixed_in` is the first version outside the range that matched, null when the data does not name one. `last_affected` is the
-last version the range names when it ends inclusively, null otherwise; the two are different kinds of bound, a fix and a last reach.
-`update` is the bound of `affected` that repairs the most: of the two kinds, the higher of each CVE's `fixed_in` and
-`last_affected`, the inclusive one winning a tie; with equal repairs the lowest version, and at the same version `fixed_in`
-before `last_affected`. `later_than` says whether that best is an inclusive end. Updating to it repairs `repairs` of the `of`
-affected CVEs. It does not say that version is safe, it can have CVEs of its own. null when no bound is named.
-`near` is the same answer, but only bounds in the version line of the system's own `version`: three numbers for a four
+last version the range names when it ends inclusively, null otherwise. An entry carries only one of the two, the bound of
+the range that matched it; the two are never both set, so nothing counts an entry in both a fix and a last reach.
+`repaired_by` says whether this system's `update` and `near` each repair this CVE, so no one has to work it out from the
+bounds. A CVE is repaired by a version when judging that version against every row of the CVE for these products gives
+"no"; a "maybe" there is not a repair and is counted apart.
+`update` is the version that repairs the most affected CVEs. Its candidates are the end of every row of the affected CVEs
+that lies above the system's version: an exclusive end is that version, an inclusive end is the version just after it
+(`later_than` true). The best is the one with the most `repairs`; with equal repairs the fewest `maybe`, then the lowest
+version. Updating to it repairs `repairs` of the `of` affected CVEs and leaves `maybe` undecided; `repairs` + `maybe` is
+at most `of`. It does not say that version is safe, it can have CVEs of its own. null when no candidate repairs anything.
+`near` is the same answer, but only candidates in the version line of the system's own `version`: three numbers for a four
 number build (a Windows 10.0.26100.x), two otherwise, one for a lone major. So a person on 8.0 is told about the 8.0 line,
-not about a jump to 8.4. null without a version, without a bound in the line, when it would repair nothing, or when it
+not about a jump to 8.4. null without a version, without a candidate in the line, when it would repair nothing, or when it
 equals the `update`.
+`version_form` is "unknown" when the system's version is in a form these products' data does not use (a Windows build
+number where the rows hold `10.0.x`, an Exchange `15.2` where the rows hold the full build): every CVE of such a product
+is then a maybe and `version_example` shows the form the data uses, with `where` from the product telling it is found.
+"ok" otherwise, and always when no version was given.
 `unknown_products` lists ids that no CVE in the snapshot names. `not_affected` counts CVEs of these products that do not apply to this version.
 `without_products` counts CVEs without product data; a lookup cannot find them. Rejected CVEs are left out.
 More than 30,000 different CVEs give 422 `too_many_results`, naming the systems with the most CVEs so the page can say which one to

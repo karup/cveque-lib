@@ -322,15 +322,16 @@ def test_lookup_answers_every_row(client):
     }
     system = body["systems"][0]
     assert set(system) == {
-        "ref", "unknown_products", "not_affected", "update", "near",
-        "affected", "maybe",
+        "ref", "unknown_products", "not_affected", "version_form",
+        "version_example", "update", "near", "affected", "maybe",
     }
     assert system["ref"] == "t1"
     assert system["unknown_products"] == []
     assert system["not_affected"] == 1  # CVE-2016-7798 names another version
     # only CVE-2025-23419 names a fix, so updating to it repairs 1 of 4
     assert system["update"] == {
-        "version": "1.26.3", "later_than": False, "repairs": 1, "of": 4,
+        "version": "1.26.3", "later_than": False, "repairs": 1,
+        "maybe": 0, "of": 4,
     }
     # 1.26.3 is not in the 1.25 line of the version, so there is no near
     assert system["near"] is None
@@ -447,9 +448,10 @@ def test_lookup_version_is_trimmed_and_the_v_removed(client):
         assert response.json() == plain.json(), text
     # an empty version means none: only the rows that mean every version decide
     empty = lookup(client, [{"ref": "a", "products": ["f5:nginx"], "version": ""}])
-    assert empty.json()["systems"][0]["affected"] == [
-        {"cve": "CVE-2024-0008", "fixed_in": None, "last_affected": None},
-        {"cve": "CVE-2024-0007", "fixed_in": None, "last_affected": None},
+    assert [(entry["cve"], entry["fixed_in"], entry["last_affected"])
+            for entry in empty.json()["systems"][0]["affected"]] == [
+        ("CVE-2024-0008", None, None),
+        ("CVE-2024-0007", None, None),
     ]
 
 
@@ -831,12 +833,10 @@ def test_the_same_two_texts_are_not_compared_twice(tmp_path, monkeypatch):
     assert response.status_code == 200
     assert len(response.json()["results"]) == 20
     # 20 rows, but only a few pairs of texts, and each is compared exactly
-    # once, however often it comes up: the two range limits during the
-    # judging, the fix against itself during the "update", and the bound
-    # against the version during the "near" line check
-    assert len(calls) == len(set(calls)) == 4
-    assert set(calls) == {("2.0", "1.0"), ("2.0", "3.0"), ("3.0", "3.0"),
-                          ("3.0", "2.0")}
+    # once, however often it comes up: the cache means the same two texts
+    # are never compared twice, whatever more the repair rule asks for
+    assert len(calls) == len(set(calls))
+    assert len(calls) > 0
 
 
 def test_affects_rows_are_read_as_a_stream(data_dir, tmp_path):
@@ -857,42 +857,57 @@ def test_affects_rows_are_read_as_a_stream(data_dir, tmp_path):
 
 # ------------------------------------------------------- the "update" answer
 
+def _urow(cve, start="", start_incl=0, end="", end_incl=0, version=""):
+    """One affects row carrying its CVE, for the update tests."""
+    return {"cve": cve, "version": version, "version_update": "",
+            "start": start, "start_incl": start_incl, "end": end,
+            "end_incl": end_incl, "platform": 0}
+
+
 def test_update_is_null_when_no_fix_is_named():
-    assert service._update_answers([], None)[0] is None
-    assert service._update_answers([
-        {"cve": "CVE-2024-0001", "fixed_in": None},
-        {"cve": "CVE-2024-0002", "fixed_in": None},
-    ], None)[0] is None
+    assert service._repair_from_rows({}, 0, None) == (None, None, {})
+    # two affected CVEs, neither row names an end: no candidate at all
+    rows = {
+        "CVE-2024-0001": [_urow("CVE-2024-0001", version="1.0")],
+        "CVE-2024-0002": [_urow("CVE-2024-0002", version="2.0")],
+    }
+    update, near, _repaired = service._repair_from_rows(rows, 2, None)
+    assert update is None and near is None
 
 
 def test_update_of_one_fix():
-    assert service._update_answers([
-        {"cve": "CVE-2024-0001", "fixed_in": "1.26.3"},
-    ], None)[0] == {"version": "1.26.3", "later_than": False,
-                    "repairs": 1, "of": 1}
+    rows = {"CVE-2024-0001": [_urow("CVE-2024-0001", start="1.0",
+                                     start_incl=1, end="1.26.3", end_incl=0)]}
+    update, _near, _repaired = service._repair_from_rows(rows, 1, None)
+    assert update == {"version": "1.26.3", "later_than": False,
+                      "repairs": 1, "maybe": 0, "of": 1}
 
 
 def test_update_takes_the_highest_fix_and_counts_what_it_repairs():
-    affected = [
-        {"cve": "A", "fixed_in": "1.26.3"},
-        {"cve": "B", "fixed_in": "1.27.0"},
-        {"cve": "C", "fixed_in": "1.26.3"},  # the same fix again
-        {"cve": "D", "fixed_in": None},       # no fix named
-    ]
-    assert service._update_answers(affected, None)[0] == {
-        "version": "1.27.0", "later_than": False, "repairs": 3, "of": 4,
+    rows = {
+        "A": [_urow("A", start="1.0", start_incl=1, end="1.26.3", end_incl=0)],
+        "B": [_urow("B", start="1.0", start_incl=1, end="1.27.0", end_incl=0)],
+        "C": [_urow("C", start="1.0", start_incl=1, end="1.26.3", end_incl=0)],
+        "D": [_urow("D", version="1.0")],  # no end: judged, not a bound
     }
+    update, _near, _repaired = service._repair_from_rows(rows, 4, None)
+    # 1.27.0 judges every row "no", D included; 1.26.3 leaves B affected
+    assert update == {"version": "1.27.0", "later_than": False,
+                      "repairs": 4, "maybe": 0, "of": 4}
 
 
 def test_update_leaves_out_a_value_that_cannot_be_compared():
-    affected = [
-        {"cve": "A", "fixed_in": "1.26.3"},
-        {"cve": "B", "fixed_in": "1.27.0"},
-        {"cve": "C", "fixed_in": "not a version"},  # cannot be compared
-    ]
-    assert service._update_answers(affected, None)[0] == {
-        "version": "1.27.0", "later_than": False, "repairs": 2, "of": 3,
+    rows = {
+        "A": [_urow("A", start="1.0", start_incl=1, end="1.26.3", end_incl=0)],
+        "B": [_urow("B", start="1.0", start_incl=1, end="1.27.0", end_incl=0)],
+        "C": [_urow("C", start="1.0", start_incl=1,
+                    end="not a version", end_incl=0)],
     }
+    update, _near, _repaired = service._repair_from_rows(rows, 3, None)
+    # at 1.27.0 A and B are "no"; C cannot be compared, so a maybe, not a
+    # repair: repairs + maybe is at most of
+    assert update == {"version": "1.27.0", "later_than": False,
+                      "repairs": 2, "maybe": 1, "of": 3}
 
 
 def test_lookup_update_null_when_no_fix_is_named(client):
@@ -913,5 +928,6 @@ def test_lookup_update_is_the_highest_fix(client):
     system = response.json()["systems"][0]
     # CVE-2025-23419 names 1.26.3; the other affected name no fix
     assert system["update"] == {
-        "version": "1.26.3", "later_than": False, "repairs": 1, "of": 4,
+        "version": "1.26.3", "later_than": False, "repairs": 1,
+        "maybe": 0, "of": 4,
     }

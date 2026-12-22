@@ -726,9 +726,12 @@ def test_cases_counts_and_shape(exported):
             "end", "end_incl", "platform",
         }
     for case in updates["cases"][:3]:
-        assert set(case) == {"version", "affected", "update", "near"}
-        for entry in case["affected"]:
-            assert set(entry) == {"cve", "fixed_in", "last_affected"}
+        assert set(case) == {"version", "rows", "update", "near"}
+        for row in case["rows"]:
+            assert set(row) == {
+                "cve", "version", "version_update", "start", "start_incl",
+                "end", "end_incl", "platform",
+            }
 
 
 def test_cases_expected_answers_hold(exported):
@@ -753,11 +756,17 @@ def test_cases_expected_answers_hold(exported):
         assert judgement.fixed_in == case["fixed_in"]
         assert judgement.last_affected == case["last_affected"]
     for case in cases["updates"]["cases"]:
-        update, near = service._update_answers(
-            case["affected"], case["version"]
+        rows_by_cve = {}
+        for row in case["rows"]:
+            rows_by_cve.setdefault(row["cve"], []).append(row)
+        update, near, _repaired = service._repair_from_rows(
+            rows_by_cve, len(rows_by_cve),
+            versions.normalize_version(case["version"]),
         )
         assert update == case["update"]
         assert near == case["near"]
+        if update is not None:
+            assert update["repairs"] + update["maybe"] <= update["of"]
 
 
 def test_cases_are_deterministic(exported, snapshot, tmp_path):
@@ -967,77 +976,102 @@ def _plain_lookup(out, product_id, version):
         if row and (row["flags"] & _FLAG_REJECTED):
             continue  # rejected, left out everywhere
         if verdict == "affected":
-            affected.append({"cve": cve_id, "fixed_in": fixed,
-                             "last_affected": last})
+            # only one bound is set, the fix when there is one, else the
+            # last affected version, as the library sets it
+            if fixed:
+                affected.append({"cve": cve_id, "fixed_in": fixed,
+                                 "last_affected": None})
+            else:
+                affected.append({"cve": cve_id, "fixed_in": None,
+                                 "last_affected": last})
         elif verdict == "maybe":
             maybe.append({"cve": cve_id, "why": why,
                           "fixed_in": fixed})
         else:
             not_affected += 1
 
-    # the update and the near, in plain Python
-    def repairs_of(fixed_counts, last_counts, version, later_than):
-        repairs = 0
-        for bound, count in fixed_counts.items():
-            found = _plain_compare(bound, version)
-            if found is not None and found <= 0:
-                repairs += count
-        for bound, count in last_counts.items():
-            found = _plain_compare(bound, version)
-            if found is None:
-                continue
-            if found < 0 or (found == 0 and later_than):
-                repairs += count
-        return repairs
+    # the update and the near, in plain Python. A CVE is repaired by a
+    # version when judging that version against every row of the CVE gives
+    # "no"; a "maybe" there is not a repair. The candidates are the ends of
+    # the affected CVEs' rows above the version; the near, only those in the
+    # system's version line. The fixture is small, so every candidate is
+    # judged row by row.
+    affected_ids = [entry["cve"] for entry in affected]
+    rows_by_cve = {}
+    for row in rows:
+        rows_by_cve.setdefault(row["cve"], []).append(row)
 
-    fixed_counts = {}
-    last_counts = {}
-    for entry in affected:
-        if entry["fixed_in"]:
-            fixed_counts[entry["fixed_in"]] = \
-                fixed_counts.get(entry["fixed_in"], 0) + 1
-        if entry["last_affected"]:
-            last_counts[entry["last_affected"]] = \
-                last_counts.get(entry["last_affected"], 0) + 1
+    def judge_cve(cve_id, cand_text, later_than):
+        best = None
+        for row in rows_by_cve[cve_id]:
+            judged = row
+            if (
+                later_than
+                and (row.get("end") or "") == cand_text
+                and row.get("end_incl")
+            ):
+                judged = dict(row)
+                judged["end_incl"] = 0
+            tup = _plain_judge(judged, cand_text)
+            best = tup if best is None else _plain_better(best, tup)
+        return best[0] if best is not None else "no"
 
-    def pick(candidates):
-        best_answer = None
-        for cand_version, later_than in candidates:
-            repairs = repairs_of(fixed_counts, last_counts, cand_version,
-                                 later_than)
-            if best_answer is None:
-                best_answer = (repairs, cand_version, later_than)
+    cand_set = set()
+    for cve_id in affected_ids:
+        for row in rows_by_cve[cve_id]:
+            end = (row.get("end") or "").strip()
+            if not end:
                 continue
-            best_rep, best_ver, best_later = best_answer
-            if repairs > best_rep:
-                best_answer = (repairs, cand_version, later_than)
-            elif repairs == best_rep:
-                found = _plain_compare(cand_version, best_ver)
-                if found is not None and found < 0:
-                    best_answer = (repairs, cand_version, later_than)
-                elif found == 0 and not later_than and best_later:
-                    best_answer = (repairs, cand_version, later_than)
-        if best_answer is None:
+            if text is not None and _plain_compare(end, text) != 1:
+                continue
+            cand_set.add((end, bool(row.get("end_incl"))))
+    candidates = sorted(cand_set)
+
+    def better_answer(a, b):
+        # a, b are (repairs, maybe, version, later_than); True when a wins:
+        # more repairs, then fewer maybes, then the lower version
+        if a[0] != b[0]:
+            return a[0] > b[0]
+        if a[1] != b[1]:
+            return a[1] < b[1]
+        found = _plain_compare(a[2], b[2])
+        if found is not None and found != 0:
+            return found < 0
+        return (not a[3]) and b[3]
+
+    def pick(cand_list):
+        best = None
+        for cand_ver, later_than in cand_list:
+            repairs = 0
+            maybe = 0
+            for cve_id in affected_ids:
+                verdict = judge_cve(cve_id, cand_ver, later_than)
+                if verdict == "no":
+                    repairs += 1
+                elif verdict == "maybe":
+                    maybe += 1
+            if repairs == 0:
+                continue
+            answer = (repairs, maybe, cand_ver, later_than)
+            if best is None or better_answer(answer, best):
+                best = answer
+        if best is None:
             return None
-        repairs, cand_version, later_than = best_answer
-        return {"version": cand_version, "later_than": later_than,
-                "repairs": repairs, "of": len(affected)}
+        repairs, maybe, cand_ver, later_than = best
+        return {"version": cand_ver, "later_than": later_than,
+                "repairs": repairs, "maybe": maybe, "of": len(affected_ids)}
 
-    candidates = [(b, False) for b in fixed_counts]
-    candidates += [(b, True) for b in last_counts]
     update = pick(candidates)
 
     near = None
-    if text is not None and candidates:
-        in_line = [
-            (b, lt) for b, lt in candidates
-            if _same_line(b, text)
-        ]
+    if text is not None:
+        in_line = [(b, lt) for b, lt in candidates if _same_line(b, text)]
         near = pick(in_line)
-        if near is not None and near["repairs"] == 0:
-            near = None
         if near is not None and update is not None:
-            if _plain_compare(near["version"], update["version"]) == 0:
+            if (
+                _plain_compare(near["version"], update["version"]) == 0
+                and near["later_than"] == update["later_than"]
+            ):
                 near = None
 
     return {

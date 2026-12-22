@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Task 32a made the update answer true. A CVE is repaired by a version only
+  when judging that version against ALL the CVE's rows for these products
+  gives "no"; a "maybe" is not a repair and is counted in its own field. The
+  `update` and `near` answers are now `{"version", "later_than", "repairs",
+  "maybe", "of"}` with `repairs + maybe <= of`; the best candidate is the
+  most repairs, then fewest maybes, then the lowest version. Each affected
+  CVE carries `repaired_by {update, near}`, and one bound (`fixed_in` or
+  `last_affected`) is set per entry. `versions.judge` answers "maybe" when
+  one version is a whole-number beginning of the other, so a more precise
+  version no longer makes the CVEs disappear.
+- `python -m cveque_lib check-updates` looks every product up and re-judges
+  the rows at each advised version, failing when a counted repair or maybe
+  is wrong; `python -m cveque_lib check-known` runs the hand-written known
+  CVEs in `lib/tests/known.json`.
 - The lookup gained a second update answer, `near`. Each system now
   carries `update` (the bound that repairs the most affected CVEs) and
   `near` (the same, but only bounds in the version line of the system's

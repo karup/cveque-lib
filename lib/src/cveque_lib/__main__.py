@@ -5,6 +5,8 @@ environment data.
     python -m cveque_lib export FOLDER [--data-dir DIR]
     python -m cveque_lib check-environment [folder]
     python -m cveque_lib check-products [--data-dir DIR] [folder]
+    python -m cveque_lib check-known [--data-dir DIR] [known.json]
+    python -m cveque_lib check-updates [--data-dir DIR] [--limit N] [--all]
 
 The HTTP server is a separate package: ``python -m cveque_api``.
 """
@@ -110,6 +112,163 @@ def _check_products(argv) -> int:
     return 0
 
 
+def _check_known(argv) -> int:
+    """check-known: the hand-written known CVEs against the real snapshot.
+    Every case on its own line; the failures (an affected version that
+    judges "no", a repaired one still "affected", or a case the snapshot
+    cannot run) at the end, exit 1; or the "are fine" line, exit 0."""
+    import argparse
+
+    from . import check_known, store
+    from .config import ConfigError, load_settings
+    from .refresh import read_pointer
+
+    parser = argparse.ArgumentParser(
+        prog="python -m cveque_lib check-known",
+        description=(
+            "Run the hand-written known CVEs (tests/known.json) on the "
+            "snapshot; the affected version must never judge as 'no'."
+        ),
+    )
+    parser.add_argument(
+        "known", nargs="?", default=None,
+        help="the known.json file (default: the shipped tests/known.json)",
+    )
+    parser.add_argument(
+        "--data-dir", default=None,
+        help="snapshot directory (default: THREAT_DATA_DIR)",
+    )
+    args = parser.parse_args(argv)
+
+    try:
+        settings = load_settings()
+    except ConfigError as exc:
+        print(str(exc), file=sys.stderr, flush=True)
+        return 2
+    data_dir = Path(args.data_dir) if args.data_dir else settings.data_dir
+    snapshot_path = read_pointer(data_dir)
+    if snapshot_path is None:
+        print(
+            f"check-known failed: no snapshot in {data_dir} (run refresh "
+            "first)",
+            file=sys.stderr, flush=True,
+        )
+        return 2
+
+    known = Path(args.known) if args.known else check_known.known_path()
+    cases, problems = check_known.load_cases(known)
+    if problems:
+        print("\n".join(problems), file=sys.stderr, flush=True)
+        print(f"{len(problems)} problems in {known}", file=sys.stderr,
+              flush=True)
+        return 1
+
+    conn = store.open_read(snapshot_path)
+    try:
+        results = check_known.check(conn, cases)
+    finally:
+        conn.close()
+
+    for line in check_known.format_results(results):
+        print(line, flush=True)
+    bad = check_known.failures(results)
+    if bad:
+        print(f"\n{len(bad)} of {len(results)} to look at", flush=True)
+        for result in bad:
+            detail = result["status"]
+            if result["status"] == "ok":
+                detail = (
+                    f"affected={result['affected']} "
+                    f"repaired={result['repaired']}"
+                )
+            print(f"  {result['cve']} ({result['product']}): {detail}",
+                  flush=True)
+        return 1
+    print(
+        f"\n{len(results)} known CVEs, every affected version is seen and "
+        "every repaired one is gone, are fine",
+        flush=True,
+    )
+    return 0
+
+
+def _check_updates(argv) -> int:
+    """check-updates: the repair rule checked against the rows. Every
+    product looked up at three versions each; the advised version's counted
+    repairs and maybes re-derived from the rows. Every mismatch on its own
+    line, exit 1; or the "are fine" line, exit 0."""
+    import argparse
+
+    from . import check_updates, store
+    from .config import ConfigError, load_settings
+    from .refresh import read_pointer
+
+    parser = argparse.ArgumentParser(
+        prog="python -m cveque_lib check-updates",
+        description=(
+            "Look every product up and check its update and near by "
+            "re-judging the rows at the advised version."
+        ),
+    )
+    parser.add_argument(
+        "--data-dir", default=None,
+        help="snapshot directory (default: THREAT_DATA_DIR)",
+    )
+    parser.add_argument(
+        "--limit", type=int, default=400,
+        help="check at most this many products (default 400)",
+    )
+    parser.add_argument(
+        "--all", action="store_true",
+        help="check every product (slow on the real snapshot)",
+    )
+    parser.add_argument(
+        "--versions", type=int, default=3,
+        help="versions to look each product up at (default 3)",
+    )
+    args = parser.parse_args(argv)
+
+    try:
+        settings = load_settings()
+    except ConfigError as exc:
+        print(str(exc), file=sys.stderr, flush=True)
+        return 2
+    data_dir = Path(args.data_dir) if args.data_dir else settings.data_dir
+    snapshot_path = read_pointer(data_dir)
+    if snapshot_path is None:
+        print(
+            f"check-updates failed: no snapshot in {data_dir} (run refresh "
+            "first)",
+            file=sys.stderr, flush=True,
+        )
+        return 2
+
+    conn = store.open_read(snapshot_path)
+    try:
+        product_ids = [pid for _num, pid, _cves in store.iter_products(conn)]
+        if not args.all and len(product_ids) > args.limit:
+            step = max(1, len(product_ids) // args.limit)
+            product_ids = product_ids[::step][: args.limit]
+        checked, failures = check_updates.check(
+            conn, product_ids, args.versions
+        )
+    finally:
+        conn.close()
+
+    if failures:
+        for _product_id, _version, detail in failures:
+            print(f"  {detail}", flush=True)
+        print(f"\n{len(failures)} of {checked} lookups reassure wrongly",
+              flush=True)
+        return 1
+    print(
+        f"{checked} lookups over {len(product_ids)} products: every advised "
+        "version really repairs what it counts, are fine",
+        flush=True,
+    )
+    return 0
+
+
 def _export(argv) -> int:
     """export: write the snapshot and the environment as plain files."""
     import argparse
@@ -159,13 +318,18 @@ def main(argv=None) -> int:
         return _check_environment(raw[1] if len(raw) > 1 else None)
     if raw[:1] == ["check-products"]:
         return _check_products(raw[1:])
+    if raw[:1] == ["check-known"]:
+        return _check_known(raw[1:])
+    if raw[:1] == ["check-updates"]:
+        return _check_updates(raw[1:])
     if raw[:1] == ["refresh"]:
         return refresh_main(raw[1:])
     if raw[:1] == ["export"]:
         return _export(raw[1:])
     print(
         "usage: python -m cveque_lib "
-        "refresh | export | check-environment | check-products",
+        "refresh | export | check-environment | check-products | "
+        "check-known | check-updates",
         file=sys.stderr,
         flush=True,
     )

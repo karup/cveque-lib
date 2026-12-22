@@ -155,6 +155,40 @@ def _version_tokens(version):
     return [t for t in _SEP.split(version.strip()) if t]
 
 
+def begins_whole(prefix, whole):
+    """True when `prefix` is a whole-number beginning of `whole`: its tokens
+    are the first tokens of `whole`, and every token of both is a whole
+    number. "8.0" begins "8.0.2"; "8.0" does not begin "8.01" (the second
+    token differs) nor "8.0.rc1" (not a whole number). A version that is
+    only the beginning of another is a maybe, never a "no"."""
+    if not isinstance(prefix, str) or not isinstance(whole, str):
+        return False
+    a = [t for t in _SEP.split(prefix) if t]
+    b = [t for t in _SEP.split(whole) if t]
+    if not a or not b or len(a) >= len(b):
+        return False
+    if not all(token.isdigit() for token in b):
+        return False
+    return a == b[:len(a)]
+
+
+def _named_more_precisely(field, precise_exact):
+    """True when the CVE names, besides the exact version `field`, another
+    exact version that is more precise and in the same line (it lists 1.2,
+    1.2.1 and 1.2.2). Then a version that is only the beginning of `field`
+    is outside, a "no", not a maybe: the CVE has said which versions it
+    means. `precise_exact` is the set of the CVE's exact versions for these
+    products, or None when the caller does not carry it (no exception)."""
+    if not precise_exact:
+        return False
+    for other in precise_exact:
+        if other == field:
+            continue
+        if begins_whole(field, other) and same_version_line(other, field):
+            return True
+    return False
+
+
 def _line_width(version):
     """How many numbers a version line holds: three when the version has
     four or more numbers (a Windows build such as 10.0.26100.1 is one
@@ -226,8 +260,14 @@ def _limit(text, bound, *, lower):
     if found is None:
         return None
     if lower:
-        return found >= 0 if inclusive else found > 0
-    return found <= 0 if inclusive else found < 0
+        result = found >= 0 if inclusive else found > 0
+    else:
+        result = found <= 0 if inclusive else found < 0
+    if result is False and begins_whole(text, value):
+        # the version is only the beginning of this bound and that is what
+        # puts it outside: the data cannot decide, so unknown (a maybe)
+        return None
+    return result
 
 
 def _fixed_in(text, end):
@@ -256,7 +296,7 @@ def _last_affected(text, end):
     return None
 
 
-def judge(row, version):
+def judge(row, version, precise_exact=None):
     """One `affects` row against one version.
 
     `row` is a mapping with the affects columns; `version` is the text the
@@ -264,7 +304,12 @@ def judge(row, version):
     affected when the version is the exact one, inside the range, or the
     row means every version; maybe when the data cannot decide, with the
     reason platform, update or version; no otherwise.
-    """
+
+    `precise_exact` is the set of the exact versions the same CVE names for
+    these products (or None). It carries one exception: when an exact row's
+    version is only the beginning of the user's version the answer is a
+    maybe, but when the CVE also names a more precise exact version in the
+    same line, that beginning is outside and the answer is "no"."""
     text = _text(version)
     platform = bool(row.get("platform"))
     update = _text(row.get("version_update"))
@@ -298,7 +343,20 @@ def judge(row, version):
             inside = None
         else:
             found = _compare(text, field)
-            inside = None if found is None else (found == 0)
+            if found is None:
+                inside = None
+            elif found == 0:
+                inside = True
+            elif begins_whole(text, field) or begins_whole(field, text):
+                # one version is only the beginning of the other, so the
+                # data cannot put the version outside: a maybe, unless the
+                # CVE names a more precise exact version in this line
+                inside = (
+                    False if _named_more_precisely(field, precise_exact)
+                    else None
+                )
+            else:
+                inside = False
 
     fix = _fixed_in(text, end)
     last = _last_affected(text, end)

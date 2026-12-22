@@ -22078,7 +22078,7 @@
    "name": "lookup_nginx",
    "status": 200,
    "headers": {
-    "content-length": "1430",
+    "content-length": "1570",
     "content-type": "application/json",
     "vary": "Accept-Encoding",
     "x-content-type-options": "nosniff",
@@ -22101,10 +22101,13 @@
       "ref": "t1",
       "unknown_products": [],
       "not_affected": 1,
+      "version_form": "ok",
+      "version_example": null,
       "update": {
        "version": "1.26.3",
        "later_than": false,
        "repairs": 1,
+       "maybe": 0,
        "of": 2
       },
       "near": null,
@@ -22112,12 +22115,20 @@
        {
         "cve": "CVE-2025-23419",
         "fixed_in": "1.26.3",
-        "last_affected": null
+        "last_affected": null,
+        "repaired_by": {
+         "update": true,
+         "near": false
+        }
        },
        {
         "cve": "CVE-2024-0007",
         "fixed_in": null,
-        "last_affected": null
+        "last_affected": null,
+        "repaired_by": {
+         "update": false,
+         "near": false
+        }
        }
       ],
       "maybe": [
@@ -22196,7 +22207,7 @@
    "name": "lookup_log4j_facts",
    "status": 200,
    "headers": {
-    "content-length": "875",
+    "content-length": "918",
     "content-type": "application/json",
     "x-content-type-options": "nosniff",
     "referrer-policy": "no-referrer",
@@ -22218,6 +22229,8 @@
       "ref": "t1",
       "unknown_products": [],
       "not_affected": 0,
+      "version_form": "ok",
+      "version_example": null,
       "update": null,
       "near": null,
       "affected": [],
@@ -22275,7 +22288,7 @@
    "name": "lookup_unknown_product",
    "status": 200,
    "headers": {
-    "content-length": "288",
+    "content-length": "331",
     "content-type": "application/json",
     "x-content-type-options": "nosniff",
     "referrer-policy": "no-referrer",
@@ -22299,6 +22312,8 @@
        "nope:nope"
       ],
       "not_affected": 0,
+      "version_form": "ok",
+      "version_example": null,
       "update": null,
       "near": null,
       "affected": [],

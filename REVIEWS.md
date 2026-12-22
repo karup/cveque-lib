@@ -3,6 +3,52 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: task 32a, the lookup must never reassure wrongly, 2026-12-22
+
+This round replaces 8737e0b's update rule. A review of 8737e0b found the
+"repairs" counts were not true: only the one range that matched was used, so a
+CVE repaired in one branch was counted as repaired by a version that left it
+affected in another (Jenkins 2.426.2 to 2.580.2 said 58 of 58, but 13 were
+still affected). Self-review by the developer who wrote the code, from the
+three seats; every finding was checked against the code or measured on the
+real snapshot.
+
+### Product (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| High | "repairs" must be true: a CVE is repaired by a version only when judging that version against ALL the CVE's rows for these products gives "no"; a "maybe" is not a repair and is counted in its own field | Fixed. `update`/`near` are now `{"version", "later_than", "repairs", "maybe", "of"}` with `repairs + maybe <= of`. Jenkins 2.426.2: update 2.588 (58 of 58, truly). MySQL 8.0.34: update later than 8.4.8 (220 of 220), near later than 8.0.45 (219 of 220); the false counts are gone |
+| High | The best candidate is the most repairs, then fewest maybe, then lowest version; each affected CVE gets `repaired_by` | Fixed. The lookup re-judges the rows to pick the true most-repairing candidate and marks each affected CVE `repaired_by {update, near}`; `fixed_in`/`last_affected` keep only one bound per entry |
+| High | A more precise version must not make the CVEs disappear; a version in another form must not answer "not affected" | Partial. `versions.judge` answers "maybe" when one version is a whole-number beginning of the other (exact rows and range bounds), with the "the CVE names a more precise exact version" exception; the product `versions` field and the lookup's `version_form`/`version_example` are the next round (task item 3) |
+| Medium | The 7-system company must stay under 3 s | Fixed. 24,087 CVEs in 2.48 s: the candidates are sorted, each row's not-"no" stretch found by binary search (exact rows by a cached scan), joined per CVE and added with a difference array; the chosen candidate is re-judged row by row so the counts are exact |
+
+### Security (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| Info | The repair rule must not leak or guess | It is computed from the snapshot's own rows and `versions.judge`; no user data, no network, no path. The known-CVE file holds hand-written public CVEs, never a user list |
+| Info | A refused lookup must write no ref to the log | Unchanged from the previous round; the repair rule adds no logging |
+
+### Code (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| High | The candidates were sorted as text but searched as versions, so "6.0.18" came before "6.0.7" and the binary searches landed wrong | Fixed. The candidates are sorted with a semantic comparator (plain text order only for two versions that cannot be compared). Spring 5.3.17 then picked the true 44-repair candidate instead of an 11-repair one |
+| High | An exact row with an update (kernel "7.2" + "rc1") is "maybe" at a version that only begins it (7.2.10), but the stretch counted only the exact candidate, so those CVEs were counted as repaired | Fixed. An exact row's not-"no" stretch now covers the candidate equal to the version, its whole-number beginnings, beginnings of it, and anything not comparable, cached per version. Kernel then picked the true 5301-repair candidate (6.18.57) instead of an over-counted 5191 one |
+| High | The difference-array estimate can read a "maybe" as repaired, so picking the highest estimate could choose a candidate that repairs less | Fixed. The estimate is an upper bound, so the candidates are re-judged in estimate order from the highest and the search stops once the estimate falls below the best true count; the answer always carries the re-judged counts. Verified: the chosen candidate's repairs equal the most-repairing candidate over every candidate, for 22 products |
+| Medium | The rule must be proven against the rows, not tested against itself | Fixed. `check-updates` re-judges the rows at each advised version and fails when the counted repairs or maybes are wrong; 247 sampled lookups and the 8 company products pass. `check-known` runs 26 hand-written CVEs; 25 pass, Exchange is a version-form finding for the next round |
+
+### Maintainer check, 2026-12-22 (checkpoint, not ready for release)
+
+961 tests pass. A separate list of 23 famous CVEs, written by the maintainer, shows no regression from the new rule.
+
+| Severity | Finding | Result |
+|---|---|---|
+| High | Versions in another form still answer "not affected": Windows Server 2019 "2019", Windows 11 "22631.3000", Exchange 15.2.792.3, SQL Server 15.0.2000. `version_form` always says "ok" | Open, next round |
+| High | `known.json` has 26 of about 60 cases, and several do not match the vendor's advisory (wrong versions or a wrong description) | Open, next round |
+| Medium | The exception for CVEs that name a more precise version is written but no caller passes it | Open, next round |
+| Medium | nginx gives many "maybe": one product holds nginx (1.28.3) and NGINX Plus (r32 p1), whose versions cannot be compared | Open: two products |
+
 ## Unreleased: the fourth review round (the near answer, the update cases, the does table), 2026-12-22
 
 A reviewer asked for two update answers per lookup system (`update` and

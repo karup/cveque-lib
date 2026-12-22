@@ -348,92 +348,134 @@ def test_every_shipped_product_is_lookable(tmp_path):
 # ---------------------------------------------------------- update answers
 
 
-def test_update_answers_none_without_any_bound():
-    assert service._update_answers([], None) == (None, None)
-    assert service._update_answers([
-        {"cve": "CVE-1", "fixed_in": None, "last_affected": None},
-    ], "1.0") == (None, None)
-
-
-def test_update_answers_an_inclusive_end_is_a_bound_and_later_than():
-    affected = [
-        {"cve": "CVE-1", "fixed_in": None, "last_affected": "8.0.45"},
-        {"cve": "CVE-2", "fixed_in": "8.0.43", "last_affected": None},
-        # a row with neither bound counts in "of" only, never repaired
-        {"cve": "CVE-3", "fixed_in": None, "last_affected": None},
-    ]
-    update, near = service._update_answers(affected, None)
-    assert update == {
-        "version": "8.0.45", "later_than": True, "repairs": 2, "of": 3,
-    }
-    assert near is None  # no version was given, so no near
-
-
-def test_update_answers_picks_the_version_that_repairs_the_most():
-    affected = [
-        {"cve": "CVE-1", "fixed_in": "1.0", "last_affected": None},
-        {"cve": "CVE-2", "fixed_in": "2.0", "last_affected": None},
-        {"cve": "CVE-3", "fixed_in": None, "last_affected": None},
-    ]
-    # 2.0 repairs both fixes; 1.0 repairs only CVE-1; CVE-3 has no bound
-    update, _ = service._update_answers(affected, None)
-    assert update == {
-        "version": "2.0", "later_than": False, "repairs": 2, "of": 3,
+def _arow(cve, version="", start="", start_incl=0, end="", end_incl=0):
+    """One affects row carrying its CVE, for the repair rule tests."""
+    return {
+        "cve": cve, "version": version, "version_update": "",
+        "start": start, "start_incl": start_incl, "end": end,
+        "end_incl": end_incl, "platform": 0,
     }
 
 
-def test_update_answers_a_last_affected_at_a_version_repairs_more():
-    affected = [
-        {"cve": "CVE-1", "fixed_in": "2.0", "last_affected": None},
-        {"cve": "CVE-2", "fixed_in": None, "last_affected": "2.0"},
-    ]
-    # at 2.0 the fix repairs CVE-1; the last affected also repairs CVE-2,
-    # so the inclusive candidate wins and later_than is true
-    update, _ = service._update_answers(affected, None)
-    assert update == {
-        "version": "2.0", "later_than": True, "repairs": 2, "of": 2,
+def test_repair_none_without_any_affected():
+    assert service._repair_from_rows({}, 0, "1.0") == (None, None, {})
+
+
+def test_repair_none_when_no_candidate():
+    # an affected CVE with no bound (an exact version) has no candidate
+    rows = {"CVE-1": [_arow("CVE-1", version="8.0.34")]}
+    update, near, repaired = service._repair_from_rows(rows, 1, "8.0.34")
+    assert update is None and near is None
+    assert repaired == {"CVE-1": {"update": False, "near": False}}
+
+
+def test_repair_exclusive_end_is_the_candidate():
+    rows = {"CVE-1": [_arow("CVE-1", start="8.0.0", start_incl=1,
+                            end="8.0.45", end_incl=0)]}
+    update, near, repaired = service._repair_from_rows(rows, 1, "8.0.34")
+    assert update == {"version": "8.0.45", "later_than": False,
+                      "repairs": 1, "maybe": 0, "of": 1}
+    assert near is None  # the only candidate is the update itself
+    assert repaired["CVE-1"]["update"] is True
+
+
+def test_repair_inclusive_end_is_later_than():
+    rows = {"CVE-1": [_arow("CVE-1", start="8.0.0", start_incl=1,
+                            end="8.0.45", end_incl=1)]}
+    update, _near, repaired = service._repair_from_rows(rows, 1, "8.0.34")
+    assert update == {"version": "8.0.45", "later_than": True,
+                      "repairs": 1, "maybe": 0, "of": 1}
+    assert repaired["CVE-1"]["update"] is True
+
+
+def test_repair_picks_the_version_that_repairs_the_most():
+    # CVE-1 is fixed at 1.26.3, CVE-2 at 1.27.0; 1.27.0 repairs both
+    rows = {
+        "CVE-1": [_arow("CVE-1", start="1.0", start_incl=1,
+                        end="1.26.3", end_incl=0)],
+        "CVE-2": [_arow("CVE-2", start="1.0", start_incl=1,
+                        end="1.27.0", end_incl=0)],
     }
+    update, _near, _rep = service._repair_from_rows(rows, 2, "1.25.3")
+    assert update == {"version": "1.27.0", "later_than": False,
+                      "repairs": 2, "maybe": 0, "of": 2}
 
 
-def test_update_answers_the_near_is_the_same_version_line():
-    affected = [
-        {"cve": "CVE-1", "fixed_in": None, "last_affected": "8.0.45"},
-        {"cve": "CVE-2", "fixed_in": None, "last_affected": "8.4.0"},
-        {"cve": "CVE-3", "fixed_in": "8.0.43", "last_affected": None},
-    ]
-    update, near = service._update_answers(affected, "8.0.34")
-    # the update is the highest bound, 8.4.0; the near stays in the 8.0
-    # line and does not repair the 8.4 CVE
-    assert update["version"] == "8.4.0"
-    assert near == {
-        "version": "8.0.45", "later_than": True, "repairs": 2, "of": 3,
+def test_repair_all_rows_rule_jenkins():
+    # the bug of 8737e0b: a CVE with two rows, one ending at 2.580.2 and one
+    # at 2.588. Upgrading to 2.580.2 does NOT repair it (the second row still
+    # applies); only 2.588 does.
+    rows = {
+        "CVE-1": [
+            _arow("CVE-1", end="2.580.2", end_incl=0),
+            _arow("CVE-1", end="2.588", end_incl=0),
+        ],
     }
+    update, _near, repaired = service._repair_from_rows(rows, 1, "2.426.2")
+    assert update["version"] == "2.588"
+    assert update["repairs"] == 1
+    # 2.580.2 is a candidate but does not repair: re-judging there is affected
+    rep2580, _m, _ids = service._rejudge(rows, "2.580.2", False)
+    assert rep2580 == 0
 
 
-def test_update_answers_the_near_is_null_when_it_equals_the_update():
-    affected = [
-        {"cve": "CVE-1", "fixed_in": "9.0.1", "last_affected": None},
-    ]
-    update, near = service._update_answers(affected, "9.0.0")
+def test_repair_near_is_the_same_version_line():
+    rows = {
+        "CVE-1": [_arow("CVE-1", start="8.0.0", start_incl=1,
+                        end="8.0.45", end_incl=0)],
+        "CVE-2": [_arow("CVE-2", start="8.0.0", start_incl=1,
+                        end="8.4.0", end_incl=0)],
+    }
+    update, near, _rep = service._repair_from_rows(rows, 2, "8.0.34")
+    assert update["version"] == "8.4.0"  # repairs both
+    assert near["version"] == "8.0.45"  # the 8.0 line, repairs CVE-1
+    assert near["repairs"] == 1
+
+
+def test_repair_near_null_when_it_equals_the_update():
+    rows = {"CVE-1": [_arow("CVE-1", start="9.0.0", start_incl=1,
+                            end="9.0.1", end_incl=0)]}
+    update, near, _rep = service._repair_from_rows(rows, 1, "9.0.0")
     assert update["version"] == "9.0.1"
-    assert near is None  # the only bound is the update itself
+    assert near is None
 
 
-def test_update_answers_the_near_is_null_without_a_version():
-    affected = [
-        {"cve": "CVE-1", "fixed_in": None, "last_affected": "8.0.45"},
-    ]
-    update, near = service._update_answers(affected, None)
+def test_repair_near_null_without_a_version():
+    rows = {"CVE-1": [_arow("CVE-1", start="8.0.0", start_incl=1,
+                            end="8.0.45", end_incl=1)]}
+    update, near, _rep = service._repair_from_rows(rows, 1, None)
     assert update is not None
     assert near is None
 
 
-def test_update_answers_the_near_of_a_lone_major_is_that_major():
-    affected = [
-        {"cve": "CVE-1", "fixed_in": None, "last_affected": "9.1.0"},
-        {"cve": "CVE-2", "fixed_in": None, "last_affected": "10.0.1"},
-    ]
-    # a lone "9" is its own line: 9.1.0 is in it, 10.0.1 is not
-    update, near = service._update_answers(affected, "9")
-    assert update["version"] == "10.0.1"
-    assert near["version"] == "9.1.0"
+def test_repair_maybe_is_counted_apart():
+    # CVE-1 has a row that cannot be compared with the candidate (a maybe
+    # there), so it is not a repair; CVE-2 is repaired. The maybe is counted
+    # in its own field, and repairs + maybe is at most of.
+    rows = {
+        "CVE-1": [
+            _arow("CVE-1", start="8.0.0", start_incl=1,
+                  end="8.0.45", end_incl=0),
+            _arow("CVE-1", version="r30"),
+        ],
+        "CVE-2": [_arow("CVE-2", start="8.0.0", start_incl=1,
+                        end="8.0.45", end_incl=0)],
+    }
+    update, _near, _rep = service._repair_from_rows(rows, 2, "8.0.34")
+    assert update["version"] == "8.0.45"
+    assert update["repairs"] == 1   # only CVE-2
+    assert update["maybe"] == 1     # CVE-1 is a maybe there
+    assert update["of"] == 2
+    assert update["repairs"] + update["maybe"] <= update["of"]
+
+
+def test_repair_repaired_by_flags_both():
+    rows = {
+        "CVE-1": [_arow("CVE-1", start="8.0.0", start_incl=1,
+                        end="8.0.45", end_incl=0)],
+        "CVE-2": [_arow("CVE-2", start="8.0.0", start_incl=1,
+                        end="8.4.0", end_incl=0)],
+    }
+    _update, _near, repaired = service._repair_from_rows(rows, 2, "8.0.34")
+    assert repaired["CVE-1"] == {"update": True, "near": True}
+    assert repaired["CVE-2"] == {"update": True, "near": False}

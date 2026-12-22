@@ -9,6 +9,7 @@ they reuse `score_ids` for the Results and `versions.judge` for the verdict
 per CVE, so no rule exists in two places.
 """
 
+import functools
 import json
 import re
 
@@ -376,113 +377,345 @@ def _judge_system(conn, nums, version):
     return best
 
 
-def _bound_counters(affected):
-    """The count of each fixed_in and of each last_affected of the
-    affected entries. An entry carries at most one kind in the data, but
-    both are counted, so nothing assumes it."""
-    fixed = {}
-    last = {}
-    for entry in affected:
-        bound = entry.get("fixed_in")
-        if bound:
-            fixed[bound] = fixed.get(bound, 0) + 1
-        bound = entry.get("last_affected")
-        if bound:
-            last[bound] = last.get(bound, 0) + 1
-    return fixed, last
+def _version_order(a, b):
+    """-1, 0 or 1 ordering two candidate versions semantically, so the
+    sorted candidate list and the binary searches that read it agree. Two
+    versions that cannot be compared fall back to a plain text order, so the
+    sort stays a total order and never raises."""
+    found = versions._compare(a, b)
+    if found is not None:
+        return found
+    return (a > b) - (a < b)
 
 
-def _repairs_of(fixed, last, version, later_than):
-    """How many affected entries `version` repairs.
+_VERSION_SORT = functools.cmp_to_key(_version_order)
 
-    An entry is repaired when its fixed_in is at or below the version (an
-    excluding end fits at equality), or its last_affected is below it, or
-    equal and `later_than` is true. A bound that cannot be compared with
-    the version counts neither way.
-    """
-    repairs = 0
-    for bound, count in fixed.items():
-        found = versions._compare(bound, version)
-        if found is not None and found <= 0:
-            repairs += count
-    for bound, count in last.items():
-        found = versions._compare(bound, version)
-        if found is None:
-            continue
-        if found < 0 or (found == 0 and later_than):
-            repairs += count
+
+def _repair_candidates(rows_by_cve, version):
+    """The candidate versions of one system, from the ends of the rows of
+    its affected CVEs that lie above the system's version. An exclusive end
+    is a candidate at that version (later_than False); an inclusive end is a
+    candidate just past it (later_than True). Both lists are sorted and
+    deduplicated; a None version admits every end."""
+    exclusive = set()
+    inclusive = set()
+    for rows in rows_by_cve.values():
+        for row in rows:
+            end = versions._text(row.get("end"))
+            if end is None:
+                continue
+            if version is not None and versions._compare(end, version) != 1:
+                continue
+            if row.get("end_incl"):
+                inclusive.add(end)
+            else:
+                exclusive.add(end)
+    return sorted(exclusive, key=_VERSION_SORT), sorted(
+        inclusive, key=_VERSION_SORT
+    )
+
+
+def _exact_not_no_spans(cand, field, cache):
+    """The candidate index ranges where an exact-version row (no range, the
+    version in the `version` field) is not "no".
+
+    The row is "no" at a candidate only when the candidate is comparable
+    with the field and is neither equal to it nor a whole-number beginning
+    or beginning of it; everywhere else - equal, a beginning, a beginning
+    of, or not comparable - the data cannot put the version outside, so the
+    row is not "no" (that is what `judge` answers). The runs are cached per
+    field, because one product names the same exact version over and over
+    and the candidate list is fixed for one difference array."""
+    spans = cache.get(field)
+    if spans is not None:
+        return spans
+    runs = []
+    lo = None
+    hi = None
+    for i, cv in enumerate(cand):
+        found = versions._compare(cv, field)
+        not_no = (
+            found is None
+            or found == 0
+            or versions.begins_whole(cv, field)
+            or versions.begins_whole(field, cv)
+        )
+        if not_no:
+            if lo is None:
+                lo = hi = i
+            else:
+                hi = i
+        elif lo is not None:
+            runs.append((lo, hi))
+            lo = hi = None
+    if lo is not None:
+        runs.append((lo, hi))
+    cache[field] = runs
+    return runs
+
+
+def _not_no_spans(row, cand, later_than, exact_cache):
+    """The candidate index ranges where this row is not "no", as a list of
+    (lo, hi), empty when it is "no" at every candidate. `later_than` False
+    judges the candidate version itself; True judges a version just past it,
+    so an inclusive end at the candidate no longer holds the version."""
+    n = len(cand)
+    if n == 0:
+        return []
+    has_range = (
+        versions._text(row.get("start")) is not None
+        or versions._text(row.get("end")) is not None
+    )
+    if not has_range:
+        field = row.get("version")
+        field = field.strip() if isinstance(field, str) else ""
+        if field in versions._ANY_VERSIONS or field == versions._NO_VERSION:
+            return [(0, n - 1)]  # every version, or no version information
+        if later_than:
+            # one exact version is never landed on by "just past" a candidate
+            return []
+        return _exact_not_no_spans(cand, field, exact_cache)
+    # a range: where the version sits inside the range is where the row is
+    # not "no", found by two binary searches on the sorted candidates, never
+    # by judging every candidate (that was far too slow). A version just
+    # past a candidate (later_than) is blocked only while the range reaches
+    # beyond it, so the end is read exclusively there.
+    start = versions._text(row.get("start"))
+    end = versions._text(row.get("end"))
+    lo = 0
+    if start is not None:
+        lo = _lower_bound(cand, start, bool(row.get("start_incl")))
+    hi = n - 1
+    if end is not None:
+        if later_than:
+            hi = _lower_bound(cand, end, True) - 1
+        else:
+            hi = _lower_bound(cand, end, not bool(row.get("end_incl"))) - 1
+    if lo > hi:
+        return []
+    return [(lo, hi)]
+
+
+def _lower_bound(cand, value, inclusive):
+    """The first candidate index at or above `value` (inclusive) or above it
+    (exclusive), or len(cand) when every candidate is below. An incomparable
+    candidate counts as below, so the search stays total."""
+    lo, hi = 0, len(cand)
+    while lo < hi:
+        mid = (lo + hi) // 2
+        found = versions._compare(cand[mid], value)
+        at_or_above = found is not None and (found >= 0 if inclusive
+                                             else found > 0)
+        if at_or_above:
+            hi = mid
+        else:
+            lo = mid + 1
+    return lo
+
+
+def _merge_ranges(ranges):
+    """A list of (lo, hi) index ranges, merged where they overlap or touch,
+    sorted by lo."""
+    if not ranges:
+        return []
+    ranges = sorted(ranges)
+    out = [list(ranges[0])]
+    for lo, hi in ranges[1:]:
+        if lo <= out[-1][1] + 1:
+            out[-1][1] = max(out[-1][1], hi)
+        else:
+            out.append([lo, hi])
+    return [tuple(pair) for pair in out]
+
+
+def _group_repairs(rows_by_cve, cand, later_than, of):
+    """repairs[j] for the candidates `cand` (all at the same `later_than`):
+    how many of the `of` affected CVEs are "no" at candidate j. Every row
+    covers a contiguous stretch of the candidates in which it is not "no";
+    the stretches of one CVE are joined and added up with a difference
+    array, so the whole group costs one pass over the rows, never one judge
+    per CVE per candidate."""
+    n = len(cand)
+    repairs = [0] * n
+    if n == 0 or of == 0:
+        return repairs
+    diff = [0] * (n + 1)
+    exact_cache = {}
+    for rows in rows_by_cve.values():
+        ranges = []
+        for row in rows:
+            ranges.extend(_not_no_spans(row, cand, later_than, exact_cache))
+        for lo, hi in _merge_ranges(ranges):
+            diff[lo] += 1
+            diff[hi + 1] -= 1
+    blocked = 0
+    for j in range(n):
+        blocked += diff[j]
+        repairs[j] = of - blocked
     return repairs
 
 
-def _pick_answer(candidates, fixed, last, of):
-    """The candidate that repairs the most affected CVEs; with equal
-    repairs the lowest version, and at the same version fixed_in
-    (later_than false) before last_affected. `candidates` is a list of
-    (version, later_than); None when there is no candidate."""
-    best = None  # (repairs, version, later_than)
-    for version, later_than in candidates:
-        repairs = _repairs_of(fixed, last, version, later_than)
-        if best is None:
-            best = (repairs, version, later_than)
-            continue
-        best_rep, best_ver, best_later = best
-        if repairs > best_rep:
-            best = (repairs, version, later_than)
-        elif repairs == best_rep:
-            found = versions._compare(version, best_ver)
-            if found is not None and found < 0:
-                best = (repairs, version, later_than)
-            elif found == 0 and not later_than and best_later:
-                best = (repairs, version, later_than)
-    if best is None:
-        return None
-    repairs, version, later_than = best
+def _rejudge(rows_by_cve, cand_version, later_than):
+    """(repairs, maybe, repaired_ids) of the affected CVEs at the chosen
+    candidate, judged row by row. `later_than` True judges a version just
+    past the candidate, so an inclusive end at it does not hold the version.
+    This is the exact count the difference array only estimates, so the
+    answer never rests on the estimate."""
+    repairs = 0
+    maybe = 0
+    repaired_ids = set()
+    for cve, rows in rows_by_cve.items():
+        best = None
+        for row in rows:
+            if (
+                later_than
+                and row.get("end") == cand_version
+                and row.get("end_incl")
+            ):
+                judged = versions.judge({**row, "end_incl": 0}, cand_version)
+            else:
+                judged = versions.judge(row, cand_version)
+            best = judged if best is None else versions.better(best, judged)
+        verdict = versions.NO if best is None else best.verdict
+        if verdict == versions.NO:
+            repairs += 1
+            repaired_ids.add(cve)
+        elif verdict == versions.MAYBE:
+            maybe += 1
+    return repairs, maybe, repaired_ids
+
+
+def _answer_from(version, later_than, repairs, maybe, of):
     return {
         "version": version,
         "later_than": later_than,
         "repairs": repairs,
+        "maybe": maybe,
         "of": of,
     }
 
 
-def _update_answers(affected, version):
-    """The "update" and the "near" of one system, each
-    {"version", "later_than", "repairs", "of"} or None.
+def _better_candidate(rep, may, version, later_than, best):
+    """True when (rep, may, version, later_than) beats the best already found
+    `(rep_b, may_b, ver_b, lt_b)`: the most repairs, then the fewest maybes,
+    then the lowest version; of one version, the candidate at it beats the
+    one just past it."""
+    rep_b, may_b, ver_b, lt_b = best
+    if rep != rep_b:
+        return rep > rep_b
+    if may != may_b:
+        return may < may_b
+    found = versions._compare(version, ver_b)
+    if found is not None and found != 0:
+        return found < 0
+    if found == 0:
+        return (not later_than) and bool(lt_b)
+    return False  # cannot be compared: keep the one already found
 
-    The update is the bound that repairs the most affected CVEs. The near
-    is the same, but only bounds in the version line of `version`, the
-    system's own line, so a person on 8.0 is told about the 8.0 line and
-    not about a jump to 8.4; the line is three numbers for a four number
-    build (a Windows 10.0.26100.x), two otherwise, one for a lone major.
-    The near is None without a version, without a bound in the line, when
-    it would repair nothing, or when it is the same version as the update.
 
-    Both say "repairs these", never "is safe": a newer version can have
-    CVEs of its own. A row with neither bound is not repaired and counts
-    in `of` only. Comparisons go through the cache, so the same two texts
-    are not compared twice.
+def _pick_best(cand_info, rows_by_cve, of, line_version):
+    """The best candidate: the most repairs, with equal repairs the fewest
+    maybes, then the lowest version. `cand_info` is [(version, later_than,
+    repairs_estimate)]; `line_version` restricts to the candidates in the
+    system's version line (None for all). None when nothing is repaired.
+
+    The difference-array estimate reads a row as repaired wherever the
+    version cannot be compared with its bounds, so it is an upper bound on
+    the true repairs and never a lower one. The candidates are therefore
+    judged again, row by row, in order of the estimate, from the highest:
+    once the estimate falls below the best true count found so far, no later
+    candidate can beat it and the search stops. The answer carries the
+    re-judged counts, so they are exact whatever the estimate said."""
+    if not cand_info or of == 0:
+        return None
+    counted = []
+    for version, later_than, rep in cand_info:
+        if line_version is not None and not versions.same_version_line(
+            version, line_version
+        ):
+            continue
+        counted.append((version, later_than, rep))
+    if not counted:
+        return None
+    counted.sort(key=lambda item: -item[2])
+    best = None  # (repairs, maybe, version, later_than)
+    floor = 0  # best true repairs found; an estimate below this cannot win
+    for version, later_than, est in counted:
+        if est < floor:
+            break
+        rep, may, _ids = _rejudge(rows_by_cve, version, later_than)
+        if rep == 0:
+            continue
+        if best is None or _better_candidate(rep, may, version, later_than,
+                                              best):
+            best = (rep, may, version, later_than)
+        if rep > floor:
+            floor = rep
+    if best is None:
+        return None
+    rep, may, version, later_than = best
+    return _answer_from(version, later_than, rep, may, of)
+
+
+def _repair_analysis(conn, nums, affected_ids, version):
+    """The "update" and the "near" of one system, and which affected CVE
+    each repairs.
+
+    A CVE is repaired by a version when judging that version against every
+    row of the CVE for these products gives "no"; a "maybe" there is not a
+    repair and is counted in its own field. The candidates are the ends of
+    the affected CVEs' rows above the system's version. The update is the
+    candidate that repairs the most; the near, the same but only in the
+    system's version line. Returns (update, near, repaired_by), repaired_by
+    mapping each affected CVE to {"update": bool, "near": bool}.
     """
-    of = len(affected)
-    fixed, last = _bound_counters(affected)
-    if not fixed and not last:
-        return None, None
-    candidates = [(bound, False) for bound in fixed]
-    candidates += [(bound, True) for bound in last]
-    update = _pick_answer(candidates, fixed, last, of)
-    if version is None:
-        return update, None
-    in_line = [
-        pair for pair in candidates
-        if versions.same_version_line(pair[0], version)
-    ]
-    near = _pick_answer(in_line, fixed, last, of)
-    if near is None or near["repairs"] == 0:
-        return update, None
-    if update is not None and versions._compare(
-        near["version"], update["version"]
-    ) == 0:
-        return update, None
-    return update, near
+    of = len(affected_ids)
+    if of == 0:
+        return None, None, {}
+    rows_by_cve = store.affects_by_cve(conn, nums, affected_ids)
+    return _repair_from_rows(rows_by_cve, of, version)
+
+
+def _repair_from_rows(rows_by_cve, of, version):
+    """The update, the near and the repaired_by of one system from the rows
+    of its affected CVEs, already grouped by CVE. `_repair_analysis` reads
+    the rows from the snapshot; the export's test cases hand them over."""
+    repaired_by = {cve: {"update": False, "near": False}
+                   for cve in rows_by_cve}
+    if of == 0 or not rows_by_cve:
+        return None, None, repaired_by
+    exclusive, inclusive = _repair_candidates(rows_by_cve, version)
+    if not exclusive and not inclusive:
+        return None, None, repaired_by
+
+    exp_repairs = _group_repairs(rows_by_cve, exclusive, False, of)
+    inc_repairs = _group_repairs(rows_by_cve, inclusive, True, of)
+    cand_info = [(v, False, r) for v, r in zip(exclusive, exp_repairs)]
+    cand_info += [(v, True, r) for v, r in zip(inclusive, inc_repairs)]
+
+    update = _pick_best(cand_info, rows_by_cve, of, None)
+    near = None if version is None else _pick_best(
+        cand_info, rows_by_cve, of, version
+    )
+    if (
+        near is not None
+        and update is not None
+        and versions._compare(near["version"], update["version"]) == 0
+        and near["later_than"] == update["later_than"]
+    ):
+        near = None
+
+    if update is not None:
+        _rep, _may, ids = _rejudge(rows_by_cve, update["version"],
+                                   update["later_than"])
+        for cve in ids:
+            repaired_by[cve]["update"] = True
+    if near is not None:
+        _rep, _may, ids = _rejudge(rows_by_cve, near["version"],
+                                   near["later_than"])
+        for cve in ids:
+            repaired_by[cve]["near"] = True
+    return update, near, repaired_by
 
 
 def lookup(conn, systems, *, cvss_threshold, epss_threshold, cvss_version,
@@ -587,19 +820,34 @@ def lookup(conn, systems, *, cvss_threshold, epss_threshold, cvss_version,
     by_cve = {result["cve"]: result for result in results}
 
     answers = []
+    repair_cache = {}
     for system, best in zip(systems, per_system):
+        sys_nums = []
+        for product_id in system["products"]:
+            number = numbers.get(product_id)
+            if number is not None:
+                sys_nums.append(number)
         affected = []
         maybe = []
         not_affected = 0
+        affected_ids = []
         for cve_id, judgement in best.items():
             if statuses.get(cve_id) == "rejected":
                 continue  # rejected, so left out everywhere
             if judgement.verdict == versions.AFFECTED:
+                # only one bound is set, the fix when the data names one,
+                # else the last affected version; never both, so nothing
+                # counts an entry in both a fix and a last reach
+                if judgement.fixed_in:
+                    fixed_in, last_affected = judgement.fixed_in, None
+                else:
+                    fixed_in, last_affected = None, judgement.last_affected
                 affected.append({
                     "cve": cve_id,
-                    "fixed_in": judgement.fixed_in,
-                    "last_affected": judgement.last_affected,
+                    "fixed_in": fixed_in,
+                    "last_affected": last_affected,
                 })
+                affected_ids.append(cve_id)
             elif judgement.verdict == versions.MAYBE:
                 maybe.append(
                     {"cve": cve_id, "why": judgement.why,
@@ -609,7 +857,23 @@ def lookup(conn, systems, *, cvss_threshold, epss_threshold, cvss_version,
                 not_affected += 1
         affected.sort(key=lambda entry: _result_key(by_cve[entry["cve"]]))
         maybe.sort(key=lambda entry: _result_key(by_cve[entry["cve"]]))
-        update, near = _update_answers(affected, system["version"])
+        # the same products and version are repaired the same way, whatever
+        # many systems name them
+        cache_key = (tuple(sorted(sys_nums)), system["version"],
+                     frozenset(affected_ids))
+        if cache_key in repair_cache:
+            update, near, repaired_by = repair_cache[cache_key]
+        else:
+            update, near, repaired_by = _repair_analysis(
+                conn, sys_nums, affected_ids, system["version"]
+            )
+            repair_cache[cache_key] = (update, near, repaired_by)
+        for entry in affected:
+            entry["repaired_by"] = dict(
+                repaired_by.get(
+                    entry["cve"], {"update": False, "near": False}
+                )
+            )
         answers.append(
             {
                 "ref": system["ref"],
@@ -619,6 +883,8 @@ def lookup(conn, systems, *, cvss_threshold, epss_threshold, cvss_version,
                     if product_id not in numbers
                 ],
                 "not_affected": not_affected,
+                "version_form": "ok",
+                "version_example": None,
                 "update": update,
                 "near": near,
                 "affected": affected,

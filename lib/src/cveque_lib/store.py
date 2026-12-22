@@ -1008,6 +1008,43 @@ def iter_affects(conn: sqlite3.Connection, nums):
             cursor.close()
 
 
+_JUDGE_COLUMNS = (
+    "version", "version_update", "start", "start_incl",
+    "end", "end_incl", "platform",
+)
+
+
+def affects_by_cve(conn: sqlite3.Connection, nums, cve_ids):
+    """{cve: [row, ...]} for these CVEs under these product numbers.
+
+    The repair rule of the lookup judges every row of an affected CVE at
+    the candidate versions, so it needs the rows back, grouped by CVE. The
+    CVE ids are read in chunks; a row carries the columns `judge` reads."""
+    nums = list(nums)
+    cve_ids = list(cve_ids)
+    out = {}
+    if not nums or not cve_ids or not product_tables_present(conn):
+        return out
+    columns = ",".join(_JUDGE_COLUMNS)
+    num_ph = ",".join("?" for _ in nums)
+    for i in range(0, len(cve_ids), LOOKUP_CHUNK):
+        chunk = cve_ids[i : i + LOOKUP_CHUNK]
+        cve_ph = ",".join("?" for _ in chunk)
+        sql = (
+            f"SELECT cve, {columns} FROM affects "
+            f"WHERE product IN ({num_ph}) AND cve IN ({cve_ph})"
+        )
+        cursor = conn.execute(sql, nums + chunk)
+        try:
+            for row in cursor:
+                out.setdefault(row[0], []).append(
+                    dict(zip(_JUDGE_COLUMNS, tuple(row[1:])))
+                )
+        finally:
+            cursor.close()
+    return out
+
+
 def iter_products(conn: sqlite3.Connection):
     """Yield (number, id, CVE count) of every product this snapshot knows,
     by id. The export needs every product once; a snapshot without the

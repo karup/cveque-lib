@@ -388,54 +388,82 @@ def _judgement_cases(conn, rng):
 
 # ---------------------------------------------------------------- updates
 
-# The structural cases of the update answers: the odd shapes of the rule
-# (no bound, one bound, a tie, a near that equals the update, a near in a
-# different line), each with its own affected list and version. The bound
-# kind is the second field of the row: "f" a fixed_in, "l" a last_affected.
-_STRUCTURAL_UPDATES = [
+# The structural cases of the update answers, as the rows of the affected
+# CVEs (the new rule judges the rows, never a bound alone). Each is
+# ({cve: [row, ...]}, the version); the expected update and near come from
+# the library's repair rule.
+def _mkrow(cve, version="", update="", start="", start_incl=0, end="",
+           end_incl=0, platform=0):
+    """One affects row carrying its CVE, as the p/ files hold it."""
+    return {
+        "cve": cve, "version": version, "version_update": update,
+        "start": start, "start_incl": start_incl, "end": end,
+        "end_incl": end_incl, "platform": platform,
+    }
+
+
+_STRUCTURAL_ROW_CASES = [
     # no affected CVE at all: no update, no near
-    ([], "8.0.34"),
-    # no bound at all: no update, no near
-    ([("CVE-1", None, None)], "8.0.34"),
-    # one fixed_in: the update is it, the near is it too (same line)
-    ([("CVE-1", "1.26.3", None)], "1.25.3"),
-    # one last_affected: the update is it, later_than true
-    ([("CVE-1", None, "8.0.45")], "8.0.34"),
-    # the highest bound wins; a row with no bound counts in of only
-    ([("CVE-1", "1.26.3", None), ("CVE-2", "1.27.0", None),
-      ("CVE-3", None, None)], "1.25.3"),
-    # a tie on repairs: the lower version wins
-    ([("CVE-1", "1.26.3", None), ("CVE-2", "1.27.0", None)], "1.25.3"),
-    # the same version as a fixed_in and a last_affected: the fix wins
-    ([("CVE-1", "2.0", None), ("CVE-2", None, "2.0")], "1.0"),
-    # the near stays in the version line of the system version
-    ([("CVE-1", None, "8.0.45"), ("CVE-2", None, "8.4.0"),
-      ("CVE-3", "8.0.43", None)], "8.0.34"),
+    ({}, "8.0.34"),
+    # affected, but no bound (an exact version): no candidate at all
+    ({"CVE-1": [_mkrow("CVE-1", version="8.0.34")]}, "8.0.34"),
+    # one exclusive end: the fix is the candidate, later_than false
+    ({"CVE-1": [_mkrow("CVE-1", start="8.0.0", start_incl=1,
+                       end="8.0.45", end_incl=0)]}, "8.0.34"),
+    # one inclusive end: the candidate is just past it, later_than true
+    ({"CVE-1": [_mkrow("CVE-1", start="8.0.0", start_incl=1,
+                       end="8.0.45", end_incl=1)]}, "8.0.34"),
+    # two CVEs, one in the 8.0 line and one in 8.4: the update is the higher,
+    # the near stays in the 8.0 line and repairs only the first
+    ({"CVE-1": [_mkrow("CVE-1", start="8.0.0", start_incl=1,
+                       end="8.0.45", end_incl=0)],
+      "CVE-2": [_mkrow("CVE-2", start="8.0.0", start_incl=1,
+                       end="8.4.0", end_incl=0)]}, "8.0.34"),
     # the near is null when it would equal the update
-    ([("CVE-1", "9.0.1", None)], "9.0.0"),
+    ({"CVE-1": [_mkrow("CVE-1", start="9.0.0", start_incl=1,
+                       end="9.0.1", end_incl=0)]}, "9.0.0"),
     # the near is null without a version
-    ([("CVE-1", None, "8.0.45")], None),
-    # a lone major is its own line: 9.1.0 is in it, 10.0.1 is not
-    ([("CVE-1", None, "9.1.0"), ("CVE-2", None, "10.0.1")], "9"),
+    ({"CVE-1": [_mkrow("CVE-1", start="8.0.0", start_incl=1,
+                       end="8.0.45", end_incl=1)]}, None),
+    # a CVE whose rows reach past every candidate is never repaired: the
+    # update is null and the CVE counts in "of" only
+    ({"CVE-1": [_mkrow("CVE-1", start="1.0", start_incl=1,
+                       end="99.0", end_incl=0)],
+      "CVE-2": [_mkrow("CVE-2", version="2.0")]}, "2.0"),
 ]
 
 
-def _update_case(affected, version):
-    """One update case: the affected list and the version, with the
-    expected update and near of the library that serves the data today.
-    `affected` is a list of (cve, fixed_in, last_affected) tuples or of
-    {cve, fixed_in, last_affected} dicts; both are stored as the dicts
-    the API answer carries."""
+def _case_row(row):
+    """One affects row as the p/ files hold it, with its CVE."""
+    return {
+        "cve": row["cve"],
+        "version": row.get("version", ""),
+        "version_update": row.get("version_update", ""),
+        "start": row.get("start", ""),
+        "start_incl": bool(row.get("start_incl")),
+        "end": row.get("end", ""),
+        "end_incl": bool(row.get("end_incl")),
+        "platform": bool(row.get("platform")),
+    }
+
+
+def _update_case(rows_by_cve, version):
+    """One update case: the rows of the affected CVEs and the version, with
+    the expected update and near of the repair rule. `rows_by_cve` is
+    {cve: [row, ...]} for the affected CVEs; the case stores the rows flat,
+    each carrying its CVE, so another implementation can judge them."""
+    text = versions.normalize_version(version)
+    update, near, _repaired = service._repair_from_rows(
+        rows_by_cve, len(rows_by_cve), text
+    )
     rows = [
-        entry if isinstance(entry, dict) else {
-            "cve": entry[0], "fixed_in": entry[1], "last_affected": entry[2],
-        }
-        for entry in affected
+        _case_row(row)
+        for cve in sorted(rows_by_cve)
+        for row in rows_by_cve[cve]
     ]
-    update, near = service._update_answers(rows, version)
     return {
         "version": version,
-        "affected": rows,
+        "rows": rows,
         "update": update,
         "near": near,
     }
@@ -472,8 +500,8 @@ def _update_cases(conn, rng):
     products of the snapshot, each with a version picked from the rows'
     own bounds."""
     cases = [
-        _update_case(affected, version)
-        for affected, version in _STRUCTURAL_UPDATES
+        _update_case(rows_by_cve, version)
+        for rows_by_cve, version in _STRUCTURAL_ROW_CASES
     ]
     cases.extend(_table_cases(conn))
     products = _real_update_products(conn, rng)
@@ -482,8 +510,8 @@ def _update_cases(conn, rng):
             break
         product_id, rows = rng.choice(products)
         version = _update_version(rows, rng)
-        affected = _update_affected(conn, rows, version)
-        cases.append(_update_case(affected, version))
+        rows_by_cve = _affected_rows_by_cve(conn, rows, version)
+        cases.append(_update_case(rows_by_cve, version))
     return cases[:UPDATE_COUNT]
 
 
@@ -496,8 +524,8 @@ def _table_cases(conn):
     for _primary, version, product_ids in _TABLE_PRODUCTS:
         numbers = [nums[pid] for pid in product_ids if pid in nums]
         rows = list(store.iter_affects(conn, numbers))
-        affected = _update_affected(conn, rows, version)
-        cases.append(_update_case(affected, version))
+        rows_by_cve = _affected_rows_by_cve(conn, rows, version)
+        cases.append(_update_case(rows_by_cve, version))
     return cases
 
 
@@ -544,30 +572,29 @@ def _update_version(rows, rng):
     return rng.choice(ends)
 
 
-def _update_affected(conn, rows, version):
-    """The affected list of one product's rows at the version the case
-    uses: judge each row, merge the rows of one CVE, keep the affected
-    ones as {cve, fixed_in, last_affected}, rejected CVEs left out. The
-    version is the normalised text the case gives (None for no version)."""
+def _affected_rows_by_cve(conn, rows, version):
+    """{cve: [row, ...]} for the affected CVEs of these rows at the version
+    the case uses: judge each row, merge the rows of one CVE, keep every
+    row of the affected ones, rejected CVEs left out. The repair rule
+    judges these rows again at the candidate versions. The version is the
+    normalised text the case gives (None for no version)."""
     text = versions.normalize_version(version)
     best = {}
+    all_rows = {}
     for row in rows:
         judgement = versions.judge(row, text)
         cve_id = row["cve"]
+        all_rows.setdefault(cve_id, []).append(row)
         current = best.get(cve_id)
         best[cve_id] = (
             judgement if current is None else versions.better(current, judgement)
         )
     ids = list(best)
     statuses = store.lookup_statuses(conn, ids)
-    affected = []
+    out = {}
     for cve_id, judgement in best.items():
         if statuses.get(cve_id) == "rejected":
             continue
         if judgement.verdict == versions.AFFECTED:
-            affected.append({
-                "cve": cve_id,
-                "fixed_in": judgement.fixed_in,
-                "last_affected": judgement.last_affected,
-            })
-    return affected
+            out[cve_id] = all_rows[cve_id]
+    return out

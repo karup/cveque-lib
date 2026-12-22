@@ -381,12 +381,26 @@ The rules, in order:
    - `""` or `"*"`: every version, so inside;
    - `"-"`: no version information at all, so inside unknown;
    - no version from the user: inside unknown;
-   - otherwise compare the version with the field: equal means inside,
-     different means outside, not comparable means inside unknown.
-7. The fix candidate (`fixed_in`) of the row: the row's upper limit when
+   - otherwise compare the version with the field: equal means inside; not
+     comparable means inside unknown; different means outside, unless one of
+     the two is only the beginning of the other, when it is inside unknown.
+     "The beginning" is whole numbers token by token: `8.0` is the beginning
+     of `8.0.2`, so a row that names `8.0` against `8.0.2` is a maybe, never
+     a "no"; `8.0` is not the beginning of `8.01` (the second token differs),
+     so that stays a "no". One exception, to avoid noise: when the same CVE
+     lists, for this product, more precise exact versions in the same line
+     (it names `1.2`, `1.2.1` and `1.2.2`), then `1.2.5` is outside, a "no":
+     the CVE has said precisely which versions it means.
+7. A range limit that puts the version outside is a maybe, not a "no", when
+   the version is only the beginning of that limit and that is what decides
+   it: a version `15.0.2000` against a range that starts at `15.0.2000.5` is
+   below the start, but `15.0.2000` may be the `15.0.2000` line, so the
+   answer is inside unknown. (The version is the beginning of the limit; the
+   other way round, a version `8.0.2` past an end `8.0`, is a clear "no".)
+8. The fix candidate (`fixed_in`) of the row: the row's upper limit when
    it exists, is exclusive, and compares greater than the version
    (`compare_versions(version, end) == -1`); else `null`.
-8. The verdict, in this order:
+9. The verdict, in this order:
    - outside: `no` (no reason, no fix);
    - platform: `maybe`, reason `platform`;
    - an update that the version does not end with: `maybe`, reason
@@ -428,35 +442,52 @@ text (or none). The whole algorithm:
 5. A CVE is named by the system when its verdict is `affected` or
    `maybe`; every other judged CVE counts as `not_affected`.
 6. For each named CVE, take its row from `scores.bin`:
-   - `affected`: `{cve, fixed_in, last_affected}` (`fixed_in` and `last_affected` may be `null`);
+   - `affected`: `{cve, fixed_in, last_affected, repaired_by}`. Exactly one
+     of `fixed_in` and `last_affected` is set, the bound of the range that
+     matched it, the other `null`; `repaired_by` is filled in step 8.
    - `maybe`: `{cve, why, fixed_in}`.
 7. Sort both lists by the ranking key (priority, then EPSS, then id), as
    the API does.
-8. The `update` of the system: the bound of its affected CVEs that
-   repairs the most. An entry's bound is its higher `fixed_in` (the
-   version that fixes it, an excluding end) or `last_affected` (the last
-   version it reaches, an inclusive end). The best is the bound that
-   repairs the most affected CVEs; with equal repairs the lowest version,
-   and at the same version `fixed_in` (an excluding end) before
-   `last_affected` (an inclusive end); `later_than` says whether that
-   best is an inclusive end. An entry is repaired when its `fixed_in` is
-   at or below the best, or its `last_affected` is below it, or equal and
-   `later_than` is true; a row with neither bound counts in `of` only.
-   The answer is `{"version": best, "later_than": bool, "repairs": n,
-   "of": m}`, or `null` when no affected CVE has a bound. It says
-   "repairs these", never "is safe": a newer version can have CVEs of
-   its own.
-9. The `near` of the system: the same answer, but only bounds in the
+8. The `update` of the system. A CVE is repaired by a version when judging
+   that version against every row of the CVE for these products gives `no`;
+   a `maybe` there is not a repair. The candidates are the end of every row
+   of the affected CVEs that lies above the system's version: an excluding
+   end is that version, an inclusive end is the version just after it
+   (`later_than` true). Judge the affected CVEs at each candidate and count
+   the repairs; the best is the candidate with the most repairs, with equal
+   repairs the fewest maybes, then the lowest version. The answer is
+   `{"version": best, "later_than": bool, "repairs": n, "maybe": k, "of": m}`
+   or `null` when no candidate repairs anything; `repairs` + `maybe` is at
+   most `of`. It says "repairs these", never "is safe": a newer version can
+   have CVEs of its own. Each affected CVE's `repaired_by.update` is whether
+   the best repairs it.
+   Judging every affected CVE at every candidate is far too slow for a
+   company-sized system, so the counting uses a difference array: sort the
+   candidates; every row covers a contiguous stretch of them in which it is
+   not `no`; join the stretches of one CVE and add them up over the CVEs
+   with a difference array, which gives the repairs of every candidate in
+   one pass. Only the candidates that reach the most repairs are judged
+   again, row by row, to count their maybes and to fill `repaired_by`.
+9. The `near` of the system: the same answer, but only candidates in the
    version line of the system's own `version`. The line is three numbers
    for a four number build (a Windows 10.0.26100.x), two otherwise, one
-   for a lone major; a bound is in the line when its first numbers, read
-   with that width, equal the version's first numbers. So a person on 8.0
-   is told about the 8.0 line, not about a jump to 8.4. The `near` is
-   `null` without a version, without a bound in the line, when it would
-   repair nothing, or when it equals the `update`.
+   for a lone major; a candidate is in the line when its first numbers,
+   read with that width, equal the version's first numbers. So a person on
+   8.0 is told about the 8.0 line, not about a jump to 8.4. The `near` is
+   `null` without a version, without a candidate in the line, when it would
+   repair nothing, or when it equals the `update`. Each affected CVE's
+   `repaired_by.near` is whether the near repairs it.
+10. The `version_form` of the system: when a product the system names
+    carries a `versions` field (its version forms) and the system's version
+    fits none of them, every CVE of that product is a `maybe` (reason
+    `version`) and the system answers `version_form: "unknown"` with the
+    product's `example` in `version_example`. Otherwise `version_form` is
+    `"ok"` and `version_example` is `null`. A version that begins with one
+    of the `versions.starts` texts is taken as it is; otherwise each
+    `versions.add` text is put in front of it and tried again.
 
 The API answers one system as
-`{"ref", "unknown_products", "not_affected", "update", "near", "affected", "maybe"}`
+`{"ref", "unknown_products", "not_affected", "version_form", "version_example", "update", "near", "affected", "maybe"}`
 and the whole answer also carries the scored results of every named CVE
 (the same shape as POST /score, `docs/api-contract.md`). The API bounds
 the work of a request: at most 30,000 named CVEs and 2,000,000 judged
@@ -529,7 +560,8 @@ Judging them at 1.25.3 gives one affected CVE (CVE-2025-23419, fixed in
 1.26.3), two maybes (CVE-2022-41742 and CVE-2022-41741, reason
 `version`: their ranges do not name 1.25.3), and 38 not affected. The
 `update` is `{"version": "1.26.3", "later_than": false, "repairs": 1,
-"of": 1}`: the one affected CVE is repaired by 1.26.3. The `near` is
+"maybe": 0, "of": 1}`: judging CVE-2025-23419's rows at 1.26.3 gives `no`,
+so it is repaired, and nothing is a maybe there. The `near` is
 `null`: 1.26.3 is not in the 1.25 line of 1.25.3, so there is no near.
 
 ## The c/ parts: the details of every CVE
@@ -665,16 +697,18 @@ today, so a correct implementation agrees with every case.
   cases come first (every rule of `judge` and their order), then real
   rows and versions of the snapshot and random ones.
 - `updates.cases` (300): every case is
-  `{"version", "affected", "update", "near"}`, where `version` is the
-  text the user gave (or `null`), `affected` the list of
-  `{"cve", "fixed_in", "last_affected"}` the lookup gives for it, and
-  the expected answers are `update` and `near`, each
-  `{"version", "later_than", "repairs", "of"}` or `null`. The structural
-  cases come first (no bound, one bound, a tie, a near that equals the
-  update, a near in a different line), then the 13 products of the
-  update/near table (each over every CPE id the product names, merged,
-  at the version the table gives), then real products of the snapshot,
-  each with a version picked from the rows' own bounds.
+  `{"version", "rows", "update", "near"}`, where `version` is the
+  text the user gave (or `null`), `rows` the affects rows of the affected
+  CVEs (each a p/ row carrying its own `cve`), and the expected answers
+  are `update` and `near`, each
+  `{"version", "later_than", "repairs", "maybe", "of"}` or `null`. They
+  come from the new rule: a CVE is repaired by a version when judging that
+  version against every one of its rows gives `no`; a `maybe` there is not
+  a repair. The structural cases come first (no bound, one bound, a tie, a
+  near that equals the update, a near in a different line), then the 13
+  products of the update/near table (each over every CPE id the product
+  names, merged, at the version the table gives), then real products of
+  the snapshot, each with a version picked from the rows' own bounds.
 - `search.cases`: every case is one of `{"word", "first"}`,
   `{"word", "any"}` or `{"word", "first": null, "why"}`, where `word` is
   a search-box query. `first` is the id of the first entry the search must
