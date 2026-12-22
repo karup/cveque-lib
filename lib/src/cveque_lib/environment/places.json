@@ -272,7 +272,17 @@
   "ldap": "directory",
   "signin": "directory",
   "iot": "device",
-  "backup": "backup"
+  "backup": "backup",
+  "browser": "browser",
+  "office": "office",
+  "network": "network",
+  "ai": "ai",
+  "desk": "desk",
+  "shop": "shop",
+  "cms": "cms",
+  "files": "files",
+  "calls": "calls",
+  "manage": "manage"
  },
  "names": {
   "vercel next.js": "Next.js"

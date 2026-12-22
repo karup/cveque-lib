@@ -9,7 +9,7 @@ server. It is the same data the API serves, in another form:
 
 This document describes every file of the set. It is complete on its own:
 the priority rules and the version comparison rules are here in full, and
-`cases.json` carries 4,000 test cases with their expected answers, so the
+`cases.json` carries 4,119 test cases with their expected answers, so the
 rules can be implemented and checked without reading any Python.
 
 Guarantees the export keeps:
@@ -548,15 +548,16 @@ every case is right.
 
 ## cases.json
 
-Test cases for other implementations: 2,000 priorities and 2,000 version
-cases, each with its input and its expected answer. The expected answers
-come from the library that works today, so a correct implementation
-agrees with every case.
+Test cases for other implementations: 2,000 priorities, 2,000 version
+cases and the search cases, each with its input and its expected answer.
+The expected answers come from the library that works today, so a correct
+implementation agrees with every case.
 
     {"format": 1, "seed": 27,
      "priorities": {"cvss_threshold": 6.0, "epss_threshold": 0.2,
                     "cases": [...]},
-     "versions": {"comparisons": [...], "judgements": [...]}}
+     "versions": {"comparisons": [...], "judgements": [...]},
+     "search": {"cases": [...]}}
 
 - `priorities.cases` (2,000): every case is
   `{"kev", "attacked", "cvss", "epss", "priority", "reason"}`; the
@@ -578,6 +579,24 @@ agrees with every case.
   answer is `judge(row, normalize_version(version))`. The structural
   cases come first (every rule of `judge` and their order), then real
   rows and versions of the snapshot and random ones.
+- `search.cases`: every case is one of `{"word", "first"}`,
+  `{"word", "any"}` or `{"word", "first": null, "why"}`, where `word` is
+  a search-box query. `first` is the id of the first entry the search must
+  give; `any` lists ids that must all be among the first 8, for a word
+  several products legitimately match (aws, azure, cloud, cisco);
+  `first` null with a `why` means the word has no honest answer. The query
+  is lower cased, and text in brackets in a name counts as a name of its
+  own ("Web filter (WAF)" is found by "waf"). The search matches a name,
+  an alias or a tag of an entity or a product: equal, then at the
+  beginning, then at the beginning of a whole word inside one, then one
+  typing error from five letters on, ranked last. A part inside a word
+  never counts, so "ai" is not in "email" and "ad" is not in "load".
+  Several words must all match, but they may match in different fields of
+  one entry ("git self-hosted"). Within one rank a product whose own name
+  or alias is equal to the whole query comes first (the concrete thing a
+  person meant, "Active Directory" for "active directory"); then the
+  entities, a name before an alias before a tag; then the other products;
+  then the name.
 
 The file is deterministic: the same snapshot always gives the same
 bytes (the fixed seed, the real values in their stored order).

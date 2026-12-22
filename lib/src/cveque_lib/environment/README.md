@@ -39,6 +39,7 @@ everything with and without it.
 | `value` | yes | What an attacker gains by taking it over: `low` (one device), `medium` (one ordinary system), `high` (many systems or important data), `very high` (all accounts, secrets or machines) |
 | `icon` | yes | One SVG path for a 24 by 24 grid, drawn as a line 1.7 wide, not filled |
 | `aliases` | no | Other names people search for or use in files. Each alias or id belongs to one entity only. If a name you need is taken, say so and let the owner of the file move it |
+| `tags` | no | What a person types or how a team groups things: at most 12, each 2 to 24 lower case letters, digits, space and `.` `+` `-`. A tag may repeat across entries; a tag that repeats this entry's own name or an alias is an error. No marketing words |
 | `does` | with `stops` | One or two short sentences, up to 140 characters. Welcome on every entity. Do not promise protection that `stops` does not have |
 | `traits` | no | See below |
 | `stops` | no | See below. Only for things that hold back attacks |
@@ -89,10 +90,68 @@ conditions, one that is not. `on` is the id of the system that has the flaw.
 
 A product is a brand or a distribution: `id`, `name`, `role` (the entity it
 belongs to), and if known `image` (names of container images), `traits`,
-`goes_with` and `cpe` (`vendor:product` as NVD writes it). Without `image` the
-id is looked for in image names; use `"image": []` for something that never
-runs as a container. A brand is always a product, never an alias. Never guess a
-`cpe`; leave it out. Add the product's id to `products` of its entity too.
+`goes_with`, `aliases`, `order` and `cpe` (`vendor:product` as NVD writes
+it). Without `image` the id is looked for in image names; use `"image": []`
+for something that never runs as a container. A brand is always a product,
+never an alias. Never guess a `cpe`; leave it out, and a product left out
+of the look-up says "not looked up" rather than "nothing found" (a
+distribution with one cpe and two CVEs would read as safe when it is not).
+Add the product's id to `products` of its entity too. A product's
+`aliases` are unique across entities and products, like an entity's; the
+product's own id is not one of them (the Docker and Kubernetes products
+have always shared their id with an entity alias).
+
+`order` is an optional number, a tie-break only: a consumer shows the
+releases of one product (the Windows releases) newest first with it, and
+it is used only when everything else is equal. It changes no priority and
+no placement.
+
+A product may also carry `cpe_not`: a list of `{"cpe": …, "reason": …}` for a
+cpe name the product deliberately does not look up under, with the reason in
+one line. The list is global: one product omitting a name decides it for all.
+
+`entities.json` also holds a file-wide `not_offered`: a list of
+`{"name": …, "reason": …}` for a cpe name no product offers at all, with a
+short reason. A `name` is a prefix of a cpe id, so `"qualcomm:"` covers a
+whole vendor and `"hikvision:ds-2cd"` a beginning of its product names; it
+may not hold whitespace. It is read only by `check-products`, never served.
+
+`python -m cveque_lib check-products` reads the snapshot and, for every
+product, lists its cpe names with the CVEs each holds and the number of
+**different** CVEs it covers (a CVE under two names is one CVE), then every
+similar name no product covers yet, when that name holds more than a tenth
+of the different CVEs. Two lists are part of "clean" as well, so a name no
+product was asked to cover is still decided: every cpe name with a CVE CISA
+added to its known exploited list in the last two years, and the 60 names
+with the most CVEs published in the last two years. A name in either list
+is decided when a product covers it, when a `cpe_not` or the file-wide
+`not_offered` names it (or a prefix of it). The command is clean when every
+similar name and every name in the two lists is decided. The snapshot is
+read read-only; no network.
+
+## Tags
+
+A tag is what a person types into the search box or how a team groups things:
+`"self-hosted"`, `"firewall"`, `"palo alto"`. It is not a marketing word and
+not a brand claim. Rules:
+
+- At most 12 tags per entity or product; each 2 to 24 characters, lower case
+  letters, digits, space and `.` `+` `-`.
+- A tag may repeat across entries (that is the point: `"firewall"` on many
+  firewalls). A tag that repeats the entry's own name or one of its aliases is
+  an error.
+- A tag used only once is a hint, not an error: `check-environment` prints it
+  after the "are fine" line. Share it with a kindred entry, or drop it.
+
+One example each. A new entity, a CMS:
+
+    {"id":"cms","name":"CMS","group":"app","aliases":["content-management"],
+     "tags":["cms","web","self-hosted"],"value":"medium", ...}
+
+A new product, Pan-OS:
+
+    {"id":"pan_os","name":"PAN-OS","role":"firewall",
+     "cpe":["paloaltonetworks:pan-os"],"tags":["palo alto","firewall","network"]}
 
 ## Adding entities with an AI
 
@@ -102,6 +161,8 @@ Give it this file and `entities.json`, and this request:
 > change existing entries.
 > Do not add `stops` unless the entity really blocks attacks for nearly every
 > product of its kind.
+> Add `tags` only where they help a person find the entry: what a person types
+> or how a team groups things, never a marketing word.
 > Run `python -m cveque_lib check-environment` until it reports no
 > problems. For every value, trait and `stops` you set, give me one sentence
 > saying why.
@@ -153,12 +214,25 @@ The pictures of a typical setup the first page arranges CVEs in:
 | `use` | one short sentence, or null |
 | `by` | `kind` or `way`: what the cells accept |
 | `rows` | rows of cells: `{"name", "accepts": [...], "size": 1|2|3}` |
+| `start` | no, the small drawing of where the traffic comes in; see below |
 
 `accepts` holds values of `kind` (from `places.json`) or of `way`
 (`direct`, `account`, `click`, `open`, `near`, `in`). In one layout a kind
 belongs to one place only; the checker says so otherwise. A layout only
 arranges CVEs, it never changes a priority, and a new layout is data: it
 needs no code.
+
+A `start` is an optional drawing of the way in and the dependencies, for
+the kind layouts (`saas`, `app`, `office`); the `way` layout has none. It
+is `{"systems": [{"id", "kind", "name"}, …], "uses": [["internet", "lb"],
+…]}`. Each system has a unique `id` (lower case, digits and `_`), a `kind`
+that is an entity id, and a short `name`. Each `use` is a pair of an `id`
+or the fixed `"internet"`, which is never listed as a system. The checker
+tests the ids, the kinds, the double links and the links to a system that
+is not in the drawing. It goes out with the layouts in `GET /environment`
+and in the export. The database, the backup and the user directory are
+never a direct link of the internet: they sit behind the systems the
+internet reaches first.
 
 ## Where this comes from
 

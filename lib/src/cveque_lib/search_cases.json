@@ -1,0 +1,500 @@
+{
+ "note": "The search cases of task 30: each word with the first entry the library search must give. 'first' is the id of the expected first hit; 'any' lists ids that must all be among the first 8 (for a word several products legitimately match); 'first' null with a 'why' means the word has no honest answer. The library test checks every case against search.search, so the file and the code cannot drift apart.",
+ "cases": [
+  {
+   "word": "postgres",
+   "first": "postgres"
+  },
+  {
+   "word": "pg",
+   "first": "postgres"
+  },
+  {
+   "word": "k8s",
+   "first": "cluster"
+  },
+  {
+   "word": "sql",
+   "first": "database"
+  },
+  {
+   "word": "db",
+   "first": "database"
+  },
+  {
+   "word": "nosql",
+   "first": "mongodb"
+  },
+  {
+   "word": "windows",
+   "first": "windows"
+  },
+  {
+   "word": "active directory",
+   "first": "active_directory"
+  },
+  {
+   "word": "ad",
+   "first": "active_directory"
+  },
+  {
+   "word": "sso",
+   "first": "signin"
+  },
+  {
+   "word": "okta",
+   "first": "okta"
+  },
+  {
+   "word": "keycloak",
+   "first": "keycloak"
+  },
+  {
+   "word": "s3",
+   "first": "storage"
+  },
+  {
+   "word": "bucket",
+   "first": "storage"
+  },
+  {
+   "word": "aws",
+   "any": [
+    "amazon_linux",
+    "aws_lambda",
+    "elb"
+   ]
+  },
+  {
+   "word": "azure",
+   "any": [
+    "azure_functions"
+   ]
+  },
+  {
+   "word": "gcp",
+   "first": null,
+   "why": "no Google Cloud product in the data; only AWS and Azure"
+  },
+  {
+   "word": "cloud",
+   "any": [
+    "aws_lambda",
+    "elb",
+    "azure_functions",
+    "cloudflare",
+    "entra_id"
+   ]
+  },
+  {
+   "word": "ci",
+   "first": "build"
+  },
+  {
+   "word": "cicd",
+   "first": "build"
+  },
+  {
+   "word": "git",
+   "first": "repo"
+  },
+  {
+   "word": "github",
+   "first": "github_enterprise"
+  },
+  {
+   "word": "lambda",
+   "first": "fn"
+  },
+  {
+   "word": "serverless",
+   "first": "fn"
+  },
+  {
+   "word": "reverse proxy",
+   "first": "rproxy"
+  },
+  {
+   "word": "proxy",
+   "first": "rproxy"
+  },
+  {
+   "word": "load balancer",
+   "first": "lb"
+  },
+  {
+   "word": "f5",
+   "first": "big_ip"
+  },
+  {
+   "word": "cisco",
+   "any": [
+    "cisco_ios_xe",
+    "cisco_asa",
+    "cisco_ios",
+    "cisco_sdwan",
+    "cisco_secure_firewall"
+   ]
+  },
+  {
+   "word": "router",
+   "first": "network"
+  },
+  {
+   "word": "switch",
+   "first": "network"
+  },
+  {
+   "word": "palo alto",
+   "first": "pan_os"
+  },
+  {
+   "word": "fortigate",
+   "first": "fortinet"
+  },
+  {
+   "word": "waf",
+   "first": "waf"
+  },
+  {
+   "word": "mail",
+   "first": "mail"
+  },
+  {
+   "word": "outlook",
+   "first": "mail"
+  },
+  {
+   "word": "office",
+   "first": "office"
+  },
+  {
+   "word": "browser",
+   "first": "browser"
+  },
+  {
+   "word": "chrome",
+   "first": "chrome"
+  },
+  {
+   "word": "phone",
+   "first": "phone"
+  },
+  {
+   "word": "siem",
+   "first": "monitor"
+  },
+  {
+   "word": "splunk",
+   "first": "splunk"
+  },
+  {
+   "word": "java",
+   "first": "java"
+  },
+  {
+   "word": "javascript",
+   "first": "runtime"
+  },
+  {
+   "word": "react",
+   "first": "react"
+  },
+  {
+   "word": "next.js",
+   "first": "nextjs"
+  },
+  {
+   "word": "npm",
+   "first": "npm"
+  },
+  {
+   "word": "pip",
+   "first": "pip"
+  },
+  {
+   "word": "python library",
+   "first": "library"
+  },
+  {
+   "word": "framework",
+   "first": "library"
+  },
+  {
+   "word": "llm",
+   "first": "ai"
+  },
+  {
+   "word": "ai",
+   "first": "ai"
+  },
+  {
+   "word": "backup",
+   "first": "backup"
+  },
+  {
+   "word": "nas",
+   "first": "storage"
+  },
+  {
+   "word": "vmware",
+   "first": "esxi"
+  },
+  {
+   "word": "esxi",
+   "first": "esxi"
+  },
+  {
+   "word": "ssh",
+   "first": "openssh"
+  },
+  {
+   "word": "ubuntu",
+   "first": "ubuntu"
+  },
+  {
+   "word": "rhel",
+   "first": "rhel"
+  },
+  {
+   "word": "centos",
+   "first": "linux"
+  },
+  {
+   "word": "helm",
+   "first": "helm"
+  },
+  {
+   "word": "kafka",
+   "first": "kafka"
+  },
+  {
+   "word": "event bus",
+   "first": "queue"
+  },
+  {
+   "word": "elastic",
+   "first": "elastic"
+  },
+  {
+   "word": "kibana",
+   "first": "kibana"
+  },
+  {
+   "word": "prometheus",
+   "first": "prometheus"
+  },
+  {
+   "word": "wordpress",
+   "first": "wordpress"
+  },
+  {
+   "word": "cms",
+   "first": "cms"
+  },
+  {
+   "word": "shop",
+   "first": "shop"
+  },
+  {
+   "word": "erp",
+   "first": "shop"
+  },
+  {
+   "word": "sap",
+   "first": "sap_netweaver"
+  },
+  {
+   "word": "ticket",
+   "first": "desk"
+  },
+  {
+   "word": "helpdesk",
+   "first": "desk"
+  },
+  {
+   "word": "vpn",
+   "first": "vpn"
+  },
+  {
+   "word": "wireguard",
+   "first": "vpn"
+  },
+  {
+   "word": "exchange",
+   "first": "exchange"
+  },
+  {
+   "word": "nginx",
+   "first": "nginx"
+  },
+  {
+   "word": "apache",
+   "first": "apache"
+  },
+  {
+   "word": "docker",
+   "first": "docker"
+  },
+  {
+   "word": "kubernetes",
+   "first": "kubernetes"
+  },
+  {
+   "word": "redis",
+   "first": "redis"
+  },
+  {
+   "word": "rabbitmq",
+   "first": "rabbitmq"
+  },
+  {
+   "word": "grafana",
+   "first": "grafana"
+  },
+  {
+   "word": "jenkins",
+   "first": "jenkins"
+  },
+  {
+   "word": "gitlab",
+   "first": "gitlab"
+  },
+  {
+   "word": "confluence",
+   "first": "confluence"
+  },
+  {
+   "word": "jira",
+   "first": "jira"
+  },
+  {
+   "word": "haproxy",
+   "first": "haproxy"
+  },
+  {
+   "word": "traefik",
+   "first": "traefik"
+  },
+  {
+   "word": "istio",
+   "first": "istio"
+  },
+  {
+   "word": "linkerd",
+   "first": "linkerd"
+  },
+  {
+   "word": "teleport",
+   "first": "teleport"
+  },
+  {
+   "word": "boundary",
+   "first": "boundary"
+  },
+  {
+   "word": "crowdstrike",
+   "first": "crowdstrike"
+  },
+  {
+   "word": "openldap",
+   "first": "openldap"
+  },
+  {
+   "word": "freeipa",
+   "first": "freeipa"
+  },
+  {
+   "word": "harbor",
+   "first": "harbor"
+  },
+  {
+   "word": "nexus",
+   "first": "nexus"
+  },
+  {
+   "word": "tomcat",
+   "first": "tomcat"
+  },
+  {
+   "word": "elasticsearch",
+   "first": "elastic"
+  },
+  {
+   "word": "mysql",
+   "first": "mysql"
+  },
+  {
+   "word": "mongodb",
+   "first": "mongodb"
+  },
+  {
+   "word": "bind",
+   "first": "bind"
+  },
+  {
+   "word": "coredns",
+   "first": "coredns"
+  },
+  {
+   "word": "kong",
+   "first": "kong"
+  },
+  {
+   "word": "echo",
+   "first": "echo"
+  },
+  {
+   "word": "aws lambda",
+   "first": "aws_lambda"
+  },
+  {
+   "word": "azure functions",
+   "first": "azure_functions"
+  },
+  {
+   "word": "spring",
+   "first": "spring"
+  },
+  {
+   "word": "django",
+   "first": "django"
+  },
+  {
+   "word": "log4j",
+   "first": "log4j"
+  },
+  {
+   "word": "openssl",
+   "first": "openssl"
+  },
+  {
+   "word": "php",
+   "first": "php"
+  },
+  {
+   "word": "node",
+   "first": "node"
+  },
+  {
+   "word": "python",
+   "first": "python"
+  },
+  {
+   "word": "splnk",
+   "first": "splunk"
+  },
+  {
+   "word": "keyclok",
+   "first": "keycloak"
+  },
+  {
+   "word": "ubunut",
+   "first": "ubuntu"
+  },
+  {
+   "word": "grafna",
+   "first": "grafana"
+  }
+ ]
+}

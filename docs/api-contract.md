@@ -84,7 +84,7 @@ What the page needs to judge CVEs for the systems a user drew. The drawing itsel
 and `parsers` are described in `lib/src/cveque_lib/environment/README.md`. Has an `ETag`; `If-None-Match` gives 304.
 
 `layouts` are pictures of a typical setup for the first page: `{"id": "saas", "name": "SaaS", "top": "Internet", "use": "…" | null, "by": "kind" | "way", "rows": [[{"name": "Email", "accepts": ["mail"], "size": 2}]]}`.
-`accepts` holds values of `kind` or `way` from `GET /overview`. A layout only arranges CVEs, it never changes a priority.
+`accepts` holds values of `kind` or `way` from `GET /overview`. A layout only arranges CVEs, it never changes a priority. A kind layout may also carry an optional `start`: `{"systems": [{"id", "kind", "name"}, …], "uses": [["internet", "lb"], …]}`, the drawing of the way in and the dependencies; `kind` is an entity id, `"internet"` is fixed and is not listed as a system.
 
 ## GET /overview
 The newest CVEs, ranked. For the first page.

@@ -1,5 +1,5 @@
 {
- "note": "Recorded before the library/API split and re-recorded for task 25 (GET /environment gained layouts and its ETag changed with it). built_at is fixed in the past so meta.stale is always true.",
+ "note": "Recorded before the library/API split and re-recorded for task 25 (GET /environment gained layouts and its ETag changed with it) and task 30 (the environment data gained tags, entities and products, so the ETag changed again). built_at is fixed in the past so meta.stale is always true.",
  "snapshot": {
   "cves": [
    {
@@ -11471,8 +11471,8 @@
    "name": "environment",
    "status": 200,
    "headers": {
-    "etag": "\"b7bdc2b51a1d23e9b7a1dd9ec441c56bec16dde1216ab87b8be80af29684a3b5\"",
-    "content-length": "25135",
+    "etag": "\"50b243cbb2a96290d8404d7edfdf0bb560c6acd1c644087e62abebaa8d1b8207\"",
+    "content-length": "56148",
     "content-type": "application/json",
     "vary": "Accept-Encoding",
     "x-content-type-options": "nosniff",
@@ -11652,7 +11652,12 @@
        "lb",
        "webapp"
       ],
-      "icon": "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"
+      "icon": "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18",
+      "tags": [
+       "web",
+       "external",
+       "online"
+      ]
      },
      {
       "id": "firewall",
@@ -11678,7 +11683,11 @@
        "vpn"
       ],
       "products": [
-       "fortinet"
+       "fortinet",
+       "cisco_asa",
+       "pan_os",
+       "sonicos",
+       "cisco_secure_firewall"
       ],
       "icon": "M3 5h18v14H3ZM3 9.700h18M3 14.300h18M9 5v4.700M15 5v4.700M6 9.700v4.600M12 9.700v4.600M18 9.700v4.600M9 14.300V19M15 14.300V19",
       "examples": [
@@ -11698,6 +11707,11 @@
         "on": "webapp",
         "held": false
        }
+      ],
+      "tags": [
+       "perimeter",
+       "network security",
+       "access control"
       ]
      },
      {
@@ -11722,7 +11736,8 @@
        "webapp"
       ],
       "products": [
-       "cloudflare"
+       "cloudflare",
+       "fortiweb"
       ],
       "icon": "m12 3 7.500 2.800v5.700c0 4.600-3.100 7.800-7.500 9.500-4.400-1.700-7.500-4.900-7.500-9.500V5.800ZM10 9.500 7.800 12l2.200 2.500M14 9.500l2.200 2.500-2.200 2.500",
       "examples": [
@@ -11750,6 +11765,11 @@
         "on": "database",
         "held": false
        }
+      ],
+      "tags": [
+       "web security",
+       "application security",
+       "https"
       ]
      },
      {
@@ -11764,6 +11784,11 @@
        "mfa",
        "login"
       ],
+      "tags": [
+       "identity",
+       "authentication",
+       "access management"
+      ],
       "does": "Asks for an account before anyone reaches the system. No one gets to a flaw without signing in.",
       "value": "high",
       "traits": [
@@ -11775,6 +11800,11 @@
       },
       "goes_with": [
        "vault"
+      ],
+      "products": [
+       "keycloak",
+       "okta",
+       "entra_id"
       ],
       "icon": "M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM4.500 20c.600-3.600 3.500-5.500 7.500-5.500s6.900 1.900 7.500 5.500",
       "examples": [
@@ -11803,6 +11833,11 @@
       "aliases": [
        "ztna",
        "remote-access"
+      ],
+      "tags": [
+       "wireguard",
+       "tunnel",
+       "site to site"
       ],
       "does": "Only people on the VPN get through.",
       "value": "high",
@@ -11834,6 +11869,10 @@
         "on": "wiki",
         "held": true
        }
+      ],
+      "products": [
+       "ivanti_connect_secure",
+       "sonicwall_sma"
       ]
      },
      {
@@ -11848,7 +11887,12 @@
       "goes_with": [
        "storage"
       ],
-      "icon": "M4 12a8 8 0 1 1 2.500 5.800M1.800 9.500 4 12l2.700-2M12 8v4.500l3 1.800"
+      "icon": "M4 12a8 8 0 1 1 2.500 5.800M1.800 9.500 4 12l2.700-2M12 8v4.500l3 1.800",
+      "tags": [
+       "recovery",
+       "disaster recovery",
+       "data protection"
+      ]
      },
      {
       "id": "vault",
@@ -11863,7 +11907,12 @@
       ],
       "value": "very high",
       "goes_with": [],
-      "icon": "M7.500 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM11.500 12H21v3.500M17.500 12v3"
+      "icon": "M7.500 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM11.500 12H21v3.500M17.500 12v3",
+      "tags": [
+       "secrets",
+       "keys",
+       "encryption"
+      ]
      },
      {
       "id": "lb",
@@ -11883,9 +11932,16 @@
        "webapp"
       ],
       "products": [
-       "elb"
+       "elb",
+       "netscaler",
+       "big_ip"
       ],
-      "icon": "M12 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM12 7v9M5 16v-4h14v4M5 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM12 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM19 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z"
+      "icon": "M12 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM12 7v9M5 16v-4h14v4M5 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM12 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM19 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z",
+      "tags": [
+       "load balancing",
+       "traffic",
+       "high availability"
+      ]
      },
      {
       "id": "webserver",
@@ -11905,9 +11961,15 @@
       ],
       "products": [
        "nginx",
-       "apache"
+       "apache",
+       "iis"
       ],
-      "icon": "M4 4h16v7H4ZM7.500 7.500h.1M12 11v3M12 14a3 3 0 1 0 0 6 3 3 0 0 0 0-6ZM4 17h5M15 17h5"
+      "icon": "M4 4h16v7H4ZM7.500 7.500h.1M12 11v3M12 14a3 3 0 1 0 0 6 3 3 0 0 0 0-6ZM4 17h5M15 17h5",
+      "tags": [
+       "http",
+       "static content",
+       "web traffic"
+      ]
      },
      {
       "id": "webapp",
@@ -11916,7 +11978,6 @@
       "aliases": [
        "web-application",
        "web-app",
-       "cms",
        "content-management-system",
        "application-server",
        "app-server"
@@ -11933,9 +11994,15 @@
       "products": [
        "wordpress",
        "drupal",
-       "tomcat"
+       "tomcat",
+       "joomla"
       ],
-      "icon": "M3 5h18v14H3ZM3 9.500h18M6 7.300h.1M8.800 7.300h.1"
+      "icon": "M3 5h18v14H3ZM3 9.500h18M6 7.300h.1M8.800 7.300h.1",
+      "tags": [
+       "application",
+       "user facing",
+       "business logic"
+      ]
      },
      {
       "id": "api",
@@ -11959,7 +12026,12 @@
        "database",
        "queue"
       ],
-      "icon": "M9 4C6 4 7.500 7 7.500 9S6.500 12 5 12c1.500 0 2.500 1 2.500 3S6 20 9 20M15 4c3 0 1.500 3 1.500 5s1 3 2.500 3c-1.500 0-2.500 1-2.500 3s1.500 5-1.500 5"
+      "icon": "M9 4C6 4 7.500 7 7.500 9S6.500 12 5 12c1.500 0 2.500 1 2.500 3S6 20 9 20M15 4c3 0 1.500 3 1.500 5s1 3 2.500 3c-1.500 0-2.500 1-2.500 3s1.500 5-1.500 5",
+      "tags": [
+       "web service",
+       "http",
+       "interface"
+      ]
      },
      {
       "id": "runtime",
@@ -11967,6 +12039,11 @@
       "group": "app",
       "aliases": [
        "language"
+      ],
+      "tags": [
+       "javascript",
+       "interpreter",
+       "execution environment"
       ],
       "value": "medium",
       "traits": [
@@ -11978,7 +12055,10 @@
       "products": [
        "php",
        "node",
-       "python"
+       "python",
+       "java",
+       "dotnet",
+       "coldfusion"
       ],
       "icon": "m8 7-5 5 5 5M16 7l5 5-5 5M13.700 5l-3.400 14"
      },
@@ -11991,6 +12071,12 @@
        "dependency",
        "framework"
       ],
+      "tags": [
+       "python library",
+       "component",
+       "reusable code",
+       "open source"
+      ],
       "value": "medium",
       "traits": [
        "part_of_host"
@@ -12000,7 +12086,15 @@
        "log4j",
        "spring",
        "django",
-       "openssl"
+       "openssl",
+       "nextjs",
+       "react",
+       "flask",
+       "fastapi",
+       "express",
+       "imagemagick",
+       "ffmpeg",
+       "freerdp"
       ],
       "icon": "M4 4h4.200v16H4ZM8.200 4h4.200v16H8.200ZM13.800 5.500l3.600-1 3.800 14.500-3.600 1Z"
      },
@@ -12020,7 +12114,17 @@
       "products": [
        "ubuntu",
        "debian",
-       "alpine"
+       "alpine",
+       "rhel",
+       "rocky_linux",
+       "amazon_linux",
+       "linux_kernel",
+       "aix"
+      ],
+      "tags": [
+       "centos",
+       "unix",
+       "open source"
       ]
      },
      {
@@ -12039,7 +12143,12 @@
       "goes_with": [
        "linux"
       ],
-      "icon": "M4 4h16v6.500H4ZM4 13.500h16V20H4ZM7.500 7.300h.1M7.500 16.800h.1"
+      "icon": "M4 4h16v6.500H4ZM4 13.500h16V20H4ZM7.500 7.300h.1M7.500 16.800h.1",
+      "tags": [
+       "host",
+       "machine",
+       "compute"
+      ]
      },
      {
       "id": "container",
@@ -12060,7 +12169,12 @@
       "products": [
        "docker"
       ],
-      "icon": "m12 3 9 4.500v9L12 21l-9-4.500v-9ZM3 7.500l9 4.500 9-4.500M12 12v9"
+      "icon": "m12 3 9 4.500v9L12 21l-9-4.500v-9ZM3 7.500l9 4.500 9-4.500M12 12v9",
+      "tags": [
+       "virtualization",
+       "isolation",
+       "microservices"
+      ]
      },
      {
       "id": "cluster",
@@ -12079,7 +12193,12 @@
       "products": [
        "kubernetes"
       ],
-      "icon": "m12 3 8 4.500v9L12 21l-8-4.500v-9ZM12 8v8M8.500 10l7 4M15.500 10l-7 4"
+      "icon": "m12 3 8 4.500v9L12 21l-8-4.500v-9ZM12 8v8M8.500 10l7 4M15.500 10l-7 4",
+      "tags": [
+       "orchestration",
+       "high availability",
+       "scaling"
+      ]
      },
      {
       "id": "hyper",
@@ -12095,9 +12214,17 @@
        "backup"
       ],
       "products": [
-       "vmware"
+       "vmware",
+       "esxi",
+       "proxmox_ve",
+       "vmware_cloud_foundation"
       ],
-      "icon": "M3 3h12v12H3ZM9 15v6h12V9h-6"
+      "icon": "M3 3h12v12H3ZM9 15v6h12V9h-6",
+      "tags": [
+       "vm host",
+       "virtual appliance",
+       "datacenter"
+      ]
      },
      {
       "id": "laptop",
@@ -12115,7 +12242,15 @@
        "vpn",
        "signin"
       ],
-      "icon": "M5 5h14v10H5ZM2.500 19h19"
+      "icon": "M5 5h14v10H5ZM2.500 19h19",
+      "products": [
+       "macos"
+      ],
+      "tags": [
+       "personal computer",
+       "portable",
+       "endpoint device"
+      ]
      },
      {
       "id": "database",
@@ -12135,9 +12270,16 @@
       "products": [
        "postgres",
        "mysql",
-       "mongodb"
+       "mongodb",
+       "sql_server",
+       "mariadb"
       ],
-      "icon": "M4 6c0-1.700 3.600-3 8-3s8 1.300 8 3-3.600 3-8 3-8-1.300-8-3ZM4 6v12c0 1.700 3.600 3 8 3s8-1.300 8-3V6M4 12c0 1.700 3.600 3 8 3s8-1.300 8-3"
+      "icon": "M4 6c0-1.700 3.600-3 8-3s8 1.300 8 3-3.600 3-8 3-8-1.300-8-3ZM4 6v12c0 1.700 3.600 3 8 3s8-1.300 8-3V6M4 12c0 1.700 3.600 3 8 3s8-1.300 8-3",
+      "tags": [
+       "sql",
+       "relational",
+       "data store"
+      ]
      },
      {
       "id": "cache",
@@ -12153,7 +12295,12 @@
       "products": [
        "redis"
       ],
-      "icon": "m12 4 9 4.500-9 4.500-9-4.500ZM3 12.500 12 17l9-4.500M3 16.500 12 21l9-4.500"
+      "icon": "m12 4 9 4.500-9 4.500-9-4.500ZM3 12.500 12 17l9-4.500M3 16.500 12 21l9-4.500",
+      "tags": [
+       "performance",
+       "low latency",
+       "data store"
+      ]
      },
      {
       "id": "queue",
@@ -12162,6 +12309,11 @@
       "aliases": [
        "message-queue",
        "mq"
+      ],
+      "tags": [
+       "event bus",
+       "asynchronous",
+       "broker"
       ],
       "value": "medium",
       "goes_with": [
@@ -12191,7 +12343,12 @@
       "products": [
        "elastic"
       ],
-      "icon": "M10.500 4a6.500 6.500 0 1 0 0 13 6.500 6.500 0 0 0 0-13ZM15.300 15.300 21 21"
+      "icon": "M10.500 4a6.500 6.500 0 1 0 0 13 6.500 6.500 0 0 0 0-13ZM15.300 15.300 21 21",
+      "tags": [
+       "index",
+       "full text",
+       "query"
+      ]
      },
      {
       "id": "storage",
@@ -12213,7 +12370,12 @@
       "goes_with": [
        "backup"
       ],
-      "icon": "M3 6h6l2 2.500h10V19H3Z"
+      "icon": "M3 6h6l2 2.500h10V19H3Z",
+      "tags": [
+       "disk",
+       "volume",
+       "object storage"
+      ]
      },
      {
       "id": "repo",
@@ -12234,9 +12396,16 @@
        "signin"
       ],
       "products": [
-       "gitlab"
+       "gitlab",
+       "github_enterprise",
+       "bitbucket"
       ],
-      "icon": "M7 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM7 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM17 5a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM7 8v8M17 9c0 4.500-10 2-10 7"
+      "icon": "M7 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM7 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM17 5a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM7 8v8M17 9c0 4.500-10 2-10 7",
+      "tags": [
+       "source control",
+       "version control",
+       "code hosting"
+      ]
      },
      {
       "id": "build",
@@ -12248,6 +12417,11 @@
        "continuous-integration",
        "ci-cd"
       ],
+      "tags": [
+       "cicd",
+       "automation",
+       "pipeline"
+      ],
       "value": "high",
       "traits": [
        "admin_only"
@@ -12258,7 +12432,12 @@
        "vault"
       ],
       "products": [
-       "jenkins"
+       "jenkins",
+       "n8n",
+       "npm",
+       "pip",
+       "helm",
+       "teamcity"
       ],
       "icon": "M4 12a8 8 0 0 1 14-5.300M20 12a8 8 0 0 1-14 5.300M18.500 2.500v4.300h-4.300M5.500 21.500v-4.300h4.300"
      },
@@ -12283,9 +12462,17 @@
        "signin"
       ],
       "products": [
-       "grafana"
+       "grafana",
+       "prometheus",
+       "splunk",
+       "kibana"
       ],
-      "icon": "M3 12h4l2.500-6 4 12 2.500-6h5"
+      "icon": "M3 12h4l2.500-6 4 12 2.500-6h5",
+      "tags": [
+       "observability",
+       "alerts",
+       "metrics"
+      ]
      },
      {
       "id": "wiki",
@@ -12306,9 +12493,16 @@
       ],
       "products": [
        "confluence",
-       "jira"
+       "jira",
+       "sharepoint",
+       "mattermost"
       ],
-      "icon": "M6 3h9l4 4v14H6ZM15 3v4h4M9 12h7M9 16h7"
+      "icon": "M6 3h9l4 4v14H6ZM15 3v4h4M9 12h7M9 16h7",
+      "tags": [
+       "collaboration",
+       "knowledge base",
+       "notes"
+      ]
      },
      {
       "id": "mail",
@@ -12317,6 +12511,11 @@
       "aliases": [
        "mail-server",
        "email-server"
+      ],
+      "tags": [
+       "outlook",
+       "messaging",
+       "mailbox"
       ],
       "value": "high",
       "traits": [
@@ -12327,7 +12526,10 @@
        "backup"
       ],
       "products": [
-       "exchange"
+       "exchange",
+       "zimbra",
+       "thunderbird",
+       "cisco_secure_email"
       ],
       "icon": "M3 6h18v12H3ZM3 6.500l9 7 9-7"
      },
@@ -12352,7 +12554,12 @@
       "products": [
        "kong"
       ],
-      "icon": "M5 20V6h14v14M9 13h6M12.500 10.500l2.500 2.500-2.500 2.500"
+      "icon": "M5 20V6h14v14M9 13h6M12.500 10.500l2.500 2.500-2.500 2.500",
+      "tags": [
+       "entry point",
+       "routing",
+       "edge"
+      ]
      },
      {
       "id": "rproxy",
@@ -12375,9 +12582,15 @@
       ],
       "products": [
        "haproxy",
-       "traefik"
+       "traefik",
+       "fortiproxy"
       ],
-      "icon": "M4 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6ZM17 5a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5ZM17 12a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5ZM6.800 10.500 14.500 7.200M6.800 12.500l7.700 3.300"
+      "icon": "M4 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6ZM17 5a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5ZM17 12a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5ZM6.800 10.500 14.500 7.200M6.800 12.500l7.700 3.300",
+      "tags": [
+       "forwarding",
+       "traffic",
+       "edge"
+      ]
      },
      {
       "id": "dnsserv",
@@ -12394,7 +12607,12 @@
        "bind",
        "coredns"
       ],
-      "icon": "M4 9h13M14 6l3 3-3 3M20 15H7M10 12l-3 3 3 3"
+      "icon": "M4 9h13M14 6l3 3-3 3M20 15H7M10 12l-3 3 3 3",
+      "tags": [
+       "name resolution",
+       "domain",
+       "resolver"
+      ]
      },
      {
       "id": "bastion",
@@ -12417,9 +12635,15 @@
       ],
       "products": [
        "teleport",
-       "boundary"
+       "boundary",
+       "beyondtrust_remote"
       ],
-      "icon": "M6 21V9h3V6h2v3h2V6h2v3h3v12ZM10.500 21v-3.500a1.500 1.500 0 0 1 3 0V21"
+      "icon": "M6 21V9h3V6h2v3h2V6h2v3h3v12ZM10.500 21v-3.500a1.500 1.500 0 0 1 3 0V21",
+      "tags": [
+       "remote access",
+       "admin access",
+       "hardened host"
+      ]
      },
      {
       "id": "endpoint",
@@ -12438,7 +12662,12 @@
       "products": [
        "crowdstrike"
       ],
-      "icon": "M8.500 10V7.500a3.500 3.500 0 1 1 7 0V10M6 10h12v10H6ZM12 13a1 1 0 1 0 0 2 1 1 0 0 0 0-2ZM12 15v2"
+      "icon": "M8.500 10V7.500a3.500 3.500 0 1 1 7 0V10M6 10h12v10H6ZM12 13a1 1 0 1 0 0 2 1 1 0 0 0 0-2ZM12 15v2",
+      "tags": [
+       "malware protection",
+       "device security",
+       "anti malware"
+      ]
      },
      {
       "id": "ldap",
@@ -12454,9 +12683,15 @@
       ],
       "products": [
        "openldap",
-       "freeipa"
+       "freeipa",
+       "active_directory"
       ],
-      "icon": "M8 5a3 3 0 1 0 0 6 3 3 0 0 0 0-6ZM17 7a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5ZM3 20c.300-3.300 2.300-5 5-5s4.700 1.700 5 5M14.500 20c.200-2.600 1.300-4 2.500-4s2.300 1.400 2.500 4"
+      "icon": "M8 5a3 3 0 1 0 0 6 3 3 0 0 0 0-6ZM17 7a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5ZM3 20c.300-3.300 2.300-5 5-5s4.700 1.700 5 5M14.500 20c.200-2.600 1.300-4 2.500-4s2.300 1.400 2.500 4",
+      "tags": [
+       "active directory",
+       "identity store",
+       "network directory"
+      ]
      },
      {
       "id": "iot",
@@ -12473,7 +12708,12 @@
       "products": [
        "echo"
       ],
-      "icon": "M7 14a5 5 0 0 1 10 0M9.500 16.500a2.500 2.500 0 0 1 5 0M4.500 11.500a7.500 7.500 0 0 1 15 0M11.900 19h.2"
+      "icon": "M7 14a5 5 0 0 1 10 0M9.500 16.500a2.500 2.500 0 0 1 5 0M4.500 11.500a7.500 7.500 0 0 1 15 0M11.900 19h.2",
+      "tags": [
+       "smart device",
+       "embedded",
+       "connected"
+      ]
      },
      {
       "id": "registry",
@@ -12490,9 +12730,15 @@
       ],
       "products": [
        "harbor",
-       "nexus"
+       "nexus",
+       "artifactory"
       ],
-      "icon": "M4 14v5h16v-5M12 4v8M8.500 8.500 12 12l3.500-3.500"
+      "icon": "M4 14v5h16v-5M12 4v8M8.500 8.500 12 12l3.500-3.500",
+      "tags": [
+       "container registry",
+       "artifact repository",
+       "packages"
+      ]
      },
      {
       "id": "mesh",
@@ -12514,7 +12760,12 @@
        "istio",
        "linkerd"
       ],
-      "icon": "M12 2.500a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM12 17.500a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM4.500 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM19.500 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM12 10.500a1.500 1.500 0 1 0 0 3 1.500 1.500 0 0 0 0-3ZM12 6.500v4M12 13.500v4M6.500 12h4M13.500 12h4"
+      "icon": "M12 2.500a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM12 17.500a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM4.500 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM19.500 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM12 10.500a1.500 1.500 0 1 0 0 3 1.500 1.500 0 0 0 0-3ZM12 6.500v4M12 13.500v4M6.500 12h4M13.500 12h4",
+      "tags": [
+       "service to service",
+       "internal traffic",
+       "zero trust"
+      ]
      },
      {
       "id": "fn",
@@ -12533,7 +12784,283 @@
        "aws_lambda",
        "azure_functions"
       ],
-      "icon": "M13 3 5 14h5.500L9 21l10-11h-5.500Z"
+      "icon": "M13 3 5 14h5.500L9 21l10-11h-5.500Z",
+      "tags": [
+       "cloud function",
+       "event driven",
+       "serverless compute"
+      ]
+     },
+     {
+      "id": "windows",
+      "name": "Windows",
+      "group": "run",
+      "value": "medium",
+      "traits": [
+       "part_of_host"
+      ],
+      "goes_with": [
+       "signin",
+       "laptop"
+      ],
+      "products": [
+       "windows_11_26h2",
+       "windows_11_26h1",
+       "windows_11_25h2",
+       "windows_11_24h2",
+       "windows_11_23h2",
+       "windows_10_22h2",
+       "windows_10_21h2",
+       "windows_10_1809",
+       "windows_10_1607",
+       "windows_server_2025",
+       "windows_server_2022",
+       "windows_server_2019",
+       "windows_server_2016",
+       "windows_server_2012"
+      ],
+      "icon": "M4 4h7v7H4ZM13 4h7v7h-7ZM4 13h7v7H4ZM13 13h7v7h-7Z",
+      "tags": [
+       "microsoft",
+       "operating system",
+       "desktop",
+       "server-os"
+      ]
+     },
+     {
+      "id": "browser",
+      "name": "Browser",
+      "group": "app",
+      "value": "medium",
+      "goes_with": [
+       "webapp"
+      ],
+      "products": [
+       "chrome",
+       "chromium",
+       "ie",
+       "edge",
+       "firefox",
+       "safari"
+      ],
+      "icon": "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM3 12h18M12 3c3.500 3.500 3.500 14.500 0 18M12 3c-3.500 3.500-3.500 14.500 0 18",
+      "tags": [
+       "web",
+       "internet"
+      ]
+     },
+     {
+      "id": "office",
+      "name": "Office",
+      "group": "app",
+      "value": "medium",
+      "goes_with": [
+       "mail"
+      ],
+      "products": [
+       "ms_office"
+      ],
+      "icon": "M7 3h7l3 3v15H7ZM14 3v3h3M10 11h4M10 14h4M10 17h4",
+      "tags": [
+       "productivity",
+       "documents",
+       "suite"
+      ]
+     },
+     {
+      "id": "phone",
+      "name": "Phone",
+      "group": "run",
+      "value": "medium",
+      "goes_with": [
+       "signin"
+      ],
+      "icon": "M8 3h8v18H8ZM8 7h8M8 17h8M11 19.500h2",
+      "tags": [
+       "mobile",
+       "smartphone"
+      ],
+      "products": [
+       "iphone",
+       "android",
+       "ipad"
+      ]
+     },
+     {
+      "id": "network",
+      "name": "Network",
+      "group": "net",
+      "value": "medium",
+      "goes_with": [
+       "firewall",
+       "lb"
+      ],
+      "products": [
+       "cisco_ios_xe",
+       "cisco_sdwan",
+       "cisco_ios",
+       "unifi_os"
+      ],
+      "icon": "M12 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM5 17a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM19 17a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM12 7v4M12 11 6 17M12 11l6 6",
+      "tags": [
+       "router",
+       "switch",
+       "lan"
+      ]
+     },
+     {
+      "id": "ai",
+      "name": "AI service",
+      "group": "app",
+      "value": "medium",
+      "goes_with": [
+       "api",
+       "database"
+      ],
+      "products": [
+       "ollama",
+       "litellm",
+       "langflow",
+       "open_webui"
+      ],
+      "icon": "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM12 3v5M12 16v5M3 12h5M16 12h5",
+      "tags": [
+       "llm",
+       "machine-learning",
+       "model"
+      ]
+     },
+     {
+      "id": "desk",
+      "name": "Helpdesk",
+      "group": "ops",
+      "value": "medium",
+      "traits": [
+       "answers_web",
+       "admin_only"
+      ],
+      "goes_with": [
+       "wiki"
+      ],
+      "products": [
+       "manageengine_sdp",
+       "simplehelp"
+      ],
+      "icon": "M4 4h16v12H4ZM8 20h8M12 16v4M8 8h8M8 12h5",
+      "tags": [
+       "ticket",
+       "support",
+       "issue-tracking"
+      ]
+     },
+     {
+      "id": "shop",
+      "name": "Business software",
+      "group": "app",
+      "value": "high",
+      "goes_with": [
+       "database"
+      ],
+      "products": [
+       "magento",
+       "sap_netweaver",
+       "oracle_ebs",
+       "papercut"
+      ],
+      "icon": "M4 7h16l-1.500 12H5.500ZM8 7V5a4 4 0 0 1 8 0v2",
+      "tags": [
+       "erp",
+       "ecommerce",
+       "shop"
+      ]
+     },
+     {
+      "id": "cms",
+      "name": "CMS",
+      "group": "app",
+      "value": "medium",
+      "traits": [
+       "answers_web"
+      ],
+      "goes_with": [
+       "webapp",
+       "database"
+      ],
+      "products": [
+       "craft_cms",
+       "experience_manager"
+      ],
+      "icon": "M4 4h16v16H4ZM4 9h16M9 9v11M4 14.500h5",
+      "tags": [
+       "website",
+       "content-management"
+      ]
+     },
+     {
+      "id": "files",
+      "name": "File sharing",
+      "group": "data",
+      "value": "medium",
+      "traits": [
+       "holds_data"
+      ],
+      "goes_with": [
+       "backup"
+      ],
+      "products": [
+       "plex",
+       "moveit_transfer"
+      ],
+      "icon": "M4 6h16v14H4ZM4 6l2-2h5l2 2M9 11l3 3 3-3M12 14V8",
+      "tags": [
+       "media",
+       "file-server"
+      ]
+     },
+     {
+      "id": "calls",
+      "name": "Calls and meetings",
+      "group": "ops",
+      "value": "medium",
+      "goes_with": [
+       "signin"
+      ],
+      "products": [
+       "micollab",
+       "zoom",
+       "teams"
+      ],
+      "icon": "M5 4h4l2 5-2.500 1.500a11 11 0 0 0 5 5L15 13l5 2v4h-4A16 16 0 0 1 5 8Z",
+      "tags": [
+       "voip",
+       "conference",
+       "telephony"
+      ]
+     },
+     {
+      "id": "manage",
+      "name": "Device management",
+      "group": "ops",
+      "value": "high",
+      "traits": [
+       "admin_only"
+      ],
+      "goes_with": [
+       "endpoint",
+       "signin"
+      ],
+      "products": [
+       "epmm",
+       "fortimanager",
+       "openssh",
+       "ncentral"
+      ],
+      "icon": "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM12 1v4M12 19v4M1 12h4M19 12h4",
+      "tags": [
+       "mdm",
+       "endpoint-management",
+       "device-control"
+      ]
      }
     ],
     "products": [
@@ -12551,6 +13078,9 @@
       "role": "waf",
       "traits": [
        "patched_by_provider"
+      ],
+      "tags": [
+       "cloud"
       ]
      },
      {
@@ -12559,6 +13089,9 @@
       "role": "lb",
       "traits": [
        "patched_by_provider"
+      ],
+      "tags": [
+       "cloud"
       ]
      },
      {
@@ -12567,7 +13100,26 @@
       "role": "webserver",
       "cpe": [
        "f5:nginx",
-       "f5:nginx_open_source"
+       "f5:nginx_open_source",
+       "f5:nginx_plus"
+      ],
+      "cpe_not": [
+       {
+        "cpe": "f5:nginx_ingress_controller",
+        "reason": "an F5 product built on nginx, not nginx itself"
+       },
+       {
+        "cpe": "f5:nginx_instance_manager",
+        "reason": "an F5 product built on nginx, not nginx itself"
+       },
+       {
+        "cpe": "f5:nginx_gateway_fabric",
+        "reason": "an F5 product built on nginx, not nginx itself"
+       },
+       {
+        "cpe": "f5:nginx_controller",
+        "reason": "an F5 product built on nginx, not nginx itself"
+       }
       ]
      },
      {
@@ -12580,6 +13132,12 @@
       ],
       "cpe": [
        "apache:http_server"
+      ],
+      "cpe_not": [
+       {
+        "cpe": "oracle:http_server",
+        "reason": "Oracle HTTP Server, a different product"
+       }
       ]
      },
      {
@@ -12710,7 +13268,8 @@
       "role": "container",
       "cpe": [
        "docker:docker",
-       "mobyproject:moby"
+       "mobyproject:moby",
+       "docker:docker_desktop"
       ]
      },
      {
@@ -12719,6 +13278,12 @@
       "role": "cluster",
       "cpe": [
        "kubernetes:kubernetes"
+      ],
+      "cpe_not": [
+       {
+        "cpe": "jenkins:kubernetes",
+        "reason": "a Jenkins product, not the Kubernetes orchestrator"
+       }
       ]
      },
      {
@@ -12726,13 +13291,20 @@
       "name": "vCenter",
       "role": "hyper",
       "cpe": [
-       "vmware:vcenter_server"
+       "vmware:vcenter_server",
+       "vmware:vcenter_server_appliance"
+      ],
+      "tags": [
+       "vmware"
       ]
      },
      {
       "id": "postgres",
       "name": "PostgreSQL",
       "role": "database",
+      "aliases": [
+       "pg"
+      ],
       "image": [
        "postgres",
        "postgresql"
@@ -12765,6 +13337,9 @@
       ],
       "cpe": [
        "mongodb:mongodb"
+      ],
+      "tags": [
+       "nosql"
       ]
      },
      {
@@ -12837,6 +13412,16 @@
        "atlassian:confluence_server",
        "atlassian:confluence_data_center",
        "atlassian:confluence"
+      ],
+      "cpe_not": [
+       {
+        "cpe": "atlassian:data_center",
+        "reason": "a generic data center product, not Confluence"
+       },
+       {
+        "cpe": "mattermost:confluence",
+        "reason": "Mattermost, a different product"
+       }
       ]
      },
      {
@@ -12855,7 +13440,8 @@
       "name": "Exchange",
       "role": "mail",
       "cpe": [
-       "microsoft:exchange_server"
+       "microsoft:exchange_server",
+       "microsoft:exchange_server_subscription_edition"
       ]
      },
      {
@@ -12923,7 +13509,8 @@
       "name": "FreeIPA",
       "role": "ldap",
       "cpe": [
-       "freeipa:freeipa"
+       "freeipa:freeipa",
+       "redhat:freeipa"
       ]
      },
      {
@@ -12945,7 +13532,8 @@
       "name": "Sonatype Nexus",
       "role": "registry",
       "cpe": [
-       "sonatype:nexus_repository_manager"
+       "sonatype:nexus_repository_manager",
+       "sonatype:nexus"
       ]
      },
      {
@@ -12968,6 +13556,10 @@
       "image": [],
       "traits": [
        "patched_by_provider"
+      ],
+      "tags": [
+       "aws",
+       "cloud"
       ]
      },
      {
@@ -12979,6 +13571,1668 @@
       ],
       "traits": [
        "patched_by_provider"
+      ],
+      "tags": [
+       "azure",
+       "cloud"
+      ]
+     },
+     {
+      "id": "windows_11_26h2",
+      "name": "Windows 11 26H2",
+      "role": "windows",
+      "cpe": [
+       "microsoft:windows_11_26h2"
+      ],
+      "tags": [
+       "microsoft",
+       "operating system",
+       "desktop"
+      ],
+      "cpe_not": [
+       {
+        "cpe": "microsoft:windows_11_22h2",
+        "reason": "an older Windows 11 release, not in the current set"
+       },
+       {
+        "cpe": "microsoft:windows_11_21h2",
+        "reason": "an older Windows 11 release, not in the current set"
+       },
+       {
+        "cpe": "microsoft:windows_11",
+        "reason": "the generic Windows 11 name, not one release"
+       }
+      ],
+      "order": 1
+     },
+     {
+      "id": "windows_11_26h1",
+      "name": "Windows 11 26H1",
+      "role": "windows",
+      "cpe": [
+       "microsoft:windows_11_26h1"
+      ],
+      "tags": [
+       "microsoft",
+       "operating system",
+       "desktop"
+      ],
+      "order": 2
+     },
+     {
+      "id": "windows_11_25h2",
+      "name": "Windows 11 25H2",
+      "role": "windows",
+      "cpe": [
+       "microsoft:windows_11_25h2"
+      ],
+      "tags": [
+       "microsoft",
+       "operating system",
+       "desktop"
+      ],
+      "order": 3
+     },
+     {
+      "id": "windows_11_24h2",
+      "name": "Windows 11 24H2",
+      "role": "windows",
+      "cpe": [
+       "microsoft:windows_11_24h2"
+      ],
+      "tags": [
+       "microsoft",
+       "operating system",
+       "desktop"
+      ],
+      "order": 5
+     },
+     {
+      "id": "windows_11_23h2",
+      "name": "Windows 11 23H2",
+      "role": "windows",
+      "cpe": [
+       "microsoft:windows_11_23h2"
+      ],
+      "tags": [
+       "microsoft",
+       "operating system",
+       "desktop"
+      ],
+      "order": 6
+     },
+     {
+      "id": "windows_10_22h2",
+      "name": "Windows 10 22H2",
+      "role": "windows",
+      "cpe": [
+       "microsoft:windows_10_22h2"
+      ],
+      "tags": [
+       "microsoft",
+       "operating system",
+       "desktop"
+      ],
+      "cpe_not": [
+       {
+        "cpe": "microsoft:windows_10",
+        "reason": "the generic Windows 10 name, not one release"
+       },
+       {
+        "cpe": "microsoft:windows_10_1507",
+        "reason": "an older Windows 10 release, not in the current set"
+       }
+      ],
+      "order": 7
+     },
+     {
+      "id": "windows_10_21h2",
+      "name": "Windows 10 21H2",
+      "role": "windows",
+      "cpe": [
+       "microsoft:windows_10_21h2"
+      ],
+      "tags": [
+       "microsoft",
+       "operating system",
+       "desktop"
+      ],
+      "order": 9
+     },
+     {
+      "id": "windows_10_1809",
+      "name": "Windows 10 1809",
+      "role": "windows",
+      "cpe": [
+       "microsoft:windows_10_1809"
+      ],
+      "tags": [
+       "microsoft",
+       "operating system",
+       "desktop"
+      ],
+      "order": 11
+     },
+     {
+      "id": "windows_10_1607",
+      "name": "Windows 10 1607",
+      "role": "windows",
+      "cpe": [
+       "microsoft:windows_10_1607"
+      ],
+      "tags": [
+       "microsoft",
+       "operating system",
+       "desktop"
+      ],
+      "order": 13
+     },
+     {
+      "id": "windows_server_2025",
+      "name": "Windows Server 2025",
+      "role": "windows",
+      "cpe": [
+       "microsoft:windows_server_2025"
+      ],
+      "tags": [
+       "microsoft",
+       "operating system",
+       "server"
+      ],
+      "cpe_not": [
+       {
+        "cpe": "microsoft:windows_server_2008",
+        "reason": "out of support"
+       },
+       {
+        "cpe": "microsoft:windows_server_2022_23h2",
+        "reason": "a 23H2 variant of Windows Server 2022"
+       }
+      ],
+      "order": 4
+     },
+     {
+      "id": "windows_server_2022",
+      "name": "Windows Server 2022",
+      "role": "windows",
+      "cpe": [
+       "microsoft:windows_server_2022"
+      ],
+      "tags": [
+       "microsoft",
+       "operating system",
+       "server"
+      ],
+      "order": 8
+     },
+     {
+      "id": "windows_server_2019",
+      "name": "Windows Server 2019",
+      "role": "windows",
+      "cpe": [
+       "microsoft:windows_server_2019"
+      ],
+      "tags": [
+       "microsoft",
+       "operating system",
+       "server"
+      ],
+      "order": 10
+     },
+     {
+      "id": "windows_server_2016",
+      "name": "Windows Server 2016",
+      "role": "windows",
+      "cpe": [
+       "microsoft:windows_server_2016"
+      ],
+      "tags": [
+       "microsoft",
+       "operating system",
+       "server"
+      ],
+      "order": 12
+     },
+     {
+      "id": "windows_server_2012",
+      "name": "Windows Server 2012",
+      "role": "windows",
+      "cpe": [
+       "microsoft:windows_server_2012"
+      ],
+      "tags": [
+       "microsoft",
+       "operating system",
+       "server"
+      ],
+      "order": 14
+     },
+     {
+      "id": "sql_server",
+      "name": "SQL Server",
+      "role": "database",
+      "cpe": [
+       "microsoft:sql_server",
+       "microsoft:sql_server_2019",
+       "microsoft:sql_server_2022",
+       "microsoft:sql_server_2017",
+       "microsoft:sql_server_2025",
+       "microsoft:sql_server_2016"
+      ],
+      "tags": [
+       "microsoft",
+       "database",
+       "sql"
+      ]
+     },
+     {
+      "id": "iis",
+      "name": "IIS",
+      "role": "webserver",
+      "cpe": [
+       "microsoft:internet_information_services",
+       "microsoft:internet_information_server"
+      ],
+      "tags": [
+       "microsoft",
+       "web-server"
+      ]
+     },
+     {
+      "id": "active_directory",
+      "name": "Active Directory",
+      "role": "ldap",
+      "cpe": [
+       "microsoft:active_directory",
+       "microsoft:active_directory_federation_services",
+       "microsoft:active_directory_lightweight_directory_service",
+       "microsoft:azure_active_directory"
+      ],
+      "tags": [
+       "identity",
+       "ad",
+       "directory",
+       "microsoft"
+      ],
+      "cpe_not": [
+       {
+        "cpe": "jenkins:active_directory",
+        "reason": "a Jenkins plugin, not Microsoft Active Directory"
+       },
+       {
+        "cpe": "microsoft:azure_active_directory_connect",
+        "reason": "the Entra connect sync component, not the directory"
+       }
+      ]
+     },
+     {
+      "id": "github_enterprise",
+      "name": "GitHub Enterprise",
+      "role": "repo",
+      "cpe": [
+       "github:enterprise_server"
+      ],
+      "tags": [
+       "git",
+       "source-control",
+       "self-hosted"
+      ],
+      "cpe_not": [
+       {
+        "cpe": "netscape:enterprise_server",
+        "reason": "Netscape Enterprise Server, a different product"
+       }
+      ]
+     },
+     {
+      "id": "bitbucket",
+      "name": "Bitbucket",
+      "role": "repo",
+      "cpe": [
+       "atlassian:bitbucket",
+       "atlassian:bitbucket_data_center"
+      ],
+      "tags": [
+       "git",
+       "source-control",
+       "self-hosted"
+      ]
+     },
+     {
+      "id": "keycloak",
+      "name": "Keycloak",
+      "role": "signin",
+      "cpe": [
+       "redhat:keycloak",
+       "keycloak:keycloak"
+      ],
+      "tags": [
+       "identity",
+       "sso",
+       "self-hosted"
+      ]
+     },
+     {
+      "id": "okta",
+      "name": "Okta",
+      "role": "signin",
+      "cpe": [
+       "okta:access_gateway",
+       "okta:verify"
+      ],
+      "traits": [
+       "patched_by_provider"
+      ],
+      "tags": [
+       "identity",
+       "sso"
+      ],
+      "cpe_not": [
+       {
+        "cpe": "citrix:access_gateway",
+        "reason": "Citrix Access Gateway, a different product"
+       }
+      ]
+     },
+     {
+      "id": "prometheus",
+      "name": "Prometheus",
+      "role": "monitor",
+      "cpe": [
+       "prometheus:prometheus"
+      ],
+      "tags": [
+       "monitoring",
+       "self-hosted",
+       "metrics"
+      ],
+      "cpe_not": [
+       {
+        "cpe": "jason_orcutt:prometheus",
+        "reason": "a package that shares the name, not the Prometheus server"
+       }
+      ]
+     },
+     {
+      "id": "splunk",
+      "name": "Splunk",
+      "role": "monitor",
+      "cpe": [
+       "splunk:splunk",
+       "splunk:splunk_cloud_platform"
+      ],
+      "tags": [
+       "monitoring",
+       "siem",
+       "log"
+      ]
+     },
+     {
+      "id": "kibana",
+      "name": "Kibana",
+      "role": "monitor",
+      "cpe": [
+       "elastic:kibana"
+      ],
+      "tags": [
+       "monitoring",
+       "dashboard",
+       "self-hosted"
+      ]
+     },
+     {
+      "id": "mariadb",
+      "name": "MariaDB",
+      "role": "database",
+      "cpe": [
+       "mariadb:mariadb"
+      ],
+      "tags": [
+       "database",
+       "self-hosted"
+      ]
+     },
+     {
+      "id": "java",
+      "name": "Java",
+      "role": "runtime",
+      "cpe": [
+       "oracle:jdk",
+       "oracle:jre",
+       "oracle:openjdk",
+       "sun:jdk",
+       "sun:jre"
+      ],
+      "tags": [
+       "language",
+       "jdk"
+      ]
+     },
+     {
+      "id": "dotnet",
+      "name": ".NET",
+      "role": "runtime",
+      "cpe": [
+       "microsoft:.net",
+       "microsoft:.net_framework",
+       "microsoft:.net_core"
+      ],
+      "tags": [
+       "microsoft",
+       "language",
+       "framework"
+      ]
+     },
+     {
+      "id": "rhel",
+      "name": "Red Hat Enterprise Linux",
+      "role": "linux",
+      "cpe": [
+       "redhat:enterprise_linux",
+       "redhat:enterprise_linux_server",
+       "redhat:enterprise_linux_desktop",
+       "redhat:enterprise_linux_workstation",
+       "redhat:enterprise_linux_server_aus",
+       "redhat:enterprise_linux_eus",
+       "redhat:enterprise_linux_server_tus",
+       "redhat:enterprise_linux_server_eus"
+      ],
+      "tags": [
+       "linux",
+       "rhel",
+       "red-hat"
+      ]
+     },
+     {
+      "id": "rocky_linux",
+      "name": "Rocky Linux",
+      "role": "linux",
+      "tags": [
+       "linux",
+       "red-hat"
+      ]
+     },
+     {
+      "id": "amazon_linux",
+      "name": "Amazon Linux",
+      "role": "linux",
+      "tags": [
+       "linux",
+       "aws"
+      ]
+     },
+     {
+      "id": "esxi",
+      "name": "ESXi",
+      "role": "hyper",
+      "cpe": [
+       "vmware:esxi"
+      ],
+      "tags": [
+       "vmware",
+       "vsphere",
+       "hypervisor"
+      ]
+     },
+     {
+      "id": "proxmox_ve",
+      "name": "Proxmox VE",
+      "role": "hyper",
+      "cpe": [
+       "proxmox:virtual_environment"
+      ],
+      "tags": [
+       "virtualization",
+       "self-hosted"
+      ]
+     },
+     {
+      "id": "cisco_ios_xe",
+      "name": "Cisco IOS XE",
+      "role": "network",
+      "cpe": [
+       "cisco:ios_xe"
+      ],
+      "tags": [
+       "cisco",
+       "network"
+      ]
+     },
+     {
+      "id": "cisco_asa",
+      "name": "Cisco ASA",
+      "role": "firewall",
+      "cpe": [
+       "cisco:asa",
+       "cisco:adaptive_security_appliance_software",
+       "cisco:adaptive_security_appliance"
+      ],
+      "tags": [
+       "cisco",
+       "firewall"
+      ]
+     },
+     {
+      "id": "pan_os",
+      "name": "PAN-OS",
+      "role": "firewall",
+      "cpe": [
+       "paloaltonetworks:pan-os"
+      ],
+      "tags": [
+       "palo alto",
+       "firewall",
+       "network"
+      ]
+     },
+     {
+      "id": "sonicos",
+      "name": "SonicWall SonicOS",
+      "role": "firewall",
+      "cpe": [
+       "sonicwall:sonicos"
+      ],
+      "tags": [
+       "sonicwall",
+       "firewall"
+      ]
+     },
+     {
+      "id": "netscaler",
+      "name": "NetScaler",
+      "role": "lb",
+      "cpe": [
+       "citrix:netscaler_gateway",
+       "citrix:netscaler_application_delivery_controller",
+       "citrix:netscaler",
+       "citrix:netscaler_gateway_firmware",
+       "citrix:netscaler_application_delivery_controller_firmware",
+       "citrix:application_delivery_controller_firmware",
+       "citrix:gateway"
+      ],
+      "tags": [
+       "citrix",
+       "load-balancer",
+       "gateway"
+      ]
+     },
+     {
+      "id": "big_ip",
+      "name": "BIG-IP",
+      "role": "lb",
+      "cpe": [
+       "f5:big-ip_access_policy_manager",
+       "f5:big-ip_application_security_manager",
+       "f5:big-ip_advanced_firewall_manager",
+       "f5:big-ip_local_traffic_manager",
+       "f5:big-ip_policy_enforcement_manager",
+       "f5:big-ip_application_acceleration_manager",
+       "f5:big-ip_global_traffic_manager"
+      ],
+      "tags": [
+       "f5",
+       "load-balancer"
+      ]
+     },
+     {
+      "id": "ivanti_connect_secure",
+      "name": "Ivanti Connect Secure",
+      "role": "vpn",
+      "cpe": [
+       "ivanti:connect_secure",
+       "pulsesecure:pulse_connect_secure"
+      ],
+      "tags": [
+       "ivanti",
+       "vpn",
+       "firewall"
+      ],
+      "cpe_not": [
+       {
+        "cpe": "pulsesecure:pulse_policy_secure",
+        "reason": "Pulse Policy Secure, a different access product"
+       }
+      ]
+     },
+     {
+      "id": "sharepoint",
+      "name": "SharePoint",
+      "role": "wiki",
+      "cpe": [
+       "microsoft:sharepoint_server",
+       "microsoft:sharepoint_enterprise_server",
+       "microsoft:sharepoint_foundation"
+      ],
+      "tags": [
+       "microsoft",
+       "collaboration",
+       "self-hosted"
+      ]
+     },
+     {
+      "id": "zimbra",
+      "name": "Zimbra",
+      "role": "mail",
+      "cpe": [
+       "synacor:zimbra_collaboration_suite",
+       "zimbra:collaboration",
+       "zimbra:collaboration_server",
+       "synacor:zimbra_collaboration_server"
+      ],
+      "tags": [
+       "email",
+       "self-hosted",
+       "collaboration"
+      ]
+     },
+     {
+      "id": "magento",
+      "name": "Adobe Commerce (Magento)",
+      "role": "shop",
+      "aliases": [
+       "magento"
+      ],
+      "cpe": [
+       "adobe:magento",
+       "magento:magento",
+       "adobe:commerce",
+       "adobe:magento_open_source",
+       "adobe:commerce_b2b"
+      ],
+      "tags": [
+       "ecommerce",
+       "shop",
+       "self-hosted"
+      ]
+     },
+     {
+      "id": "sap_netweaver",
+      "name": "SAP NetWeaver",
+      "role": "shop",
+      "cpe": [
+       "sap:netweaver",
+       "sap:netweaver_application_server_abap",
+       "sap:netweaver_application_server_java"
+      ],
+      "tags": [
+       "sap",
+       "erp",
+       "self-hosted"
+      ]
+     },
+     {
+      "id": "nextjs",
+      "name": "Next.js",
+      "role": "library",
+      "cpe": [
+       "vercel:next.js"
+      ],
+      "tags": [
+       "javascript",
+       "framework",
+       "self-hosted"
+      ]
+     },
+     {
+      "id": "react",
+      "name": "React",
+      "role": "library",
+      "cpe": [
+       "facebook:react"
+      ],
+      "tags": [
+       "javascript",
+       "framework",
+       "library"
+      ]
+     },
+     {
+      "id": "flask",
+      "name": "Flask",
+      "role": "library",
+      "cpe": [
+       "palletsprojects:flask"
+      ],
+      "tags": [
+       "python",
+       "framework",
+       "library"
+      ]
+     },
+     {
+      "id": "fastapi",
+      "name": "FastAPI",
+      "role": "library",
+      "cpe": [
+       "tiangolo:fastapi"
+      ],
+      "tags": [
+       "python",
+       "framework",
+       "library"
+      ]
+     },
+     {
+      "id": "ollama",
+      "name": "Ollama",
+      "role": "ai",
+      "cpe": [
+       "ollama:ollama"
+      ],
+      "tags": [
+       "llm",
+       "self-hosted"
+      ]
+     },
+     {
+      "id": "litellm",
+      "name": "LiteLLM",
+      "role": "ai",
+      "cpe": [
+       "litellm:litellm"
+      ],
+      "tags": [
+       "llm",
+       "self-hosted"
+      ]
+     },
+     {
+      "id": "n8n",
+      "name": "n8n",
+      "role": "build",
+      "cpe": [
+       "n8n:n8n"
+      ],
+      "tags": [
+       "automation",
+       "workflow",
+       "self-hosted"
+      ]
+     },
+     {
+      "id": "micollab",
+      "name": "MiCollab",
+      "role": "calls",
+      "cpe": [
+       "mitel:micollab"
+      ],
+      "tags": [
+       "voip",
+       "telephony",
+       "conference"
+      ]
+     },
+     {
+      "id": "chrome",
+      "name": "Chrome",
+      "role": "browser",
+      "cpe": [
+       "google:chrome"
+      ],
+      "tags": [
+       "browser",
+       "google"
+      ]
+     },
+     {
+      "id": "chromium",
+      "name": "Chromium",
+      "role": "browser",
+      "cpe": [
+       "chromium:chromium"
+      ],
+      "tags": [
+       "browser",
+       "google"
+      ],
+      "cpe_not": [
+       {
+        "cpe": "chromium_project:chromium",
+        "reason": "a different Chromium build"
+       }
+      ]
+     },
+     {
+      "id": "ie",
+      "name": "Internet Explorer",
+      "role": "browser",
+      "cpe": [
+       "microsoft:internet_explorer"
+      ],
+      "tags": [
+       "browser",
+       "microsoft"
+      ]
+     },
+     {
+      "id": "ms_office",
+      "name": "Microsoft Office",
+      "role": "office",
+      "cpe": [
+       "microsoft:office",
+       "microsoft:365_apps",
+       "microsoft:office_2021",
+       "microsoft:office_2024",
+       "microsoft:office_long_term_servicing_channel",
+       "microsoft:office_2019",
+       "microsoft:office_2016",
+       "microsoft:microsoft_365",
+       "microsoft:excel",
+       "microsoft:word",
+       "microsoft:powerpoint",
+       "microsoft:outlook",
+       "microsoft:onenote",
+       "microsoft:access",
+       "microsoft:project",
+       "microsoft:publisher",
+       "microsoft:visio"
+      ],
+      "tags": [
+       "microsoft",
+       "productivity",
+       "suite"
+      ],
+      "cpe_not": [
+       {
+        "cpe": "microsoft:excel_viewer",
+        "reason": "a free viewer, not the Office suite"
+       },
+       {
+        "cpe": "microsoft:word_viewer",
+        "reason": "a free viewer, not the Office suite"
+       },
+       {
+        "cpe": "microsoft:office_excel_viewer",
+        "reason": "a free viewer, not the Office suite"
+       },
+       {
+        "cpe": "microsoft:office_compatibility_pack",
+        "reason": "a compatibility pack, not an Office product"
+       }
+      ]
+     },
+     {
+      "id": "cisco_sdwan",
+      "name": "Catalyst SD-WAN Manager",
+      "role": "network",
+      "cpe": [
+       "cisco:catalyst_sd-wan_manager",
+       "cisco:sd-wan_vmanage",
+       "cisco:sd-wan_vsmart_controller",
+       "cisco:sd-wan_vbond_orchestrator",
+       "cisco:sd-wan",
+       "cisco:vsmart_controller",
+       "cisco:vbond_orchestrator"
+      ],
+      "tags": [
+       "cisco",
+       "network",
+       "sd-wan"
+      ],
+      "cpe_not": [
+       {
+        "cpe": "cisco:sd-wan_firmware",
+        "reason": "the SD-WAN software, as firmware"
+       },
+       {
+        "cpe": "cisco:sd-wan_vsmart_controller_firmware",
+        "reason": "the vSmart controller, as firmware"
+       }
+      ]
+     },
+     {
+      "id": "fortiweb",
+      "name": "FortiWeb",
+      "role": "waf",
+      "cpe": [
+       "fortinet:fortiweb"
+      ],
+      "tags": [
+       "fortinet",
+       "waf",
+       "reverse-proxy"
+      ]
+     },
+     {
+      "id": "artifactory",
+      "name": "Artifactory",
+      "role": "registry",
+      "cpe": [
+       "jfrog:artifactory"
+      ],
+      "tags": [
+       "artifact",
+       "registry",
+       "self-hosted"
+      ]
+     },
+     {
+      "id": "plex",
+      "name": "Plex Media Server",
+      "role": "files",
+      "cpe": [
+       "plex:media_server"
+      ],
+      "tags": [
+       "media",
+       "self-hosted"
+      ],
+      "cpe_not": [
+       {
+        "cpe": "sick:media_server",
+        "reason": "the sick media server, not Plex"
+       },
+       {
+        "cpe": "synology:media_server",
+        "reason": "the synology media server, not Plex"
+       },
+       {
+        "cpe": "logitech:media_server",
+        "reason": "the logitech media server, not Plex"
+       },
+       {
+        "cpe": "avaya:media_server",
+        "reason": "the avaya media server, not Plex"
+       },
+       {
+        "cpe": "firefly:media_server",
+        "reason": "the firefly media server, not Plex"
+       }
+      ]
+     },
+     {
+      "id": "epmm",
+      "name": "Ivanti EPMM",
+      "role": "manage",
+      "cpe": [
+       "ivanti:endpoint_manager_mobile"
+      ],
+      "tags": [
+       "mdm",
+       "device-management",
+       "ivanti"
+      ],
+      "cpe_not": [
+       {
+        "cpe": "ivanti:endpoint_manager",
+        "reason": "the desktop Endpoint Manager; EPMM is the mobile one"
+       },
+       {
+        "cpe": "ivanti:endpoint_manager_cloud_services_appliance",
+        "reason": "a component of the desktop Endpoint Manager"
+       }
+      ]
+     },
+     {
+      "id": "langflow",
+      "name": "Langflow",
+      "role": "ai",
+      "cpe": [
+       "langflow:langflow"
+      ],
+      "tags": [
+       "llm",
+       "self-hosted"
+      ]
+     },
+     {
+      "id": "craft_cms",
+      "name": "Craft CMS",
+      "role": "cms",
+      "cpe": [
+       "craftcms:craft_cms"
+      ],
+      "tags": [
+       "cms",
+       "website",
+       "self-hosted"
+      ]
+     },
+     {
+      "id": "cisco_secure_firewall",
+      "name": "Cisco Secure Firewall",
+      "role": "firewall",
+      "cpe": [
+       "cisco:secure_firewall_threat_defense",
+       "cisco:firepower_threat_defense"
+      ],
+      "tags": [
+       "cisco",
+       "firewall"
+      ],
+      "cpe_not": [
+       {
+        "cpe": "cisco:secure_firewall_management_center",
+        "reason": "the management center, a separate product from the firewall"
+       }
+      ]
+     },
+     {
+      "id": "sonicwall_sma",
+      "name": "SonicWall SMA",
+      "role": "vpn",
+      "cpe": [
+       "sonicwall:sma_210_firmware",
+       "sonicwall:sma_410_firmware",
+       "sonicwall:sma_500v_firmware",
+       "sonicwall:sma_200_firmware",
+       "sonicwall:sma_400_firmware",
+       "sonicwall:sma_100_firmware",
+       "sonicwall:sma8200v",
+       "sonicwall:sma6210_firmware",
+       "sonicwall:sma7210_firmware",
+       "sonicwall:sma6200_firmware",
+       "sonicwall:sma7200_firmware",
+       "sonicwall:sma1000_firmware",
+       "sonicwall:sma100_firmware",
+       "sonicwall:sma_6200_firmware",
+       "sonicwall:sma_6210_firmware",
+       "sonicwall:sma_7200_firmware",
+       "sonicwall:sma_7210_firmware",
+       "sonicwall:sma_500v",
+       "sonicwall:sma_8000v_firmware",
+       "sonicwall:sma_8200v_firmware"
+      ],
+      "tags": [
+       "sonicwall",
+       "vpn"
+      ]
+     },
+     {
+      "id": "edge",
+      "name": "Edge",
+      "role": "browser",
+      "cpe": [
+       "microsoft:edge",
+       "microsoft:edge_chromium"
+      ],
+      "tags": [
+       "browser",
+       "microsoft"
+      ]
+     },
+     {
+      "id": "firefox",
+      "name": "Firefox",
+      "role": "browser",
+      "cpe": [
+       "mozilla:firefox",
+       "mozilla:firefox_esr"
+      ],
+      "tags": [
+       "browser",
+       "mozilla"
+      ]
+     },
+     {
+      "id": "safari",
+      "name": "Safari",
+      "role": "browser",
+      "cpe": [
+       "apple:safari"
+      ],
+      "tags": [
+       "browser",
+       "apple"
+      ]
+     },
+     {
+      "id": "macos",
+      "name": "macOS",
+      "role": "laptop",
+      "cpe": [
+       "apple:macos",
+       "apple:mac_os_x"
+      ],
+      "tags": [
+       "apple",
+       "operating system"
+      ]
+     },
+     {
+      "id": "iphone",
+      "name": "iPhone",
+      "role": "phone",
+      "cpe": [
+       "apple:iphone_os"
+      ],
+      "tags": [
+       "apple",
+       "mobile",
+       "operating system"
+      ]
+     },
+     {
+      "id": "android",
+      "name": "Android",
+      "role": "phone",
+      "cpe": [
+       "google:android"
+      ],
+      "tags": [
+       "google",
+       "mobile",
+       "operating system"
+      ]
+     },
+     {
+      "id": "cisco_ios",
+      "name": "Cisco IOS",
+      "role": "network",
+      "cpe": [
+       "cisco:ios"
+      ],
+      "tags": [
+       "cisco",
+       "network"
+      ]
+     },
+     {
+      "id": "fortimanager",
+      "name": "FortiManager",
+      "role": "manage",
+      "cpe": [
+       "fortinet:fortimanager",
+       "fortinet:fortimanager_cloud",
+       "fortinet:fortimanager_firmware"
+      ],
+      "tags": [
+       "fortinet",
+       "manage"
+      ]
+     },
+     {
+      "id": "moveit_transfer",
+      "name": "MOVEit Transfer",
+      "role": "files",
+      "cpe": [
+       "progress:moveit_transfer"
+      ],
+      "tags": [
+       "file transfer",
+       "self-hosted"
+      ]
+     },
+     {
+      "id": "joomla",
+      "name": "Joomla",
+      "role": "webapp",
+      "cpe": [
+       "joomla:joomla",
+       "joomla:joomla!"
+      ],
+      "tags": [
+       "cms",
+       "website",
+       "self-hosted"
+      ]
+     },
+     {
+      "id": "entra_id",
+      "name": "Entra ID",
+      "role": "signin",
+      "cpe": [
+       "microsoft:entra_id"
+      ],
+      "tags": [
+       "identity",
+       "microsoft",
+       "cloud"
+      ]
+     },
+     {
+      "id": "express",
+      "name": "Express",
+      "role": "library",
+      "cpe": [
+       "openjsf:express"
+      ],
+      "tags": [
+       "javascript",
+       "framework",
+       "library"
+      ],
+      "cpe_not": [
+       {
+        "cpe": "checkpoint:express",
+        "reason": "CheckPoint's product, not the Express web framework"
+       },
+       {
+        "cpe": "express:express",
+        "reason": "another package that shares the name"
+       }
+      ]
+     },
+     {
+      "id": "npm",
+      "name": "npm",
+      "role": "build",
+      "cpe": [
+       "npmjs:npm"
+      ],
+      "tags": [
+       "nodejs",
+       "package manager"
+      ],
+      "cpe_not": [
+       {
+        "cpe": "microsoft:npm",
+        "reason": "Microsoft's npm, not the npmjs package manager"
+       }
+      ]
+     },
+     {
+      "id": "pip",
+      "name": "pip",
+      "role": "build",
+      "cpe": [
+       "pypa:pip"
+      ],
+      "tags": [
+       "python",
+       "package manager"
+      ]
+     },
+     {
+      "id": "helm",
+      "name": "Helm",
+      "role": "build",
+      "cpe": [
+       "helm:helm"
+      ],
+      "tags": [
+       "kubernetes",
+       "package manager"
+      ]
+     },
+     {
+      "id": "openssh",
+      "name": "OpenSSH",
+      "role": "manage",
+      "cpe": [
+       "openbsd:openssh"
+      ],
+      "tags": [
+       "ssh",
+       "remote access"
+      ]
+     },
+     {
+      "id": "manageengine_sdp",
+      "name": "ServiceDesk Plus",
+      "role": "desk",
+      "cpe": [
+       "manageengine:servicedesk_plus",
+       "zohocorp:servicedesk_plus",
+       "zohocorp:manageengine_servicedesk_plus",
+       "zohocorp:manageengine_servicedesk_plus_msp"
+      ],
+      "tags": [
+       "helpdesk",
+       "itsm"
+      ],
+      "cpe_not": [
+       {
+        "cpe": "manageengine:servicedesk",
+        "reason": "a related but distinct ServiceDesk product id"
+       },
+       {
+        "cpe": "zohocorp:manageengine_admanager_plus",
+        "reason": "a different ManageEngine product"
+       },
+       {
+        "cpe": "zohocorp:manageengine_adaudit_plus",
+        "reason": "a different ManageEngine product"
+       },
+       {
+        "cpe": "zohocorp:manageengine_adselfservice_plus",
+        "reason": "a different ManageEngine product"
+       },
+       {
+        "cpe": "zohocorp:manageengine_supportcenter_plus",
+        "reason": "a different ManageEngine product"
+       },
+       {
+        "cpe": "zohocorp:manageengine_exchange_reporter_plus",
+        "reason": "a different ManageEngine product"
+       },
+       {
+        "cpe": "zohocorp:manageengine_remote_access_plus",
+        "reason": "a different ManageEngine product"
+       },
+       {
+        "cpe": "zohocorp:manageengine_access_manager_plus",
+        "reason": "a different ManageEngine product"
+       }
+      ]
+     },
+     {
+      "id": "zoom",
+      "name": "Zoom",
+      "role": "calls",
+      "cpe": [
+       "zoom:zoom",
+       "zoom:rooms",
+       "zoom:meetings",
+       "zoom:workplace",
+       "zoom:workplace_desktop",
+       "zoom:rooms_controller"
+      ],
+      "tags": [
+       "video",
+       "conference"
+      ],
+      "cpe_not": [
+       {
+        "cpe": "zoom:zoom_on-premise_meeting_connector_mmr",
+        "reason": "an on-premise meeting connector component"
+       },
+       {
+        "cpe": "zoom:workplace_virtual_desktop_infrastructure",
+        "reason": "a virtual desktop infrastructure component, not the Zoom collaboration product"
+       },
+       {
+        "cpe": "zoom:meeting_software_development_kit",
+        "reason": "the Zoom software development kit, a developer component"
+       },
+       {
+        "cpe": "zoom:video_software_development_kit",
+        "reason": "the Zoom video software development kit, a developer component"
+       }
+      ]
+     },
+     {
+      "id": "teams",
+      "name": "Teams",
+      "role": "calls",
+      "cpe": [
+       "microsoft:teams"
+      ],
+      "tags": [
+       "video",
+       "conference",
+       "microsoft"
+      ]
+     },
+     {
+      "id": "oracle_ebs",
+      "name": "Oracle E-Business Suite",
+      "role": "shop",
+      "cpe": [
+       "oracle:e-business_suite"
+      ],
+      "tags": [
+       "erp",
+       "oracle",
+       "self-hosted"
+      ]
+     },
+     {
+      "id": "linux_kernel",
+      "name": "Linux kernel",
+      "role": "linux",
+      "cpe": [
+       "linux:linux_kernel"
+      ],
+      "tags": [
+       "kernel",
+       "operating system",
+       "linux"
+      ]
+     },
+     {
+      "id": "ipad",
+      "name": "iPad",
+      "role": "phone",
+      "cpe": [
+       "apple:ipados"
+      ],
+      "tags": [
+       "tablet",
+       "apple",
+       "mobile device"
+      ]
+     },
+     {
+      "id": "thunderbird",
+      "name": "Thunderbird",
+      "role": "mail",
+      "cpe": [
+       "mozilla:thunderbird",
+       "mozilla:thunderbird_esr"
+      ],
+      "tags": [
+       "email",
+       "mail client",
+       "mozilla"
+      ]
+     },
+     {
+      "id": "fortiproxy",
+      "name": "FortiProxy",
+      "role": "rproxy",
+      "cpe": [
+       "fortinet:fortiproxy"
+      ],
+      "tags": [
+       "proxy",
+       "fortinet",
+       "web security"
+      ]
+     },
+     {
+      "id": "simplehelp",
+      "name": "SimpleHelp",
+      "role": "desk",
+      "cpe": [
+       "simple-help:simplehelp"
+      ],
+      "tags": [
+       "remote support",
+       "remote access",
+       "helpdesk"
+      ]
+     },
+     {
+      "id": "papercut",
+      "name": "PaperCut",
+      "role": "shop",
+      "cpe": [
+       "papercut:papercut_mf",
+       "papercut:papercut_ng"
+      ],
+      "tags": [
+       "print management",
+       "business software",
+       "self-hosted"
+      ]
+     },
+     {
+      "id": "beyondtrust_remote",
+      "name": "BeyondTrust Remote",
+      "role": "bastion",
+      "cpe": [
+       "beyondtrust:remote_support",
+       "beyondtrust:privileged_remote_access",
+       "bomgar:remote_support"
+      ],
+      "tags": [
+       "remote support",
+       "privileged access",
+       "bastion"
+      ]
+     },
+     {
+      "id": "ncentral",
+      "name": "N-central",
+      "role": "manage",
+      "cpe": [
+       "n-able:n-central",
+       "solarwinds:n-central"
+      ],
+      "tags": [
+       "device management",
+       "remote monitoring",
+       "endpoint"
+      ]
+     },
+     {
+      "id": "vmware_cloud_foundation",
+      "name": "VMware Cloud Foundation",
+      "role": "hyper",
+      "cpe": [
+       "vmware:cloud_foundation"
+      ],
+      "tags": [
+       "virtualization",
+       "hybrid cloud",
+       "datacenter"
+      ]
+     },
+     {
+      "id": "cisco_secure_email",
+      "name": "Cisco Secure Email",
+      "role": "mail",
+      "cpe": [
+       "cisco:asyncos",
+       "cisco:email_security_appliance"
+      ],
+      "tags": [
+       "email security",
+       "gateway",
+       "cisco"
+      ]
+     },
+     {
+      "id": "unifi_os",
+      "name": "UniFi OS",
+      "role": "network",
+      "cpe": [
+       "ui:unifi_os_server"
+      ],
+      "tags": [
+       "network",
+       "controller",
+       "unifi"
+      ]
+     },
+     {
+      "id": "teamcity",
+      "name": "TeamCity",
+      "role": "build",
+      "cpe": [
+       "jetbrains:teamcity"
+      ],
+      "tags": [
+       "continuous integration",
+       "build",
+       "jetbrains"
+      ]
+     },
+     {
+      "id": "coldfusion",
+      "name": "ColdFusion",
+      "role": "runtime",
+      "cpe": [
+       "adobe:coldfusion"
+      ],
+      "tags": [
+       "runtime",
+       "web application",
+       "adobe"
+      ]
+     },
+     {
+      "id": "mattermost",
+      "name": "Mattermost",
+      "role": "wiki",
+      "cpe": [
+       "mattermost:mattermost_server",
+       "mattermost:mattermost"
+      ],
+      "tags": [
+       "team chat",
+       "collaboration",
+       "messaging"
+      ]
+     },
+     {
+      "id": "imagemagick",
+      "name": "ImageMagick",
+      "role": "library",
+      "cpe": [
+       "imagemagick:imagemagick"
+      ],
+      "tags": [
+       "image processing",
+       "library",
+       "graphics"
+      ]
+     },
+     {
+      "id": "ffmpeg",
+      "name": "FFmpeg",
+      "role": "library",
+      "cpe": [
+       "ffmpeg:ffmpeg"
+      ],
+      "tags": [
+       "media",
+       "video",
+       "library"
+      ]
+     },
+     {
+      "id": "open_webui",
+      "name": "Open WebUI",
+      "role": "ai",
+      "cpe": [
+       "openwebui:open_webui"
+      ],
+      "tags": [
+       "llm",
+       "chatbot",
+       "self-hosted"
+      ]
+     },
+     {
+      "id": "experience_manager",
+      "name": "Adobe Experience Manager",
+      "role": "cms",
+      "cpe": [
+       "adobe:experience_manager",
+       "adobe:experience_manager_cloud_service"
+      ],
+      "tags": [
+       "cms",
+       "digital experience",
+       "adobe"
+      ]
+     },
+     {
+      "id": "aix",
+      "name": "AIX",
+      "role": "linux",
+      "cpe": [
+       "ibm:aix"
+      ],
+      "tags": [
+       "unix",
+       "operating system",
+       "ibm"
+      ]
+     },
+     {
+      "id": "freerdp",
+      "name": "FreeRDP",
+      "role": "library",
+      "cpe": [
+       "freerdp:freerdp"
+      ],
+      "tags": [
+       "remote desktop",
+       "rdp",
+       "library"
       ]
      }
     ],
@@ -13235,6 +15489,188 @@
       "top": "Internet",
       "use": "I run something like this",
       "by": "kind",
+      "start": {
+       "systems": [
+        {
+         "id": "waf",
+         "kind": "waf",
+         "name": "Web filter (WAF)"
+        },
+        {
+         "id": "lb",
+         "kind": "lb",
+         "name": "Load balancer"
+        },
+        {
+         "id": "webserver",
+         "kind": "webserver",
+         "name": "Web server"
+        },
+        {
+         "id": "webapp",
+         "kind": "webapp",
+         "name": "Web app"
+        },
+        {
+         "id": "signin",
+         "kind": "signin",
+         "name": "Sign-in (IAM)"
+        },
+        {
+         "id": "api",
+         "kind": "api",
+         "name": "API"
+        },
+        {
+         "id": "database",
+         "kind": "database",
+         "name": "Database"
+        },
+        {
+         "id": "cache",
+         "kind": "cache",
+         "name": "Cache"
+        },
+        {
+         "id": "queue",
+         "kind": "queue",
+         "name": "Message queue"
+        },
+        {
+         "id": "storage",
+         "kind": "storage",
+         "name": "File storage"
+        },
+        {
+         "id": "ai",
+         "kind": "ai",
+         "name": "AI service"
+        },
+        {
+         "id": "mail",
+         "kind": "mail",
+         "name": "Email"
+        },
+        {
+         "id": "vpn",
+         "kind": "vpn",
+         "name": "VPN"
+        },
+        {
+         "id": "bastion",
+         "kind": "bastion",
+         "name": "Bastion host"
+        },
+        {
+         "id": "server",
+         "kind": "server",
+         "name": "Server"
+        },
+        {
+         "id": "repo",
+         "kind": "repo",
+         "name": "Code repository"
+        },
+        {
+         "id": "build",
+         "kind": "build",
+         "name": "Build pipeline"
+        },
+        {
+         "id": "registry",
+         "kind": "registry",
+         "name": "Artifact registry"
+        },
+        {
+         "id": "monitor",
+         "kind": "monitor",
+         "name": "Monitoring"
+        },
+        {
+         "id": "backup",
+         "kind": "backup",
+         "name": "Backup"
+        }
+       ],
+       "uses": [
+        [
+         "internet",
+         "waf"
+        ],
+        [
+         "waf",
+         "lb"
+        ],
+        [
+         "lb",
+         "webserver"
+        ],
+        [
+         "webserver",
+         "webapp"
+        ],
+        [
+         "webapp",
+         "signin"
+        ],
+        [
+         "webapp",
+         "api"
+        ],
+        [
+         "webapp",
+         "database"
+        ],
+        [
+         "webapp",
+         "cache"
+        ],
+        [
+         "webapp",
+         "queue"
+        ],
+        [
+         "webapp",
+         "storage"
+        ],
+        [
+         "webapp",
+         "ai"
+        ],
+        [
+         "webapp",
+         "mail"
+        ],
+        [
+         "internet",
+         "vpn"
+        ],
+        [
+         "vpn",
+         "bastion"
+        ],
+        [
+         "bastion",
+         "server"
+        ],
+        [
+         "repo",
+         "build"
+        ],
+        [
+         "build",
+         "registry"
+        ],
+        [
+         "server",
+         "monitor"
+        ],
+        [
+         "server",
+         "backup"
+        ]
+       ]
+      },
       "rows": [
        [
         {
@@ -13348,6 +15784,75 @@
       "top": "Someone uses your app",
       "use": "My app looks like this",
       "by": "kind",
+      "start": {
+       "systems": [
+        {
+         "id": "webserver",
+         "kind": "webserver",
+         "name": "Web server"
+        },
+        {
+         "id": "webapp",
+         "kind": "webapp",
+         "name": "Web app"
+        },
+        {
+         "id": "library",
+         "kind": "library",
+         "name": "Library"
+        },
+        {
+         "id": "runtime",
+         "kind": "runtime",
+         "name": "Language"
+        },
+        {
+         "id": "database",
+         "kind": "database",
+         "name": "Database"
+        },
+        {
+         "id": "signin",
+         "kind": "signin",
+         "name": "Sign-in (IAM)"
+        },
+        {
+         "id": "linux",
+         "kind": "linux",
+         "name": "Linux"
+        }
+       ],
+       "uses": [
+        [
+         "internet",
+         "webserver"
+        ],
+        [
+         "webserver",
+         "webapp"
+        ],
+        [
+         "webapp",
+         "library"
+        ],
+        [
+         "webapp",
+         "runtime"
+        ],
+        [
+         "webapp",
+         "database"
+        ],
+        [
+         "webapp",
+         "signin"
+        ],
+        [
+         "webserver",
+         "linux"
+        ]
+       ]
+      },
       "rows": [
        [
         {
@@ -13452,6 +15957,133 @@
       "top": "Internet",
       "use": "We run something like this",
       "by": "kind",
+      "start": {
+       "systems": [
+        {
+         "id": "firewall",
+         "kind": "firewall",
+         "name": "Firewall"
+        },
+        {
+         "id": "network",
+         "kind": "network",
+         "name": "Network"
+        },
+        {
+         "id": "vpn",
+         "kind": "vpn",
+         "name": "VPN"
+        },
+        {
+         "id": "cms",
+         "kind": "cms",
+         "name": "CMS"
+        },
+        {
+         "id": "mail",
+         "kind": "mail",
+         "name": "Email"
+        },
+        {
+         "id": "windows",
+         "kind": "windows",
+         "name": "Windows"
+        },
+        {
+         "id": "laptop",
+         "kind": "laptop",
+         "name": "Laptops"
+        },
+        {
+         "id": "files",
+         "kind": "files",
+         "name": "File sharing"
+        },
+        {
+         "id": "shop",
+         "kind": "shop",
+         "name": "Business software"
+        },
+        {
+         "id": "desk",
+         "kind": "desk",
+         "name": "Helpdesk"
+        },
+        {
+         "id": "ldap",
+         "kind": "ldap",
+         "name": "User directory"
+        },
+        {
+         "id": "manage",
+         "kind": "manage",
+         "name": "Device management"
+        },
+        {
+         "id": "backup",
+         "kind": "backup",
+         "name": "Backup"
+        }
+       ],
+       "uses": [
+        [
+         "internet",
+         "firewall"
+        ],
+        [
+         "firewall",
+         "network"
+        ],
+        [
+         "internet",
+         "vpn"
+        ],
+        [
+         "vpn",
+         "network"
+        ],
+        [
+         "internet",
+         "cms"
+        ],
+        [
+         "internet",
+         "mail"
+        ],
+        [
+         "network",
+         "windows"
+        ],
+        [
+         "network",
+         "laptop"
+        ],
+        [
+         "network",
+         "files"
+        ],
+        [
+         "network",
+         "shop"
+        ],
+        [
+         "network",
+         "desk"
+        ],
+        [
+         "network",
+         "ldap"
+        ],
+        [
+         "network",
+         "manage"
+        ],
+        [
+         "network",
+         "backup"
+        ]
+       ]
+      },
       "rows": [
        [
         {
@@ -13647,8 +16279,8 @@
    "name": "environment_head",
    "status": 200,
    "headers": {
-    "etag": "\"b7bdc2b51a1d23e9b7a1dd9ec441c56bec16dde1216ab87b8be80af29684a3b5\"",
-    "content-length": "25135",
+    "etag": "\"50b243cbb2a96290d8404d7edfdf0bb560c6acd1c644087e62abebaa8d1b8207\"",
+    "content-length": "56148",
     "content-type": "application/json",
     "vary": "Accept-Encoding",
     "x-content-type-options": "nosniff",
@@ -13663,7 +16295,7 @@
    "name": "environment_304",
    "status": 304,
    "headers": {
-    "etag": "\"b7bdc2b51a1d23e9b7a1dd9ec441c56bec16dde1216ab87b8be80af29684a3b5\"",
+    "etag": "\"50b243cbb2a96290d8404d7edfdf0bb560c6acd1c644087e62abebaa8d1b8207\"",
     "x-content-type-options": "nosniff",
     "referrer-policy": "no-referrer",
     "x-frame-options": "DENY",
@@ -13676,8 +16308,8 @@
    "name": "environment_bad_etag",
    "status": 200,
    "headers": {
-    "etag": "\"b7bdc2b51a1d23e9b7a1dd9ec441c56bec16dde1216ab87b8be80af29684a3b5\"",
-    "content-length": "25135",
+    "etag": "\"50b243cbb2a96290d8404d7edfdf0bb560c6acd1c644087e62abebaa8d1b8207\"",
+    "content-length": "56148",
     "content-type": "application/json",
     "vary": "Accept-Encoding",
     "x-content-type-options": "nosniff",
@@ -13857,7 +16489,12 @@
        "lb",
        "webapp"
       ],
-      "icon": "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"
+      "icon": "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18",
+      "tags": [
+       "web",
+       "external",
+       "online"
+      ]
      },
      {
       "id": "firewall",
@@ -13883,7 +16520,11 @@
        "vpn"
       ],
       "products": [
-       "fortinet"
+       "fortinet",
+       "cisco_asa",
+       "pan_os",
+       "sonicos",
+       "cisco_secure_firewall"
       ],
       "icon": "M3 5h18v14H3ZM3 9.700h18M3 14.300h18M9 5v4.700M15 5v4.700M6 9.700v4.600M12 9.700v4.600M18 9.700v4.600M9 14.300V19M15 14.300V19",
       "examples": [
@@ -13903,6 +16544,11 @@
         "on": "webapp",
         "held": false
        }
+      ],
+      "tags": [
+       "perimeter",
+       "network security",
+       "access control"
       ]
      },
      {
@@ -13927,7 +16573,8 @@
        "webapp"
       ],
       "products": [
-       "cloudflare"
+       "cloudflare",
+       "fortiweb"
       ],
       "icon": "m12 3 7.500 2.800v5.700c0 4.600-3.100 7.800-7.500 9.500-4.400-1.700-7.500-4.900-7.500-9.500V5.800ZM10 9.500 7.800 12l2.200 2.500M14 9.500l2.200 2.500-2.200 2.500",
       "examples": [
@@ -13955,6 +16602,11 @@
         "on": "database",
         "held": false
        }
+      ],
+      "tags": [
+       "web security",
+       "application security",
+       "https"
       ]
      },
      {
@@ -13969,6 +16621,11 @@
        "mfa",
        "login"
       ],
+      "tags": [
+       "identity",
+       "authentication",
+       "access management"
+      ],
       "does": "Asks for an account before anyone reaches the system. No one gets to a flaw without signing in.",
       "value": "high",
       "traits": [
@@ -13980,6 +16637,11 @@
       },
       "goes_with": [
        "vault"
+      ],
+      "products": [
+       "keycloak",
+       "okta",
+       "entra_id"
       ],
       "icon": "M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM4.500 20c.600-3.600 3.500-5.500 7.500-5.500s6.900 1.900 7.500 5.500",
       "examples": [
@@ -14008,6 +16670,11 @@
       "aliases": [
        "ztna",
        "remote-access"
+      ],
+      "tags": [
+       "wireguard",
+       "tunnel",
+       "site to site"
       ],
       "does": "Only people on the VPN get through.",
       "value": "high",
@@ -14039,6 +16706,10 @@
         "on": "wiki",
         "held": true
        }
+      ],
+      "products": [
+       "ivanti_connect_secure",
+       "sonicwall_sma"
       ]
      },
      {
@@ -14053,7 +16724,12 @@
       "goes_with": [
        "storage"
       ],
-      "icon": "M4 12a8 8 0 1 1 2.500 5.800M1.800 9.500 4 12l2.700-2M12 8v4.500l3 1.800"
+      "icon": "M4 12a8 8 0 1 1 2.500 5.800M1.800 9.500 4 12l2.700-2M12 8v4.500l3 1.800",
+      "tags": [
+       "recovery",
+       "disaster recovery",
+       "data protection"
+      ]
      },
      {
       "id": "vault",
@@ -14068,7 +16744,12 @@
       ],
       "value": "very high",
       "goes_with": [],
-      "icon": "M7.500 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM11.500 12H21v3.500M17.500 12v3"
+      "icon": "M7.500 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM11.500 12H21v3.500M17.500 12v3",
+      "tags": [
+       "secrets",
+       "keys",
+       "encryption"
+      ]
      },
      {
       "id": "lb",
@@ -14088,9 +16769,16 @@
        "webapp"
       ],
       "products": [
-       "elb"
+       "elb",
+       "netscaler",
+       "big_ip"
       ],
-      "icon": "M12 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM12 7v9M5 16v-4h14v4M5 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM12 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM19 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z"
+      "icon": "M12 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM12 7v9M5 16v-4h14v4M5 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM12 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM19 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z",
+      "tags": [
+       "load balancing",
+       "traffic",
+       "high availability"
+      ]
      },
      {
       "id": "webserver",
@@ -14110,9 +16798,15 @@
       ],
       "products": [
        "nginx",
-       "apache"
+       "apache",
+       "iis"
       ],
-      "icon": "M4 4h16v7H4ZM7.500 7.500h.1M12 11v3M12 14a3 3 0 1 0 0 6 3 3 0 0 0 0-6ZM4 17h5M15 17h5"
+      "icon": "M4 4h16v7H4ZM7.500 7.500h.1M12 11v3M12 14a3 3 0 1 0 0 6 3 3 0 0 0 0-6ZM4 17h5M15 17h5",
+      "tags": [
+       "http",
+       "static content",
+       "web traffic"
+      ]
      },
      {
       "id": "webapp",
@@ -14121,7 +16815,6 @@
       "aliases": [
        "web-application",
        "web-app",
-       "cms",
        "content-management-system",
        "application-server",
        "app-server"
@@ -14138,9 +16831,15 @@
       "products": [
        "wordpress",
        "drupal",
-       "tomcat"
+       "tomcat",
+       "joomla"
       ],
-      "icon": "M3 5h18v14H3ZM3 9.500h18M6 7.300h.1M8.800 7.300h.1"
+      "icon": "M3 5h18v14H3ZM3 9.500h18M6 7.300h.1M8.800 7.300h.1",
+      "tags": [
+       "application",
+       "user facing",
+       "business logic"
+      ]
      },
      {
       "id": "api",
@@ -14164,7 +16863,12 @@
        "database",
        "queue"
       ],
-      "icon": "M9 4C6 4 7.500 7 7.500 9S6.500 12 5 12c1.500 0 2.500 1 2.500 3S6 20 9 20M15 4c3 0 1.500 3 1.500 5s1 3 2.500 3c-1.500 0-2.500 1-2.500 3s1.500 5-1.500 5"
+      "icon": "M9 4C6 4 7.500 7 7.500 9S6.500 12 5 12c1.500 0 2.500 1 2.500 3S6 20 9 20M15 4c3 0 1.500 3 1.500 5s1 3 2.500 3c-1.500 0-2.500 1-2.500 3s1.500 5-1.500 5",
+      "tags": [
+       "web service",
+       "http",
+       "interface"
+      ]
      },
      {
       "id": "runtime",
@@ -14172,6 +16876,11 @@
       "group": "app",
       "aliases": [
        "language"
+      ],
+      "tags": [
+       "javascript",
+       "interpreter",
+       "execution environment"
       ],
       "value": "medium",
       "traits": [
@@ -14183,7 +16892,10 @@
       "products": [
        "php",
        "node",
-       "python"
+       "python",
+       "java",
+       "dotnet",
+       "coldfusion"
       ],
       "icon": "m8 7-5 5 5 5M16 7l5 5-5 5M13.700 5l-3.400 14"
      },
@@ -14196,6 +16908,12 @@
        "dependency",
        "framework"
       ],
+      "tags": [
+       "python library",
+       "component",
+       "reusable code",
+       "open source"
+      ],
       "value": "medium",
       "traits": [
        "part_of_host"
@@ -14205,7 +16923,15 @@
        "log4j",
        "spring",
        "django",
-       "openssl"
+       "openssl",
+       "nextjs",
+       "react",
+       "flask",
+       "fastapi",
+       "express",
+       "imagemagick",
+       "ffmpeg",
+       "freerdp"
       ],
       "icon": "M4 4h4.200v16H4ZM8.200 4h4.200v16H8.200ZM13.800 5.500l3.600-1 3.800 14.500-3.600 1Z"
      },
@@ -14225,7 +16951,17 @@
       "products": [
        "ubuntu",
        "debian",
-       "alpine"
+       "alpine",
+       "rhel",
+       "rocky_linux",
+       "amazon_linux",
+       "linux_kernel",
+       "aix"
+      ],
+      "tags": [
+       "centos",
+       "unix",
+       "open source"
       ]
      },
      {
@@ -14244,7 +16980,12 @@
       "goes_with": [
        "linux"
       ],
-      "icon": "M4 4h16v6.500H4ZM4 13.500h16V20H4ZM7.500 7.300h.1M7.500 16.800h.1"
+      "icon": "M4 4h16v6.500H4ZM4 13.500h16V20H4ZM7.500 7.300h.1M7.500 16.800h.1",
+      "tags": [
+       "host",
+       "machine",
+       "compute"
+      ]
      },
      {
       "id": "container",
@@ -14265,7 +17006,12 @@
       "products": [
        "docker"
       ],
-      "icon": "m12 3 9 4.500v9L12 21l-9-4.500v-9ZM3 7.500l9 4.500 9-4.500M12 12v9"
+      "icon": "m12 3 9 4.500v9L12 21l-9-4.500v-9ZM3 7.500l9 4.500 9-4.500M12 12v9",
+      "tags": [
+       "virtualization",
+       "isolation",
+       "microservices"
+      ]
      },
      {
       "id": "cluster",
@@ -14284,7 +17030,12 @@
       "products": [
        "kubernetes"
       ],
-      "icon": "m12 3 8 4.500v9L12 21l-8-4.500v-9ZM12 8v8M8.500 10l7 4M15.500 10l-7 4"
+      "icon": "m12 3 8 4.500v9L12 21l-8-4.500v-9ZM12 8v8M8.500 10l7 4M15.500 10l-7 4",
+      "tags": [
+       "orchestration",
+       "high availability",
+       "scaling"
+      ]
      },
      {
       "id": "hyper",
@@ -14300,9 +17051,17 @@
        "backup"
       ],
       "products": [
-       "vmware"
+       "vmware",
+       "esxi",
+       "proxmox_ve",
+       "vmware_cloud_foundation"
       ],
-      "icon": "M3 3h12v12H3ZM9 15v6h12V9h-6"
+      "icon": "M3 3h12v12H3ZM9 15v6h12V9h-6",
+      "tags": [
+       "vm host",
+       "virtual appliance",
+       "datacenter"
+      ]
      },
      {
       "id": "laptop",
@@ -14320,7 +17079,15 @@
        "vpn",
        "signin"
       ],
-      "icon": "M5 5h14v10H5ZM2.500 19h19"
+      "icon": "M5 5h14v10H5ZM2.500 19h19",
+      "products": [
+       "macos"
+      ],
+      "tags": [
+       "personal computer",
+       "portable",
+       "endpoint device"
+      ]
      },
      {
       "id": "database",
@@ -14340,9 +17107,16 @@
       "products": [
        "postgres",
        "mysql",
-       "mongodb"
+       "mongodb",
+       "sql_server",
+       "mariadb"
       ],
-      "icon": "M4 6c0-1.700 3.600-3 8-3s8 1.300 8 3-3.600 3-8 3-8-1.300-8-3ZM4 6v12c0 1.700 3.600 3 8 3s8-1.300 8-3V6M4 12c0 1.700 3.600 3 8 3s8-1.300 8-3"
+      "icon": "M4 6c0-1.700 3.600-3 8-3s8 1.300 8 3-3.600 3-8 3-8-1.300-8-3ZM4 6v12c0 1.700 3.600 3 8 3s8-1.300 8-3V6M4 12c0 1.700 3.600 3 8 3s8-1.300 8-3",
+      "tags": [
+       "sql",
+       "relational",
+       "data store"
+      ]
      },
      {
       "id": "cache",
@@ -14358,7 +17132,12 @@
       "products": [
        "redis"
       ],
-      "icon": "m12 4 9 4.500-9 4.500-9-4.500ZM3 12.500 12 17l9-4.500M3 16.500 12 21l9-4.500"
+      "icon": "m12 4 9 4.500-9 4.500-9-4.500ZM3 12.500 12 17l9-4.500M3 16.500 12 21l9-4.500",
+      "tags": [
+       "performance",
+       "low latency",
+       "data store"
+      ]
      },
      {
       "id": "queue",
@@ -14367,6 +17146,11 @@
       "aliases": [
        "message-queue",
        "mq"
+      ],
+      "tags": [
+       "event bus",
+       "asynchronous",
+       "broker"
       ],
       "value": "medium",
       "goes_with": [
@@ -14396,7 +17180,12 @@
       "products": [
        "elastic"
       ],
-      "icon": "M10.500 4a6.500 6.500 0 1 0 0 13 6.500 6.500 0 0 0 0-13ZM15.300 15.300 21 21"
+      "icon": "M10.500 4a6.500 6.500 0 1 0 0 13 6.500 6.500 0 0 0 0-13ZM15.300 15.300 21 21",
+      "tags": [
+       "index",
+       "full text",
+       "query"
+      ]
      },
      {
       "id": "storage",
@@ -14418,7 +17207,12 @@
       "goes_with": [
        "backup"
       ],
-      "icon": "M3 6h6l2 2.500h10V19H3Z"
+      "icon": "M3 6h6l2 2.500h10V19H3Z",
+      "tags": [
+       "disk",
+       "volume",
+       "object storage"
+      ]
      },
      {
       "id": "repo",
@@ -14439,9 +17233,16 @@
        "signin"
       ],
       "products": [
-       "gitlab"
+       "gitlab",
+       "github_enterprise",
+       "bitbucket"
       ],
-      "icon": "M7 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM7 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM17 5a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM7 8v8M17 9c0 4.500-10 2-10 7"
+      "icon": "M7 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM7 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM17 5a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM7 8v8M17 9c0 4.500-10 2-10 7",
+      "tags": [
+       "source control",
+       "version control",
+       "code hosting"
+      ]
      },
      {
       "id": "build",
@@ -14453,6 +17254,11 @@
        "continuous-integration",
        "ci-cd"
       ],
+      "tags": [
+       "cicd",
+       "automation",
+       "pipeline"
+      ],
       "value": "high",
       "traits": [
        "admin_only"
@@ -14463,7 +17269,12 @@
        "vault"
       ],
       "products": [
-       "jenkins"
+       "jenkins",
+       "n8n",
+       "npm",
+       "pip",
+       "helm",
+       "teamcity"
       ],
       "icon": "M4 12a8 8 0 0 1 14-5.300M20 12a8 8 0 0 1-14 5.300M18.500 2.500v4.300h-4.300M5.500 21.500v-4.300h4.300"
      },
@@ -14488,9 +17299,17 @@
        "signin"
       ],
       "products": [
-       "grafana"
+       "grafana",
+       "prometheus",
+       "splunk",
+       "kibana"
       ],
-      "icon": "M3 12h4l2.500-6 4 12 2.500-6h5"
+      "icon": "M3 12h4l2.500-6 4 12 2.500-6h5",
+      "tags": [
+       "observability",
+       "alerts",
+       "metrics"
+      ]
      },
      {
       "id": "wiki",
@@ -14511,9 +17330,16 @@
       ],
       "products": [
        "confluence",
-       "jira"
+       "jira",
+       "sharepoint",
+       "mattermost"
       ],
-      "icon": "M6 3h9l4 4v14H6ZM15 3v4h4M9 12h7M9 16h7"
+      "icon": "M6 3h9l4 4v14H6ZM15 3v4h4M9 12h7M9 16h7",
+      "tags": [
+       "collaboration",
+       "knowledge base",
+       "notes"
+      ]
      },
      {
       "id": "mail",
@@ -14522,6 +17348,11 @@
       "aliases": [
        "mail-server",
        "email-server"
+      ],
+      "tags": [
+       "outlook",
+       "messaging",
+       "mailbox"
       ],
       "value": "high",
       "traits": [
@@ -14532,7 +17363,10 @@
        "backup"
       ],
       "products": [
-       "exchange"
+       "exchange",
+       "zimbra",
+       "thunderbird",
+       "cisco_secure_email"
       ],
       "icon": "M3 6h18v12H3ZM3 6.500l9 7 9-7"
      },
@@ -14557,7 +17391,12 @@
       "products": [
        "kong"
       ],
-      "icon": "M5 20V6h14v14M9 13h6M12.500 10.500l2.500 2.500-2.500 2.500"
+      "icon": "M5 20V6h14v14M9 13h6M12.500 10.500l2.500 2.500-2.500 2.500",
+      "tags": [
+       "entry point",
+       "routing",
+       "edge"
+      ]
      },
      {
       "id": "rproxy",
@@ -14580,9 +17419,15 @@
       ],
       "products": [
        "haproxy",
-       "traefik"
+       "traefik",
+       "fortiproxy"
       ],
-      "icon": "M4 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6ZM17 5a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5ZM17 12a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5ZM6.800 10.500 14.500 7.200M6.800 12.500l7.700 3.300"
+      "icon": "M4 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6ZM17 5a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5ZM17 12a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5ZM6.800 10.500 14.500 7.200M6.800 12.500l7.700 3.300",
+      "tags": [
+       "forwarding",
+       "traffic",
+       "edge"
+      ]
      },
      {
       "id": "dnsserv",
@@ -14599,7 +17444,12 @@
        "bind",
        "coredns"
       ],
-      "icon": "M4 9h13M14 6l3 3-3 3M20 15H7M10 12l-3 3 3 3"
+      "icon": "M4 9h13M14 6l3 3-3 3M20 15H7M10 12l-3 3 3 3",
+      "tags": [
+       "name resolution",
+       "domain",
+       "resolver"
+      ]
      },
      {
       "id": "bastion",
@@ -14622,9 +17472,15 @@
       ],
       "products": [
        "teleport",
-       "boundary"
+       "boundary",
+       "beyondtrust_remote"
       ],
-      "icon": "M6 21V9h3V6h2v3h2V6h2v3h3v12ZM10.500 21v-3.500a1.500 1.500 0 0 1 3 0V21"
+      "icon": "M6 21V9h3V6h2v3h2V6h2v3h3v12ZM10.500 21v-3.500a1.500 1.500 0 0 1 3 0V21",
+      "tags": [
+       "remote access",
+       "admin access",
+       "hardened host"
+      ]
      },
      {
       "id": "endpoint",
@@ -14643,7 +17499,12 @@
       "products": [
        "crowdstrike"
       ],
-      "icon": "M8.500 10V7.500a3.500 3.500 0 1 1 7 0V10M6 10h12v10H6ZM12 13a1 1 0 1 0 0 2 1 1 0 0 0 0-2ZM12 15v2"
+      "icon": "M8.500 10V7.500a3.500 3.500 0 1 1 7 0V10M6 10h12v10H6ZM12 13a1 1 0 1 0 0 2 1 1 0 0 0 0-2ZM12 15v2",
+      "tags": [
+       "malware protection",
+       "device security",
+       "anti malware"
+      ]
      },
      {
       "id": "ldap",
@@ -14659,9 +17520,15 @@
       ],
       "products": [
        "openldap",
-       "freeipa"
+       "freeipa",
+       "active_directory"
       ],
-      "icon": "M8 5a3 3 0 1 0 0 6 3 3 0 0 0 0-6ZM17 7a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5ZM3 20c.300-3.300 2.300-5 5-5s4.700 1.700 5 5M14.500 20c.200-2.600 1.300-4 2.500-4s2.300 1.400 2.500 4"
+      "icon": "M8 5a3 3 0 1 0 0 6 3 3 0 0 0 0-6ZM17 7a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5ZM3 20c.300-3.300 2.300-5 5-5s4.700 1.700 5 5M14.500 20c.200-2.600 1.300-4 2.500-4s2.300 1.400 2.500 4",
+      "tags": [
+       "active directory",
+       "identity store",
+       "network directory"
+      ]
      },
      {
       "id": "iot",
@@ -14678,7 +17545,12 @@
       "products": [
        "echo"
       ],
-      "icon": "M7 14a5 5 0 0 1 10 0M9.500 16.500a2.500 2.500 0 0 1 5 0M4.500 11.500a7.500 7.500 0 0 1 15 0M11.900 19h.2"
+      "icon": "M7 14a5 5 0 0 1 10 0M9.500 16.500a2.500 2.500 0 0 1 5 0M4.500 11.500a7.500 7.500 0 0 1 15 0M11.900 19h.2",
+      "tags": [
+       "smart device",
+       "embedded",
+       "connected"
+      ]
      },
      {
       "id": "registry",
@@ -14695,9 +17567,15 @@
       ],
       "products": [
        "harbor",
-       "nexus"
+       "nexus",
+       "artifactory"
       ],
-      "icon": "M4 14v5h16v-5M12 4v8M8.500 8.500 12 12l3.500-3.500"
+      "icon": "M4 14v5h16v-5M12 4v8M8.500 8.500 12 12l3.500-3.500",
+      "tags": [
+       "container registry",
+       "artifact repository",
+       "packages"
+      ]
      },
      {
       "id": "mesh",
@@ -14719,7 +17597,12 @@
        "istio",
        "linkerd"
       ],
-      "icon": "M12 2.500a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM12 17.500a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM4.500 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM19.500 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM12 10.500a1.500 1.500 0 1 0 0 3 1.500 1.500 0 0 0 0-3ZM12 6.500v4M12 13.500v4M6.500 12h4M13.500 12h4"
+      "icon": "M12 2.500a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM12 17.500a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM4.500 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM19.500 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM12 10.500a1.500 1.500 0 1 0 0 3 1.500 1.500 0 0 0 0-3ZM12 6.500v4M12 13.500v4M6.500 12h4M13.500 12h4",
+      "tags": [
+       "service to service",
+       "internal traffic",
+       "zero trust"
+      ]
      },
      {
       "id": "fn",
@@ -14738,7 +17621,283 @@
        "aws_lambda",
        "azure_functions"
       ],
-      "icon": "M13 3 5 14h5.500L9 21l10-11h-5.500Z"
+      "icon": "M13 3 5 14h5.500L9 21l10-11h-5.500Z",
+      "tags": [
+       "cloud function",
+       "event driven",
+       "serverless compute"
+      ]
+     },
+     {
+      "id": "windows",
+      "name": "Windows",
+      "group": "run",
+      "value": "medium",
+      "traits": [
+       "part_of_host"
+      ],
+      "goes_with": [
+       "signin",
+       "laptop"
+      ],
+      "products": [
+       "windows_11_26h2",
+       "windows_11_26h1",
+       "windows_11_25h2",
+       "windows_11_24h2",
+       "windows_11_23h2",
+       "windows_10_22h2",
+       "windows_10_21h2",
+       "windows_10_1809",
+       "windows_10_1607",
+       "windows_server_2025",
+       "windows_server_2022",
+       "windows_server_2019",
+       "windows_server_2016",
+       "windows_server_2012"
+      ],
+      "icon": "M4 4h7v7H4ZM13 4h7v7h-7ZM4 13h7v7H4ZM13 13h7v7h-7Z",
+      "tags": [
+       "microsoft",
+       "operating system",
+       "desktop",
+       "server-os"
+      ]
+     },
+     {
+      "id": "browser",
+      "name": "Browser",
+      "group": "app",
+      "value": "medium",
+      "goes_with": [
+       "webapp"
+      ],
+      "products": [
+       "chrome",
+       "chromium",
+       "ie",
+       "edge",
+       "firefox",
+       "safari"
+      ],
+      "icon": "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM3 12h18M12 3c3.500 3.500 3.500 14.500 0 18M12 3c-3.500 3.500-3.500 14.500 0 18",
+      "tags": [
+       "web",
+       "internet"
+      ]
+     },
+     {
+      "id": "office",
+      "name": "Office",
+      "group": "app",
+      "value": "medium",
+      "goes_with": [
+       "mail"
+      ],
+      "products": [
+       "ms_office"
+      ],
+      "icon": "M7 3h7l3 3v15H7ZM14 3v3h3M10 11h4M10 14h4M10 17h4",
+      "tags": [
+       "productivity",
+       "documents",
+       "suite"
+      ]
+     },
+     {
+      "id": "phone",
+      "name": "Phone",
+      "group": "run",
+      "value": "medium",
+      "goes_with": [
+       "signin"
+      ],
+      "icon": "M8 3h8v18H8ZM8 7h8M8 17h8M11 19.500h2",
+      "tags": [
+       "mobile",
+       "smartphone"
+      ],
+      "products": [
+       "iphone",
+       "android",
+       "ipad"
+      ]
+     },
+     {
+      "id": "network",
+      "name": "Network",
+      "group": "net",
+      "value": "medium",
+      "goes_with": [
+       "firewall",
+       "lb"
+      ],
+      "products": [
+       "cisco_ios_xe",
+       "cisco_sdwan",
+       "cisco_ios",
+       "unifi_os"
+      ],
+      "icon": "M12 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM5 17a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM19 17a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM12 7v4M12 11 6 17M12 11l6 6",
+      "tags": [
+       "router",
+       "switch",
+       "lan"
+      ]
+     },
+     {
+      "id": "ai",
+      "name": "AI service",
+      "group": "app",
+      "value": "medium",
+      "goes_with": [
+       "api",
+       "database"
+      ],
+      "products": [
+       "ollama",
+       "litellm",
+       "langflow",
+       "open_webui"
+      ],
+      "icon": "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM12 3v5M12 16v5M3 12h5M16 12h5",
+      "tags": [
+       "llm",
+       "machine-learning",
+       "model"
+      ]
+     },
+     {
+      "id": "desk",
+      "name": "Helpdesk",
+      "group": "ops",
+      "value": "medium",
+      "traits": [
+       "answers_web",
+       "admin_only"
+      ],
+      "goes_with": [
+       "wiki"
+      ],
+      "products": [
+       "manageengine_sdp",
+       "simplehelp"
+      ],
+      "icon": "M4 4h16v12H4ZM8 20h8M12 16v4M8 8h8M8 12h5",
+      "tags": [
+       "ticket",
+       "support",
+       "issue-tracking"
+      ]
+     },
+     {
+      "id": "shop",
+      "name": "Business software",
+      "group": "app",
+      "value": "high",
+      "goes_with": [
+       "database"
+      ],
+      "products": [
+       "magento",
+       "sap_netweaver",
+       "oracle_ebs",
+       "papercut"
+      ],
+      "icon": "M4 7h16l-1.500 12H5.500ZM8 7V5a4 4 0 0 1 8 0v2",
+      "tags": [
+       "erp",
+       "ecommerce",
+       "shop"
+      ]
+     },
+     {
+      "id": "cms",
+      "name": "CMS",
+      "group": "app",
+      "value": "medium",
+      "traits": [
+       "answers_web"
+      ],
+      "goes_with": [
+       "webapp",
+       "database"
+      ],
+      "products": [
+       "craft_cms",
+       "experience_manager"
+      ],
+      "icon": "M4 4h16v16H4ZM4 9h16M9 9v11M4 14.500h5",
+      "tags": [
+       "website",
+       "content-management"
+      ]
+     },
+     {
+      "id": "files",
+      "name": "File sharing",
+      "group": "data",
+      "value": "medium",
+      "traits": [
+       "holds_data"
+      ],
+      "goes_with": [
+       "backup"
+      ],
+      "products": [
+       "plex",
+       "moveit_transfer"
+      ],
+      "icon": "M4 6h16v14H4ZM4 6l2-2h5l2 2M9 11l3 3 3-3M12 14V8",
+      "tags": [
+       "media",
+       "file-server"
+      ]
+     },
+     {
+      "id": "calls",
+      "name": "Calls and meetings",
+      "group": "ops",
+      "value": "medium",
+      "goes_with": [
+       "signin"
+      ],
+      "products": [
+       "micollab",
+       "zoom",
+       "teams"
+      ],
+      "icon": "M5 4h4l2 5-2.500 1.500a11 11 0 0 0 5 5L15 13l5 2v4h-4A16 16 0 0 1 5 8Z",
+      "tags": [
+       "voip",
+       "conference",
+       "telephony"
+      ]
+     },
+     {
+      "id": "manage",
+      "name": "Device management",
+      "group": "ops",
+      "value": "high",
+      "traits": [
+       "admin_only"
+      ],
+      "goes_with": [
+       "endpoint",
+       "signin"
+      ],
+      "products": [
+       "epmm",
+       "fortimanager",
+       "openssh",
+       "ncentral"
+      ],
+      "icon": "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM12 1v4M12 19v4M1 12h4M19 12h4",
+      "tags": [
+       "mdm",
+       "endpoint-management",
+       "device-control"
+      ]
      }
     ],
     "products": [
@@ -14756,6 +17915,9 @@
       "role": "waf",
       "traits": [
        "patched_by_provider"
+      ],
+      "tags": [
+       "cloud"
       ]
      },
      {
@@ -14764,6 +17926,9 @@
       "role": "lb",
       "traits": [
        "patched_by_provider"
+      ],
+      "tags": [
+       "cloud"
       ]
      },
      {
@@ -14772,7 +17937,26 @@
       "role": "webserver",
       "cpe": [
        "f5:nginx",
-       "f5:nginx_open_source"
+       "f5:nginx_open_source",
+       "f5:nginx_plus"
+      ],
+      "cpe_not": [
+       {
+        "cpe": "f5:nginx_ingress_controller",
+        "reason": "an F5 product built on nginx, not nginx itself"
+       },
+       {
+        "cpe": "f5:nginx_instance_manager",
+        "reason": "an F5 product built on nginx, not nginx itself"
+       },
+       {
+        "cpe": "f5:nginx_gateway_fabric",
+        "reason": "an F5 product built on nginx, not nginx itself"
+       },
+       {
+        "cpe": "f5:nginx_controller",
+        "reason": "an F5 product built on nginx, not nginx itself"
+       }
       ]
      },
      {
@@ -14785,6 +17969,12 @@
       ],
       "cpe": [
        "apache:http_server"
+      ],
+      "cpe_not": [
+       {
+        "cpe": "oracle:http_server",
+        "reason": "Oracle HTTP Server, a different product"
+       }
       ]
      },
      {
@@ -14915,7 +18105,8 @@
       "role": "container",
       "cpe": [
        "docker:docker",
-       "mobyproject:moby"
+       "mobyproject:moby",
+       "docker:docker_desktop"
       ]
      },
      {
@@ -14924,6 +18115,12 @@
       "role": "cluster",
       "cpe": [
        "kubernetes:kubernetes"
+      ],
+      "cpe_not": [
+       {
+        "cpe": "jenkins:kubernetes",
+        "reason": "a Jenkins product, not the Kubernetes orchestrator"
+       }
       ]
      },
      {
@@ -14931,13 +18128,20 @@
       "name": "vCenter",
       "role": "hyper",
       "cpe": [
-       "vmware:vcenter_server"
+       "vmware:vcenter_server",
+       "vmware:vcenter_server_appliance"
+      ],
+      "tags": [
+       "vmware"
       ]
      },
      {
       "id": "postgres",
       "name": "PostgreSQL",
       "role": "database",
+      "aliases": [
+       "pg"
+      ],
       "image": [
        "postgres",
        "postgresql"
@@ -14970,6 +18174,9 @@
       ],
       "cpe": [
        "mongodb:mongodb"
+      ],
+      "tags": [
+       "nosql"
       ]
      },
      {
@@ -15042,6 +18249,16 @@
        "atlassian:confluence_server",
        "atlassian:confluence_data_center",
        "atlassian:confluence"
+      ],
+      "cpe_not": [
+       {
+        "cpe": "atlassian:data_center",
+        "reason": "a generic data center product, not Confluence"
+       },
+       {
+        "cpe": "mattermost:confluence",
+        "reason": "Mattermost, a different product"
+       }
       ]
      },
      {
@@ -15060,7 +18277,8 @@
       "name": "Exchange",
       "role": "mail",
       "cpe": [
-       "microsoft:exchange_server"
+       "microsoft:exchange_server",
+       "microsoft:exchange_server_subscription_edition"
       ]
      },
      {
@@ -15128,7 +18346,8 @@
       "name": "FreeIPA",
       "role": "ldap",
       "cpe": [
-       "freeipa:freeipa"
+       "freeipa:freeipa",
+       "redhat:freeipa"
       ]
      },
      {
@@ -15150,7 +18369,8 @@
       "name": "Sonatype Nexus",
       "role": "registry",
       "cpe": [
-       "sonatype:nexus_repository_manager"
+       "sonatype:nexus_repository_manager",
+       "sonatype:nexus"
       ]
      },
      {
@@ -15173,6 +18393,10 @@
       "image": [],
       "traits": [
        "patched_by_provider"
+      ],
+      "tags": [
+       "aws",
+       "cloud"
       ]
      },
      {
@@ -15184,6 +18408,1668 @@
       ],
       "traits": [
        "patched_by_provider"
+      ],
+      "tags": [
+       "azure",
+       "cloud"
+      ]
+     },
+     {
+      "id": "windows_11_26h2",
+      "name": "Windows 11 26H2",
+      "role": "windows",
+      "cpe": [
+       "microsoft:windows_11_26h2"
+      ],
+      "tags": [
+       "microsoft",
+       "operating system",
+       "desktop"
+      ],
+      "cpe_not": [
+       {
+        "cpe": "microsoft:windows_11_22h2",
+        "reason": "an older Windows 11 release, not in the current set"
+       },
+       {
+        "cpe": "microsoft:windows_11_21h2",
+        "reason": "an older Windows 11 release, not in the current set"
+       },
+       {
+        "cpe": "microsoft:windows_11",
+        "reason": "the generic Windows 11 name, not one release"
+       }
+      ],
+      "order": 1
+     },
+     {
+      "id": "windows_11_26h1",
+      "name": "Windows 11 26H1",
+      "role": "windows",
+      "cpe": [
+       "microsoft:windows_11_26h1"
+      ],
+      "tags": [
+       "microsoft",
+       "operating system",
+       "desktop"
+      ],
+      "order": 2
+     },
+     {
+      "id": "windows_11_25h2",
+      "name": "Windows 11 25H2",
+      "role": "windows",
+      "cpe": [
+       "microsoft:windows_11_25h2"
+      ],
+      "tags": [
+       "microsoft",
+       "operating system",
+       "desktop"
+      ],
+      "order": 3
+     },
+     {
+      "id": "windows_11_24h2",
+      "name": "Windows 11 24H2",
+      "role": "windows",
+      "cpe": [
+       "microsoft:windows_11_24h2"
+      ],
+      "tags": [
+       "microsoft",
+       "operating system",
+       "desktop"
+      ],
+      "order": 5
+     },
+     {
+      "id": "windows_11_23h2",
+      "name": "Windows 11 23H2",
+      "role": "windows",
+      "cpe": [
+       "microsoft:windows_11_23h2"
+      ],
+      "tags": [
+       "microsoft",
+       "operating system",
+       "desktop"
+      ],
+      "order": 6
+     },
+     {
+      "id": "windows_10_22h2",
+      "name": "Windows 10 22H2",
+      "role": "windows",
+      "cpe": [
+       "microsoft:windows_10_22h2"
+      ],
+      "tags": [
+       "microsoft",
+       "operating system",
+       "desktop"
+      ],
+      "cpe_not": [
+       {
+        "cpe": "microsoft:windows_10",
+        "reason": "the generic Windows 10 name, not one release"
+       },
+       {
+        "cpe": "microsoft:windows_10_1507",
+        "reason": "an older Windows 10 release, not in the current set"
+       }
+      ],
+      "order": 7
+     },
+     {
+      "id": "windows_10_21h2",
+      "name": "Windows 10 21H2",
+      "role": "windows",
+      "cpe": [
+       "microsoft:windows_10_21h2"
+      ],
+      "tags": [
+       "microsoft",
+       "operating system",
+       "desktop"
+      ],
+      "order": 9
+     },
+     {
+      "id": "windows_10_1809",
+      "name": "Windows 10 1809",
+      "role": "windows",
+      "cpe": [
+       "microsoft:windows_10_1809"
+      ],
+      "tags": [
+       "microsoft",
+       "operating system",
+       "desktop"
+      ],
+      "order": 11
+     },
+     {
+      "id": "windows_10_1607",
+      "name": "Windows 10 1607",
+      "role": "windows",
+      "cpe": [
+       "microsoft:windows_10_1607"
+      ],
+      "tags": [
+       "microsoft",
+       "operating system",
+       "desktop"
+      ],
+      "order": 13
+     },
+     {
+      "id": "windows_server_2025",
+      "name": "Windows Server 2025",
+      "role": "windows",
+      "cpe": [
+       "microsoft:windows_server_2025"
+      ],
+      "tags": [
+       "microsoft",
+       "operating system",
+       "server"
+      ],
+      "cpe_not": [
+       {
+        "cpe": "microsoft:windows_server_2008",
+        "reason": "out of support"
+       },
+       {
+        "cpe": "microsoft:windows_server_2022_23h2",
+        "reason": "a 23H2 variant of Windows Server 2022"
+       }
+      ],
+      "order": 4
+     },
+     {
+      "id": "windows_server_2022",
+      "name": "Windows Server 2022",
+      "role": "windows",
+      "cpe": [
+       "microsoft:windows_server_2022"
+      ],
+      "tags": [
+       "microsoft",
+       "operating system",
+       "server"
+      ],
+      "order": 8
+     },
+     {
+      "id": "windows_server_2019",
+      "name": "Windows Server 2019",
+      "role": "windows",
+      "cpe": [
+       "microsoft:windows_server_2019"
+      ],
+      "tags": [
+       "microsoft",
+       "operating system",
+       "server"
+      ],
+      "order": 10
+     },
+     {
+      "id": "windows_server_2016",
+      "name": "Windows Server 2016",
+      "role": "windows",
+      "cpe": [
+       "microsoft:windows_server_2016"
+      ],
+      "tags": [
+       "microsoft",
+       "operating system",
+       "server"
+      ],
+      "order": 12
+     },
+     {
+      "id": "windows_server_2012",
+      "name": "Windows Server 2012",
+      "role": "windows",
+      "cpe": [
+       "microsoft:windows_server_2012"
+      ],
+      "tags": [
+       "microsoft",
+       "operating system",
+       "server"
+      ],
+      "order": 14
+     },
+     {
+      "id": "sql_server",
+      "name": "SQL Server",
+      "role": "database",
+      "cpe": [
+       "microsoft:sql_server",
+       "microsoft:sql_server_2019",
+       "microsoft:sql_server_2022",
+       "microsoft:sql_server_2017",
+       "microsoft:sql_server_2025",
+       "microsoft:sql_server_2016"
+      ],
+      "tags": [
+       "microsoft",
+       "database",
+       "sql"
+      ]
+     },
+     {
+      "id": "iis",
+      "name": "IIS",
+      "role": "webserver",
+      "cpe": [
+       "microsoft:internet_information_services",
+       "microsoft:internet_information_server"
+      ],
+      "tags": [
+       "microsoft",
+       "web-server"
+      ]
+     },
+     {
+      "id": "active_directory",
+      "name": "Active Directory",
+      "role": "ldap",
+      "cpe": [
+       "microsoft:active_directory",
+       "microsoft:active_directory_federation_services",
+       "microsoft:active_directory_lightweight_directory_service",
+       "microsoft:azure_active_directory"
+      ],
+      "tags": [
+       "identity",
+       "ad",
+       "directory",
+       "microsoft"
+      ],
+      "cpe_not": [
+       {
+        "cpe": "jenkins:active_directory",
+        "reason": "a Jenkins plugin, not Microsoft Active Directory"
+       },
+       {
+        "cpe": "microsoft:azure_active_directory_connect",
+        "reason": "the Entra connect sync component, not the directory"
+       }
+      ]
+     },
+     {
+      "id": "github_enterprise",
+      "name": "GitHub Enterprise",
+      "role": "repo",
+      "cpe": [
+       "github:enterprise_server"
+      ],
+      "tags": [
+       "git",
+       "source-control",
+       "self-hosted"
+      ],
+      "cpe_not": [
+       {
+        "cpe": "netscape:enterprise_server",
+        "reason": "Netscape Enterprise Server, a different product"
+       }
+      ]
+     },
+     {
+      "id": "bitbucket",
+      "name": "Bitbucket",
+      "role": "repo",
+      "cpe": [
+       "atlassian:bitbucket",
+       "atlassian:bitbucket_data_center"
+      ],
+      "tags": [
+       "git",
+       "source-control",
+       "self-hosted"
+      ]
+     },
+     {
+      "id": "keycloak",
+      "name": "Keycloak",
+      "role": "signin",
+      "cpe": [
+       "redhat:keycloak",
+       "keycloak:keycloak"
+      ],
+      "tags": [
+       "identity",
+       "sso",
+       "self-hosted"
+      ]
+     },
+     {
+      "id": "okta",
+      "name": "Okta",
+      "role": "signin",
+      "cpe": [
+       "okta:access_gateway",
+       "okta:verify"
+      ],
+      "traits": [
+       "patched_by_provider"
+      ],
+      "tags": [
+       "identity",
+       "sso"
+      ],
+      "cpe_not": [
+       {
+        "cpe": "citrix:access_gateway",
+        "reason": "Citrix Access Gateway, a different product"
+       }
+      ]
+     },
+     {
+      "id": "prometheus",
+      "name": "Prometheus",
+      "role": "monitor",
+      "cpe": [
+       "prometheus:prometheus"
+      ],
+      "tags": [
+       "monitoring",
+       "self-hosted",
+       "metrics"
+      ],
+      "cpe_not": [
+       {
+        "cpe": "jason_orcutt:prometheus",
+        "reason": "a package that shares the name, not the Prometheus server"
+       }
+      ]
+     },
+     {
+      "id": "splunk",
+      "name": "Splunk",
+      "role": "monitor",
+      "cpe": [
+       "splunk:splunk",
+       "splunk:splunk_cloud_platform"
+      ],
+      "tags": [
+       "monitoring",
+       "siem",
+       "log"
+      ]
+     },
+     {
+      "id": "kibana",
+      "name": "Kibana",
+      "role": "monitor",
+      "cpe": [
+       "elastic:kibana"
+      ],
+      "tags": [
+       "monitoring",
+       "dashboard",
+       "self-hosted"
+      ]
+     },
+     {
+      "id": "mariadb",
+      "name": "MariaDB",
+      "role": "database",
+      "cpe": [
+       "mariadb:mariadb"
+      ],
+      "tags": [
+       "database",
+       "self-hosted"
+      ]
+     },
+     {
+      "id": "java",
+      "name": "Java",
+      "role": "runtime",
+      "cpe": [
+       "oracle:jdk",
+       "oracle:jre",
+       "oracle:openjdk",
+       "sun:jdk",
+       "sun:jre"
+      ],
+      "tags": [
+       "language",
+       "jdk"
+      ]
+     },
+     {
+      "id": "dotnet",
+      "name": ".NET",
+      "role": "runtime",
+      "cpe": [
+       "microsoft:.net",
+       "microsoft:.net_framework",
+       "microsoft:.net_core"
+      ],
+      "tags": [
+       "microsoft",
+       "language",
+       "framework"
+      ]
+     },
+     {
+      "id": "rhel",
+      "name": "Red Hat Enterprise Linux",
+      "role": "linux",
+      "cpe": [
+       "redhat:enterprise_linux",
+       "redhat:enterprise_linux_server",
+       "redhat:enterprise_linux_desktop",
+       "redhat:enterprise_linux_workstation",
+       "redhat:enterprise_linux_server_aus",
+       "redhat:enterprise_linux_eus",
+       "redhat:enterprise_linux_server_tus",
+       "redhat:enterprise_linux_server_eus"
+      ],
+      "tags": [
+       "linux",
+       "rhel",
+       "red-hat"
+      ]
+     },
+     {
+      "id": "rocky_linux",
+      "name": "Rocky Linux",
+      "role": "linux",
+      "tags": [
+       "linux",
+       "red-hat"
+      ]
+     },
+     {
+      "id": "amazon_linux",
+      "name": "Amazon Linux",
+      "role": "linux",
+      "tags": [
+       "linux",
+       "aws"
+      ]
+     },
+     {
+      "id": "esxi",
+      "name": "ESXi",
+      "role": "hyper",
+      "cpe": [
+       "vmware:esxi"
+      ],
+      "tags": [
+       "vmware",
+       "vsphere",
+       "hypervisor"
+      ]
+     },
+     {
+      "id": "proxmox_ve",
+      "name": "Proxmox VE",
+      "role": "hyper",
+      "cpe": [
+       "proxmox:virtual_environment"
+      ],
+      "tags": [
+       "virtualization",
+       "self-hosted"
+      ]
+     },
+     {
+      "id": "cisco_ios_xe",
+      "name": "Cisco IOS XE",
+      "role": "network",
+      "cpe": [
+       "cisco:ios_xe"
+      ],
+      "tags": [
+       "cisco",
+       "network"
+      ]
+     },
+     {
+      "id": "cisco_asa",
+      "name": "Cisco ASA",
+      "role": "firewall",
+      "cpe": [
+       "cisco:asa",
+       "cisco:adaptive_security_appliance_software",
+       "cisco:adaptive_security_appliance"
+      ],
+      "tags": [
+       "cisco",
+       "firewall"
+      ]
+     },
+     {
+      "id": "pan_os",
+      "name": "PAN-OS",
+      "role": "firewall",
+      "cpe": [
+       "paloaltonetworks:pan-os"
+      ],
+      "tags": [
+       "palo alto",
+       "firewall",
+       "network"
+      ]
+     },
+     {
+      "id": "sonicos",
+      "name": "SonicWall SonicOS",
+      "role": "firewall",
+      "cpe": [
+       "sonicwall:sonicos"
+      ],
+      "tags": [
+       "sonicwall",
+       "firewall"
+      ]
+     },
+     {
+      "id": "netscaler",
+      "name": "NetScaler",
+      "role": "lb",
+      "cpe": [
+       "citrix:netscaler_gateway",
+       "citrix:netscaler_application_delivery_controller",
+       "citrix:netscaler",
+       "citrix:netscaler_gateway_firmware",
+       "citrix:netscaler_application_delivery_controller_firmware",
+       "citrix:application_delivery_controller_firmware",
+       "citrix:gateway"
+      ],
+      "tags": [
+       "citrix",
+       "load-balancer",
+       "gateway"
+      ]
+     },
+     {
+      "id": "big_ip",
+      "name": "BIG-IP",
+      "role": "lb",
+      "cpe": [
+       "f5:big-ip_access_policy_manager",
+       "f5:big-ip_application_security_manager",
+       "f5:big-ip_advanced_firewall_manager",
+       "f5:big-ip_local_traffic_manager",
+       "f5:big-ip_policy_enforcement_manager",
+       "f5:big-ip_application_acceleration_manager",
+       "f5:big-ip_global_traffic_manager"
+      ],
+      "tags": [
+       "f5",
+       "load-balancer"
+      ]
+     },
+     {
+      "id": "ivanti_connect_secure",
+      "name": "Ivanti Connect Secure",
+      "role": "vpn",
+      "cpe": [
+       "ivanti:connect_secure",
+       "pulsesecure:pulse_connect_secure"
+      ],
+      "tags": [
+       "ivanti",
+       "vpn",
+       "firewall"
+      ],
+      "cpe_not": [
+       {
+        "cpe": "pulsesecure:pulse_policy_secure",
+        "reason": "Pulse Policy Secure, a different access product"
+       }
+      ]
+     },
+     {
+      "id": "sharepoint",
+      "name": "SharePoint",
+      "role": "wiki",
+      "cpe": [
+       "microsoft:sharepoint_server",
+       "microsoft:sharepoint_enterprise_server",
+       "microsoft:sharepoint_foundation"
+      ],
+      "tags": [
+       "microsoft",
+       "collaboration",
+       "self-hosted"
+      ]
+     },
+     {
+      "id": "zimbra",
+      "name": "Zimbra",
+      "role": "mail",
+      "cpe": [
+       "synacor:zimbra_collaboration_suite",
+       "zimbra:collaboration",
+       "zimbra:collaboration_server",
+       "synacor:zimbra_collaboration_server"
+      ],
+      "tags": [
+       "email",
+       "self-hosted",
+       "collaboration"
+      ]
+     },
+     {
+      "id": "magento",
+      "name": "Adobe Commerce (Magento)",
+      "role": "shop",
+      "aliases": [
+       "magento"
+      ],
+      "cpe": [
+       "adobe:magento",
+       "magento:magento",
+       "adobe:commerce",
+       "adobe:magento_open_source",
+       "adobe:commerce_b2b"
+      ],
+      "tags": [
+       "ecommerce",
+       "shop",
+       "self-hosted"
+      ]
+     },
+     {
+      "id": "sap_netweaver",
+      "name": "SAP NetWeaver",
+      "role": "shop",
+      "cpe": [
+       "sap:netweaver",
+       "sap:netweaver_application_server_abap",
+       "sap:netweaver_application_server_java"
+      ],
+      "tags": [
+       "sap",
+       "erp",
+       "self-hosted"
+      ]
+     },
+     {
+      "id": "nextjs",
+      "name": "Next.js",
+      "role": "library",
+      "cpe": [
+       "vercel:next.js"
+      ],
+      "tags": [
+       "javascript",
+       "framework",
+       "self-hosted"
+      ]
+     },
+     {
+      "id": "react",
+      "name": "React",
+      "role": "library",
+      "cpe": [
+       "facebook:react"
+      ],
+      "tags": [
+       "javascript",
+       "framework",
+       "library"
+      ]
+     },
+     {
+      "id": "flask",
+      "name": "Flask",
+      "role": "library",
+      "cpe": [
+       "palletsprojects:flask"
+      ],
+      "tags": [
+       "python",
+       "framework",
+       "library"
+      ]
+     },
+     {
+      "id": "fastapi",
+      "name": "FastAPI",
+      "role": "library",
+      "cpe": [
+       "tiangolo:fastapi"
+      ],
+      "tags": [
+       "python",
+       "framework",
+       "library"
+      ]
+     },
+     {
+      "id": "ollama",
+      "name": "Ollama",
+      "role": "ai",
+      "cpe": [
+       "ollama:ollama"
+      ],
+      "tags": [
+       "llm",
+       "self-hosted"
+      ]
+     },
+     {
+      "id": "litellm",
+      "name": "LiteLLM",
+      "role": "ai",
+      "cpe": [
+       "litellm:litellm"
+      ],
+      "tags": [
+       "llm",
+       "self-hosted"
+      ]
+     },
+     {
+      "id": "n8n",
+      "name": "n8n",
+      "role": "build",
+      "cpe": [
+       "n8n:n8n"
+      ],
+      "tags": [
+       "automation",
+       "workflow",
+       "self-hosted"
+      ]
+     },
+     {
+      "id": "micollab",
+      "name": "MiCollab",
+      "role": "calls",
+      "cpe": [
+       "mitel:micollab"
+      ],
+      "tags": [
+       "voip",
+       "telephony",
+       "conference"
+      ]
+     },
+     {
+      "id": "chrome",
+      "name": "Chrome",
+      "role": "browser",
+      "cpe": [
+       "google:chrome"
+      ],
+      "tags": [
+       "browser",
+       "google"
+      ]
+     },
+     {
+      "id": "chromium",
+      "name": "Chromium",
+      "role": "browser",
+      "cpe": [
+       "chromium:chromium"
+      ],
+      "tags": [
+       "browser",
+       "google"
+      ],
+      "cpe_not": [
+       {
+        "cpe": "chromium_project:chromium",
+        "reason": "a different Chromium build"
+       }
+      ]
+     },
+     {
+      "id": "ie",
+      "name": "Internet Explorer",
+      "role": "browser",
+      "cpe": [
+       "microsoft:internet_explorer"
+      ],
+      "tags": [
+       "browser",
+       "microsoft"
+      ]
+     },
+     {
+      "id": "ms_office",
+      "name": "Microsoft Office",
+      "role": "office",
+      "cpe": [
+       "microsoft:office",
+       "microsoft:365_apps",
+       "microsoft:office_2021",
+       "microsoft:office_2024",
+       "microsoft:office_long_term_servicing_channel",
+       "microsoft:office_2019",
+       "microsoft:office_2016",
+       "microsoft:microsoft_365",
+       "microsoft:excel",
+       "microsoft:word",
+       "microsoft:powerpoint",
+       "microsoft:outlook",
+       "microsoft:onenote",
+       "microsoft:access",
+       "microsoft:project",
+       "microsoft:publisher",
+       "microsoft:visio"
+      ],
+      "tags": [
+       "microsoft",
+       "productivity",
+       "suite"
+      ],
+      "cpe_not": [
+       {
+        "cpe": "microsoft:excel_viewer",
+        "reason": "a free viewer, not the Office suite"
+       },
+       {
+        "cpe": "microsoft:word_viewer",
+        "reason": "a free viewer, not the Office suite"
+       },
+       {
+        "cpe": "microsoft:office_excel_viewer",
+        "reason": "a free viewer, not the Office suite"
+       },
+       {
+        "cpe": "microsoft:office_compatibility_pack",
+        "reason": "a compatibility pack, not an Office product"
+       }
+      ]
+     },
+     {
+      "id": "cisco_sdwan",
+      "name": "Catalyst SD-WAN Manager",
+      "role": "network",
+      "cpe": [
+       "cisco:catalyst_sd-wan_manager",
+       "cisco:sd-wan_vmanage",
+       "cisco:sd-wan_vsmart_controller",
+       "cisco:sd-wan_vbond_orchestrator",
+       "cisco:sd-wan",
+       "cisco:vsmart_controller",
+       "cisco:vbond_orchestrator"
+      ],
+      "tags": [
+       "cisco",
+       "network",
+       "sd-wan"
+      ],
+      "cpe_not": [
+       {
+        "cpe": "cisco:sd-wan_firmware",
+        "reason": "the SD-WAN software, as firmware"
+       },
+       {
+        "cpe": "cisco:sd-wan_vsmart_controller_firmware",
+        "reason": "the vSmart controller, as firmware"
+       }
+      ]
+     },
+     {
+      "id": "fortiweb",
+      "name": "FortiWeb",
+      "role": "waf",
+      "cpe": [
+       "fortinet:fortiweb"
+      ],
+      "tags": [
+       "fortinet",
+       "waf",
+       "reverse-proxy"
+      ]
+     },
+     {
+      "id": "artifactory",
+      "name": "Artifactory",
+      "role": "registry",
+      "cpe": [
+       "jfrog:artifactory"
+      ],
+      "tags": [
+       "artifact",
+       "registry",
+       "self-hosted"
+      ]
+     },
+     {
+      "id": "plex",
+      "name": "Plex Media Server",
+      "role": "files",
+      "cpe": [
+       "plex:media_server"
+      ],
+      "tags": [
+       "media",
+       "self-hosted"
+      ],
+      "cpe_not": [
+       {
+        "cpe": "sick:media_server",
+        "reason": "the sick media server, not Plex"
+       },
+       {
+        "cpe": "synology:media_server",
+        "reason": "the synology media server, not Plex"
+       },
+       {
+        "cpe": "logitech:media_server",
+        "reason": "the logitech media server, not Plex"
+       },
+       {
+        "cpe": "avaya:media_server",
+        "reason": "the avaya media server, not Plex"
+       },
+       {
+        "cpe": "firefly:media_server",
+        "reason": "the firefly media server, not Plex"
+       }
+      ]
+     },
+     {
+      "id": "epmm",
+      "name": "Ivanti EPMM",
+      "role": "manage",
+      "cpe": [
+       "ivanti:endpoint_manager_mobile"
+      ],
+      "tags": [
+       "mdm",
+       "device-management",
+       "ivanti"
+      ],
+      "cpe_not": [
+       {
+        "cpe": "ivanti:endpoint_manager",
+        "reason": "the desktop Endpoint Manager; EPMM is the mobile one"
+       },
+       {
+        "cpe": "ivanti:endpoint_manager_cloud_services_appliance",
+        "reason": "a component of the desktop Endpoint Manager"
+       }
+      ]
+     },
+     {
+      "id": "langflow",
+      "name": "Langflow",
+      "role": "ai",
+      "cpe": [
+       "langflow:langflow"
+      ],
+      "tags": [
+       "llm",
+       "self-hosted"
+      ]
+     },
+     {
+      "id": "craft_cms",
+      "name": "Craft CMS",
+      "role": "cms",
+      "cpe": [
+       "craftcms:craft_cms"
+      ],
+      "tags": [
+       "cms",
+       "website",
+       "self-hosted"
+      ]
+     },
+     {
+      "id": "cisco_secure_firewall",
+      "name": "Cisco Secure Firewall",
+      "role": "firewall",
+      "cpe": [
+       "cisco:secure_firewall_threat_defense",
+       "cisco:firepower_threat_defense"
+      ],
+      "tags": [
+       "cisco",
+       "firewall"
+      ],
+      "cpe_not": [
+       {
+        "cpe": "cisco:secure_firewall_management_center",
+        "reason": "the management center, a separate product from the firewall"
+       }
+      ]
+     },
+     {
+      "id": "sonicwall_sma",
+      "name": "SonicWall SMA",
+      "role": "vpn",
+      "cpe": [
+       "sonicwall:sma_210_firmware",
+       "sonicwall:sma_410_firmware",
+       "sonicwall:sma_500v_firmware",
+       "sonicwall:sma_200_firmware",
+       "sonicwall:sma_400_firmware",
+       "sonicwall:sma_100_firmware",
+       "sonicwall:sma8200v",
+       "sonicwall:sma6210_firmware",
+       "sonicwall:sma7210_firmware",
+       "sonicwall:sma6200_firmware",
+       "sonicwall:sma7200_firmware",
+       "sonicwall:sma1000_firmware",
+       "sonicwall:sma100_firmware",
+       "sonicwall:sma_6200_firmware",
+       "sonicwall:sma_6210_firmware",
+       "sonicwall:sma_7200_firmware",
+       "sonicwall:sma_7210_firmware",
+       "sonicwall:sma_500v",
+       "sonicwall:sma_8000v_firmware",
+       "sonicwall:sma_8200v_firmware"
+      ],
+      "tags": [
+       "sonicwall",
+       "vpn"
+      ]
+     },
+     {
+      "id": "edge",
+      "name": "Edge",
+      "role": "browser",
+      "cpe": [
+       "microsoft:edge",
+       "microsoft:edge_chromium"
+      ],
+      "tags": [
+       "browser",
+       "microsoft"
+      ]
+     },
+     {
+      "id": "firefox",
+      "name": "Firefox",
+      "role": "browser",
+      "cpe": [
+       "mozilla:firefox",
+       "mozilla:firefox_esr"
+      ],
+      "tags": [
+       "browser",
+       "mozilla"
+      ]
+     },
+     {
+      "id": "safari",
+      "name": "Safari",
+      "role": "browser",
+      "cpe": [
+       "apple:safari"
+      ],
+      "tags": [
+       "browser",
+       "apple"
+      ]
+     },
+     {
+      "id": "macos",
+      "name": "macOS",
+      "role": "laptop",
+      "cpe": [
+       "apple:macos",
+       "apple:mac_os_x"
+      ],
+      "tags": [
+       "apple",
+       "operating system"
+      ]
+     },
+     {
+      "id": "iphone",
+      "name": "iPhone",
+      "role": "phone",
+      "cpe": [
+       "apple:iphone_os"
+      ],
+      "tags": [
+       "apple",
+       "mobile",
+       "operating system"
+      ]
+     },
+     {
+      "id": "android",
+      "name": "Android",
+      "role": "phone",
+      "cpe": [
+       "google:android"
+      ],
+      "tags": [
+       "google",
+       "mobile",
+       "operating system"
+      ]
+     },
+     {
+      "id": "cisco_ios",
+      "name": "Cisco IOS",
+      "role": "network",
+      "cpe": [
+       "cisco:ios"
+      ],
+      "tags": [
+       "cisco",
+       "network"
+      ]
+     },
+     {
+      "id": "fortimanager",
+      "name": "FortiManager",
+      "role": "manage",
+      "cpe": [
+       "fortinet:fortimanager",
+       "fortinet:fortimanager_cloud",
+       "fortinet:fortimanager_firmware"
+      ],
+      "tags": [
+       "fortinet",
+       "manage"
+      ]
+     },
+     {
+      "id": "moveit_transfer",
+      "name": "MOVEit Transfer",
+      "role": "files",
+      "cpe": [
+       "progress:moveit_transfer"
+      ],
+      "tags": [
+       "file transfer",
+       "self-hosted"
+      ]
+     },
+     {
+      "id": "joomla",
+      "name": "Joomla",
+      "role": "webapp",
+      "cpe": [
+       "joomla:joomla",
+       "joomla:joomla!"
+      ],
+      "tags": [
+       "cms",
+       "website",
+       "self-hosted"
+      ]
+     },
+     {
+      "id": "entra_id",
+      "name": "Entra ID",
+      "role": "signin",
+      "cpe": [
+       "microsoft:entra_id"
+      ],
+      "tags": [
+       "identity",
+       "microsoft",
+       "cloud"
+      ]
+     },
+     {
+      "id": "express",
+      "name": "Express",
+      "role": "library",
+      "cpe": [
+       "openjsf:express"
+      ],
+      "tags": [
+       "javascript",
+       "framework",
+       "library"
+      ],
+      "cpe_not": [
+       {
+        "cpe": "checkpoint:express",
+        "reason": "CheckPoint's product, not the Express web framework"
+       },
+       {
+        "cpe": "express:express",
+        "reason": "another package that shares the name"
+       }
+      ]
+     },
+     {
+      "id": "npm",
+      "name": "npm",
+      "role": "build",
+      "cpe": [
+       "npmjs:npm"
+      ],
+      "tags": [
+       "nodejs",
+       "package manager"
+      ],
+      "cpe_not": [
+       {
+        "cpe": "microsoft:npm",
+        "reason": "Microsoft's npm, not the npmjs package manager"
+       }
+      ]
+     },
+     {
+      "id": "pip",
+      "name": "pip",
+      "role": "build",
+      "cpe": [
+       "pypa:pip"
+      ],
+      "tags": [
+       "python",
+       "package manager"
+      ]
+     },
+     {
+      "id": "helm",
+      "name": "Helm",
+      "role": "build",
+      "cpe": [
+       "helm:helm"
+      ],
+      "tags": [
+       "kubernetes",
+       "package manager"
+      ]
+     },
+     {
+      "id": "openssh",
+      "name": "OpenSSH",
+      "role": "manage",
+      "cpe": [
+       "openbsd:openssh"
+      ],
+      "tags": [
+       "ssh",
+       "remote access"
+      ]
+     },
+     {
+      "id": "manageengine_sdp",
+      "name": "ServiceDesk Plus",
+      "role": "desk",
+      "cpe": [
+       "manageengine:servicedesk_plus",
+       "zohocorp:servicedesk_plus",
+       "zohocorp:manageengine_servicedesk_plus",
+       "zohocorp:manageengine_servicedesk_plus_msp"
+      ],
+      "tags": [
+       "helpdesk",
+       "itsm"
+      ],
+      "cpe_not": [
+       {
+        "cpe": "manageengine:servicedesk",
+        "reason": "a related but distinct ServiceDesk product id"
+       },
+       {
+        "cpe": "zohocorp:manageengine_admanager_plus",
+        "reason": "a different ManageEngine product"
+       },
+       {
+        "cpe": "zohocorp:manageengine_adaudit_plus",
+        "reason": "a different ManageEngine product"
+       },
+       {
+        "cpe": "zohocorp:manageengine_adselfservice_plus",
+        "reason": "a different ManageEngine product"
+       },
+       {
+        "cpe": "zohocorp:manageengine_supportcenter_plus",
+        "reason": "a different ManageEngine product"
+       },
+       {
+        "cpe": "zohocorp:manageengine_exchange_reporter_plus",
+        "reason": "a different ManageEngine product"
+       },
+       {
+        "cpe": "zohocorp:manageengine_remote_access_plus",
+        "reason": "a different ManageEngine product"
+       },
+       {
+        "cpe": "zohocorp:manageengine_access_manager_plus",
+        "reason": "a different ManageEngine product"
+       }
+      ]
+     },
+     {
+      "id": "zoom",
+      "name": "Zoom",
+      "role": "calls",
+      "cpe": [
+       "zoom:zoom",
+       "zoom:rooms",
+       "zoom:meetings",
+       "zoom:workplace",
+       "zoom:workplace_desktop",
+       "zoom:rooms_controller"
+      ],
+      "tags": [
+       "video",
+       "conference"
+      ],
+      "cpe_not": [
+       {
+        "cpe": "zoom:zoom_on-premise_meeting_connector_mmr",
+        "reason": "an on-premise meeting connector component"
+       },
+       {
+        "cpe": "zoom:workplace_virtual_desktop_infrastructure",
+        "reason": "a virtual desktop infrastructure component, not the Zoom collaboration product"
+       },
+       {
+        "cpe": "zoom:meeting_software_development_kit",
+        "reason": "the Zoom software development kit, a developer component"
+       },
+       {
+        "cpe": "zoom:video_software_development_kit",
+        "reason": "the Zoom video software development kit, a developer component"
+       }
+      ]
+     },
+     {
+      "id": "teams",
+      "name": "Teams",
+      "role": "calls",
+      "cpe": [
+       "microsoft:teams"
+      ],
+      "tags": [
+       "video",
+       "conference",
+       "microsoft"
+      ]
+     },
+     {
+      "id": "oracle_ebs",
+      "name": "Oracle E-Business Suite",
+      "role": "shop",
+      "cpe": [
+       "oracle:e-business_suite"
+      ],
+      "tags": [
+       "erp",
+       "oracle",
+       "self-hosted"
+      ]
+     },
+     {
+      "id": "linux_kernel",
+      "name": "Linux kernel",
+      "role": "linux",
+      "cpe": [
+       "linux:linux_kernel"
+      ],
+      "tags": [
+       "kernel",
+       "operating system",
+       "linux"
+      ]
+     },
+     {
+      "id": "ipad",
+      "name": "iPad",
+      "role": "phone",
+      "cpe": [
+       "apple:ipados"
+      ],
+      "tags": [
+       "tablet",
+       "apple",
+       "mobile device"
+      ]
+     },
+     {
+      "id": "thunderbird",
+      "name": "Thunderbird",
+      "role": "mail",
+      "cpe": [
+       "mozilla:thunderbird",
+       "mozilla:thunderbird_esr"
+      ],
+      "tags": [
+       "email",
+       "mail client",
+       "mozilla"
+      ]
+     },
+     {
+      "id": "fortiproxy",
+      "name": "FortiProxy",
+      "role": "rproxy",
+      "cpe": [
+       "fortinet:fortiproxy"
+      ],
+      "tags": [
+       "proxy",
+       "fortinet",
+       "web security"
+      ]
+     },
+     {
+      "id": "simplehelp",
+      "name": "SimpleHelp",
+      "role": "desk",
+      "cpe": [
+       "simple-help:simplehelp"
+      ],
+      "tags": [
+       "remote support",
+       "remote access",
+       "helpdesk"
+      ]
+     },
+     {
+      "id": "papercut",
+      "name": "PaperCut",
+      "role": "shop",
+      "cpe": [
+       "papercut:papercut_mf",
+       "papercut:papercut_ng"
+      ],
+      "tags": [
+       "print management",
+       "business software",
+       "self-hosted"
+      ]
+     },
+     {
+      "id": "beyondtrust_remote",
+      "name": "BeyondTrust Remote",
+      "role": "bastion",
+      "cpe": [
+       "beyondtrust:remote_support",
+       "beyondtrust:privileged_remote_access",
+       "bomgar:remote_support"
+      ],
+      "tags": [
+       "remote support",
+       "privileged access",
+       "bastion"
+      ]
+     },
+     {
+      "id": "ncentral",
+      "name": "N-central",
+      "role": "manage",
+      "cpe": [
+       "n-able:n-central",
+       "solarwinds:n-central"
+      ],
+      "tags": [
+       "device management",
+       "remote monitoring",
+       "endpoint"
+      ]
+     },
+     {
+      "id": "vmware_cloud_foundation",
+      "name": "VMware Cloud Foundation",
+      "role": "hyper",
+      "cpe": [
+       "vmware:cloud_foundation"
+      ],
+      "tags": [
+       "virtualization",
+       "hybrid cloud",
+       "datacenter"
+      ]
+     },
+     {
+      "id": "cisco_secure_email",
+      "name": "Cisco Secure Email",
+      "role": "mail",
+      "cpe": [
+       "cisco:asyncos",
+       "cisco:email_security_appliance"
+      ],
+      "tags": [
+       "email security",
+       "gateway",
+       "cisco"
+      ]
+     },
+     {
+      "id": "unifi_os",
+      "name": "UniFi OS",
+      "role": "network",
+      "cpe": [
+       "ui:unifi_os_server"
+      ],
+      "tags": [
+       "network",
+       "controller",
+       "unifi"
+      ]
+     },
+     {
+      "id": "teamcity",
+      "name": "TeamCity",
+      "role": "build",
+      "cpe": [
+       "jetbrains:teamcity"
+      ],
+      "tags": [
+       "continuous integration",
+       "build",
+       "jetbrains"
+      ]
+     },
+     {
+      "id": "coldfusion",
+      "name": "ColdFusion",
+      "role": "runtime",
+      "cpe": [
+       "adobe:coldfusion"
+      ],
+      "tags": [
+       "runtime",
+       "web application",
+       "adobe"
+      ]
+     },
+     {
+      "id": "mattermost",
+      "name": "Mattermost",
+      "role": "wiki",
+      "cpe": [
+       "mattermost:mattermost_server",
+       "mattermost:mattermost"
+      ],
+      "tags": [
+       "team chat",
+       "collaboration",
+       "messaging"
+      ]
+     },
+     {
+      "id": "imagemagick",
+      "name": "ImageMagick",
+      "role": "library",
+      "cpe": [
+       "imagemagick:imagemagick"
+      ],
+      "tags": [
+       "image processing",
+       "library",
+       "graphics"
+      ]
+     },
+     {
+      "id": "ffmpeg",
+      "name": "FFmpeg",
+      "role": "library",
+      "cpe": [
+       "ffmpeg:ffmpeg"
+      ],
+      "tags": [
+       "media",
+       "video",
+       "library"
+      ]
+     },
+     {
+      "id": "open_webui",
+      "name": "Open WebUI",
+      "role": "ai",
+      "cpe": [
+       "openwebui:open_webui"
+      ],
+      "tags": [
+       "llm",
+       "chatbot",
+       "self-hosted"
+      ]
+     },
+     {
+      "id": "experience_manager",
+      "name": "Adobe Experience Manager",
+      "role": "cms",
+      "cpe": [
+       "adobe:experience_manager",
+       "adobe:experience_manager_cloud_service"
+      ],
+      "tags": [
+       "cms",
+       "digital experience",
+       "adobe"
+      ]
+     },
+     {
+      "id": "aix",
+      "name": "AIX",
+      "role": "linux",
+      "cpe": [
+       "ibm:aix"
+      ],
+      "tags": [
+       "unix",
+       "operating system",
+       "ibm"
+      ]
+     },
+     {
+      "id": "freerdp",
+      "name": "FreeRDP",
+      "role": "library",
+      "cpe": [
+       "freerdp:freerdp"
+      ],
+      "tags": [
+       "remote desktop",
+       "rdp",
+       "library"
       ]
      }
     ],
@@ -15440,6 +20326,188 @@
       "top": "Internet",
       "use": "I run something like this",
       "by": "kind",
+      "start": {
+       "systems": [
+        {
+         "id": "waf",
+         "kind": "waf",
+         "name": "Web filter (WAF)"
+        },
+        {
+         "id": "lb",
+         "kind": "lb",
+         "name": "Load balancer"
+        },
+        {
+         "id": "webserver",
+         "kind": "webserver",
+         "name": "Web server"
+        },
+        {
+         "id": "webapp",
+         "kind": "webapp",
+         "name": "Web app"
+        },
+        {
+         "id": "signin",
+         "kind": "signin",
+         "name": "Sign-in (IAM)"
+        },
+        {
+         "id": "api",
+         "kind": "api",
+         "name": "API"
+        },
+        {
+         "id": "database",
+         "kind": "database",
+         "name": "Database"
+        },
+        {
+         "id": "cache",
+         "kind": "cache",
+         "name": "Cache"
+        },
+        {
+         "id": "queue",
+         "kind": "queue",
+         "name": "Message queue"
+        },
+        {
+         "id": "storage",
+         "kind": "storage",
+         "name": "File storage"
+        },
+        {
+         "id": "ai",
+         "kind": "ai",
+         "name": "AI service"
+        },
+        {
+         "id": "mail",
+         "kind": "mail",
+         "name": "Email"
+        },
+        {
+         "id": "vpn",
+         "kind": "vpn",
+         "name": "VPN"
+        },
+        {
+         "id": "bastion",
+         "kind": "bastion",
+         "name": "Bastion host"
+        },
+        {
+         "id": "server",
+         "kind": "server",
+         "name": "Server"
+        },
+        {
+         "id": "repo",
+         "kind": "repo",
+         "name": "Code repository"
+        },
+        {
+         "id": "build",
+         "kind": "build",
+         "name": "Build pipeline"
+        },
+        {
+         "id": "registry",
+         "kind": "registry",
+         "name": "Artifact registry"
+        },
+        {
+         "id": "monitor",
+         "kind": "monitor",
+         "name": "Monitoring"
+        },
+        {
+         "id": "backup",
+         "kind": "backup",
+         "name": "Backup"
+        }
+       ],
+       "uses": [
+        [
+         "internet",
+         "waf"
+        ],
+        [
+         "waf",
+         "lb"
+        ],
+        [
+         "lb",
+         "webserver"
+        ],
+        [
+         "webserver",
+         "webapp"
+        ],
+        [
+         "webapp",
+         "signin"
+        ],
+        [
+         "webapp",
+         "api"
+        ],
+        [
+         "webapp",
+         "database"
+        ],
+        [
+         "webapp",
+         "cache"
+        ],
+        [
+         "webapp",
+         "queue"
+        ],
+        [
+         "webapp",
+         "storage"
+        ],
+        [
+         "webapp",
+         "ai"
+        ],
+        [
+         "webapp",
+         "mail"
+        ],
+        [
+         "internet",
+         "vpn"
+        ],
+        [
+         "vpn",
+         "bastion"
+        ],
+        [
+         "bastion",
+         "server"
+        ],
+        [
+         "repo",
+         "build"
+        ],
+        [
+         "build",
+         "registry"
+        ],
+        [
+         "server",
+         "monitor"
+        ],
+        [
+         "server",
+         "backup"
+        ]
+       ]
+      },
       "rows": [
        [
         {
@@ -15553,6 +20621,75 @@
       "top": "Someone uses your app",
       "use": "My app looks like this",
       "by": "kind",
+      "start": {
+       "systems": [
+        {
+         "id": "webserver",
+         "kind": "webserver",
+         "name": "Web server"
+        },
+        {
+         "id": "webapp",
+         "kind": "webapp",
+         "name": "Web app"
+        },
+        {
+         "id": "library",
+         "kind": "library",
+         "name": "Library"
+        },
+        {
+         "id": "runtime",
+         "kind": "runtime",
+         "name": "Language"
+        },
+        {
+         "id": "database",
+         "kind": "database",
+         "name": "Database"
+        },
+        {
+         "id": "signin",
+         "kind": "signin",
+         "name": "Sign-in (IAM)"
+        },
+        {
+         "id": "linux",
+         "kind": "linux",
+         "name": "Linux"
+        }
+       ],
+       "uses": [
+        [
+         "internet",
+         "webserver"
+        ],
+        [
+         "webserver",
+         "webapp"
+        ],
+        [
+         "webapp",
+         "library"
+        ],
+        [
+         "webapp",
+         "runtime"
+        ],
+        [
+         "webapp",
+         "database"
+        ],
+        [
+         "webapp",
+         "signin"
+        ],
+        [
+         "webserver",
+         "linux"
+        ]
+       ]
+      },
       "rows": [
        [
         {
@@ -15657,6 +20794,133 @@
       "top": "Internet",
       "use": "We run something like this",
       "by": "kind",
+      "start": {
+       "systems": [
+        {
+         "id": "firewall",
+         "kind": "firewall",
+         "name": "Firewall"
+        },
+        {
+         "id": "network",
+         "kind": "network",
+         "name": "Network"
+        },
+        {
+         "id": "vpn",
+         "kind": "vpn",
+         "name": "VPN"
+        },
+        {
+         "id": "cms",
+         "kind": "cms",
+         "name": "CMS"
+        },
+        {
+         "id": "mail",
+         "kind": "mail",
+         "name": "Email"
+        },
+        {
+         "id": "windows",
+         "kind": "windows",
+         "name": "Windows"
+        },
+        {
+         "id": "laptop",
+         "kind": "laptop",
+         "name": "Laptops"
+        },
+        {
+         "id": "files",
+         "kind": "files",
+         "name": "File sharing"
+        },
+        {
+         "id": "shop",
+         "kind": "shop",
+         "name": "Business software"
+        },
+        {
+         "id": "desk",
+         "kind": "desk",
+         "name": "Helpdesk"
+        },
+        {
+         "id": "ldap",
+         "kind": "ldap",
+         "name": "User directory"
+        },
+        {
+         "id": "manage",
+         "kind": "manage",
+         "name": "Device management"
+        },
+        {
+         "id": "backup",
+         "kind": "backup",
+         "name": "Backup"
+        }
+       ],
+       "uses": [
+        [
+         "internet",
+         "firewall"
+        ],
+        [
+         "firewall",
+         "network"
+        ],
+        [
+         "internet",
+         "vpn"
+        ],
+        [
+         "vpn",
+         "network"
+        ],
+        [
+         "internet",
+         "cms"
+        ],
+        [
+         "internet",
+         "mail"
+        ],
+        [
+         "network",
+         "windows"
+        ],
+        [
+         "network",
+         "laptop"
+        ],
+        [
+         "network",
+         "files"
+        ],
+        [
+         "network",
+         "shop"
+        ],
+        [
+         "network",
+         "desk"
+        ],
+        [
+         "network",
+         "ldap"
+        ],
+        [
+         "network",
+         "manage"
+        ],
+        [
+         "network",
+         "backup"
+        ]
+       ]
+      },
       "rows": [
        [
         {

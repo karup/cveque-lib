@@ -31,9 +31,12 @@ GROUPS = ("net", "guard", "run", "app", "data", "dev", "ops")
 
 ENTITY_KEYS = frozenset({
     "id", "name", "group", "aliases", "does", "value", "traits", "stops",
-    "examples", "goes_with", "products", "icon",
+    "examples", "goes_with", "products", "icon", "tags",
 })
-PRODUCT_KEYS = frozenset({"id", "name", "role", "image", "traits", "goes_with", "cpe"})
+PRODUCT_KEYS = frozenset({
+    "id", "name", "role", "image", "traits", "goes_with", "cpe", "tags",
+    "aliases", "cpe_not", "order",
+})
 STOPS_KEYS = frozenset({"target_answers_web", "weakness", "why"})
 
 _ID_RE = re.compile(r"[a-z][a-z0-9_]{1,23}")
@@ -42,7 +45,11 @@ _ID_RE = re.compile(r"[a-z][a-z0-9_]{1,23}")
 _KIND_JOB_ID_RE = re.compile(r"[a-z][a-z0-9_]*(?:-[a-z0-9_]+)*")
 _ICON_RE = re.compile(r"[MmLlHhVvCcSsQqAaZz0-9 .,\-]+")
 _IMAGE_RE = re.compile(r"[a-z0-9][a-z0-9.\-]*")
-_CPE_RE = re.compile(r"[a-z0-9_.\-]+:[a-z0-9_.\-]+")
+_CPE_RE = re.compile(r"[a-z0-9_.\-!]+:[a-z0-9_.\-!]+")
+# A tag: what a person types or how a team groups things. Lower case, 2 to
+# 24 characters, letters, digits, space and the three punctuation marks.
+_TAG_RE = re.compile(r"[a-z0-9 .+\-]{2,24}")
+_MAX_TAGS = 12
 
 # The way values GET /overview answers with; a "way" layout accepts these.
 WAY_VALUES = ("direct", "account", "click", "open", "near", "in", "none")
@@ -152,6 +159,7 @@ def read_files(folder):
         "weakness_groups": entities_file.get("weakness_groups"),
         "entities": entities_file.get("entities"),
         "products": entities_file.get("products"),
+        "not_offered": entities_file.get("not_offered"),
         "parsers": parsers,
         "places": places,
         "does": does,
@@ -180,10 +188,17 @@ def check(data):
     entities = _list_of(data.get("entities"))
     products = _list_of(data.get("products"))
     _check_entities(entities, products, data.get("weakness_groups"), problems)
+    _check_not_offered(data.get("not_offered"), problems)
     _check_parsers(_list_of(data.get("parsers")), problems)
     kind_ids, job_ids = _check_places(data.get("places"), problems)
     _check_does(data.get("does"), problems)
-    _check_layouts(data.get("layouts"), kind_ids, job_ids, problems)
+    entity_ids = {
+        item.get("id") for item in entities
+        if isinstance(item, dict) and isinstance(item.get("id"), str)
+    }
+    _check_layouts(
+        data.get("layouts"), kind_ids, job_ids, entity_ids, problems
+    )
     return problems
 
 
@@ -303,6 +318,82 @@ def _holds_stops(stops, flaw_cwe, target_id, entities_by_id, products_by_id,
     return held
 
 
+def _check_tags(item, problems):
+    """The tags of one entity or product: a list of up to 12, each 2 to 24
+    lower case letters, digits, space and "." "+" "-". A tag that repeats
+    the entry's own name or one of its aliases is an error. A tag used only
+    once is a hint, not an error (see `tag_hints`)."""
+    item_id = item.get("id")
+    tags = item.get("tags")
+    if tags is None:
+        return
+    if not isinstance(tags, list):
+        problems.append(f"{item_id}: tags must be a list")
+        return
+    if len(tags) > _MAX_TAGS:
+        problems.append(f"{item_id}: at most {_MAX_TAGS} tags")
+    name = item.get("name")
+    name_lower = name.lower() if isinstance(name, str) else None
+    alias_lowers = {
+        alias.lower()
+        for alias in _list_of(item.get("aliases")) if isinstance(alias, str)
+    }
+    for tag in tags:
+        if not (isinstance(tag, str) and _TAG_RE.fullmatch(tag)):
+            problems.append(
+                f"{item_id}: tag {tag!r} must be 2 to 24 lower case "
+                "letters, digits, space, . + -"
+            )
+        elif tag == name_lower or tag in alias_lowers:
+            problems.append(
+                f"{item_id}: tag {tag!r} repeats the name or an alias"
+            )
+
+
+# The file-wide list of cpe names no product offers, with a short reason.
+# check-products reads it: a name in one of its two lists is decided when a
+# product covers it or when a not_offered name is a prefix of it. Here only
+# the shape: every entry is {"name": a prefix of a cpe id, "reason": text}.
+# A cpe id can hold the punctuation NVD puts in a name, so the prefix may
+# too; it just may not hold whitespace.
+_NOT_OFFERED_NAME_RE = re.compile(
+    r"[^\s:]+(?::[^\s:]*)?"
+)
+
+
+def _check_not_offered(not_offered, problems):
+    """entities.json `not_offered`: the names no product offers, each with
+    a reason. A name is a prefix of a cpe id, so "qualcomm:" covers a whole
+    vendor and "hikvision:ds-2cd" a beginning of its product names."""
+    if not_offered is None:
+        return
+    if not isinstance(not_offered, list):
+        problems.append("not_offered: must be a JSON list")
+        return
+    seen = set()
+    for index, entry in enumerate(not_offered):
+        entry = _dict_of(entry)
+        label = f"not_offered {index}"
+        for key in entry:
+            if key not in ("name", "reason"):
+                problems.append(f"{label}: unknown field {key}")
+        name = entry.get("name")
+        reason = entry.get("reason")
+        if not (isinstance(name, str) and _NOT_OFFERED_NAME_RE.fullmatch(name)):
+            problems.append(
+                f"{label}: name {name!r} must be a cpe id or a vendor or a "
+                "beginning of one"
+            )
+        elif name in seen:
+            problems.append(f"{label}: name {name!r} is listed twice")
+        else:
+            seen.add(name)
+        if not _text(reason, 140):
+            problems.append(
+                f"{label}: {name!r} needs a reason, up to 140 characters"
+            )
+
+
 def _check_entities(entities, products, weakness_groups, problems):
     entities = [item for item in entities if isinstance(item, dict)]
     products = [item for item in products if isinstance(item, dict)]
@@ -364,6 +455,7 @@ def _check_entities(entities, products, weakness_groups, problems):
             problems.append(
                 f"{entity_id}: icon must be one SVG path for a 24 by 24 grid"
             )
+        _check_tags(entity, problems)
         for alias in [entity_id] + [
             a for a in _list_of(entity.get("aliases")) if isinstance(a, str)
         ]:
@@ -406,6 +498,55 @@ def _check_entities(entities, products, weakness_groups, problems):
         for cpe in _list_of(product.get("cpe")):
             if not (isinstance(cpe, str) and _CPE_RE.fullmatch(cpe)):
                 problems.append(f"{product_id}: cpe {cpe} must be vendor:product")
+        # order: an optional number, a tie-break only (a consumer shows a
+        # product's releases newest first with it); used when everything
+        # else is equal, never on its own
+        if "order" in product:
+            order = product.get("order")
+            if isinstance(order, bool) or not isinstance(order, (int, float)):
+                problems.append(
+                    f"{product_id}: order must be a number or be left out"
+                )
+        _check_tags(product, problems)
+        # the aliases of a product: unique across entities and products.
+        # The product's own id is not one of them: the Docker and Kubernetes
+        # products have always shared their id with an entity alias.
+        for alias in _list_of(product.get("aliases")):
+            if not isinstance(alias, str):
+                continue
+            if alias in names and names[alias] != product_id:
+                problems.append(
+                    f"{product_id}: alias {alias} already belongs to "
+                    f"{names[alias]}"
+                )
+            names[alias] = product_id
+        # cpe_not: the similar snapshot names left out on purpose, each
+        # with a reason. check-products reads it; here only the shape.
+        cpe_not = product.get("cpe_not")
+        own_cpes = {c for c in _list_of(product.get("cpe"))
+                    if isinstance(c, str)}
+        if cpe_not is not None:
+            if not isinstance(cpe_not, list):
+                problems.append(f"{product_id}: cpe_not must be a list")
+            else:
+                for entry in cpe_not:
+                    entry = _dict_of(entry)
+                    cpe = entry.get("cpe")
+                    reason = entry.get("reason")
+                    label = f"{product_id}: cpe_not"
+                    if not (isinstance(cpe, str) and _CPE_RE.fullmatch(cpe)):
+                        problems.append(
+                            f"{label}: cpe {cpe!r} must be vendor:product"
+                        )
+                    elif cpe in own_cpes:
+                        problems.append(
+                            f"{label}: {cpe} is also listed under cpe"
+                        )
+                    if not _text(reason, 140):
+                        problems.append(
+                            f"{label}: {cpe} needs a reason, up to 140 "
+                            "characters"
+                        )
 
     # the examples, run through the stops rules of this module
     for entity in entities:
@@ -707,10 +848,90 @@ def _check_does(does, problems):
 
 # --------------------------------------------------------------- layouts
 
-def _check_layouts(layouts, kind_ids, job_ids, problems):
+def _check_start(start, entity_ids, label, problems):
+    """One layout's `start`: the small drawing of where traffic comes in.
+    `systems` are the nodes (each an entity `kind`, a unique `id`, a
+    `name`); `uses` are the links, each a pair of an `id` or the fixed
+    "internet". The checker tests the ids, the kinds, double links and
+    links to a system that is not in the drawing."""
+    if start is None:
+        return
+    if not isinstance(start, dict):
+        problems.append(f"{label}: start must be an object")
+        return
+    for key in start:
+        if key not in ("systems", "uses"):
+            problems.append(f"{label}: start has unknown field {key}")
+    systems = start.get("systems")
+    uses = start.get("uses")
+    sys_ids = set()
+    if systems is not None:
+        if not isinstance(systems, list):
+            problems.append(f"{label}: start.systems must be a list")
+        else:
+            for index, system in enumerate(systems):
+                system = _dict_of(system)
+                item = f"{label}: start system {index}"
+                for key in system:
+                    if key not in ("id", "kind", "name"):
+                        problems.append(f"{item}: unknown field {key}")
+                sys_id = system.get("id")
+                if not (isinstance(sys_id, str) and _ID_RE.fullmatch(sys_id)):
+                    problems.append(
+                        f"{item}: id must be lower case letters, digits and _"
+                    )
+                elif sys_id == "internet":
+                    problems.append(
+                        f"{item}: internet is fixed and is not listed"
+                    )
+                elif sys_id in sys_ids:
+                    problems.append(f"{item}: id {sys_id} is used twice")
+                else:
+                    sys_ids.add(sys_id)
+                kind = system.get("kind")
+                if not (isinstance(kind, str) and kind in entity_ids):
+                    problems.append(
+                        f"{item}: kind {kind!r} is not an entity id"
+                    )
+                if not _text(system.get("name"), 40):
+                    problems.append(f"{item}: name must be a short text")
+    if uses is not None:
+        if not isinstance(uses, list):
+            problems.append(f"{label}: start.uses must be a list")
+        else:
+            seen = set()
+            for index, link in enumerate(uses):
+                item = f"{label}: start use {index}"
+                if not isinstance(link, list) or len(link) != 2:
+                    problems.append(f"{item}: must be a pair of two ids")
+                    continue
+                first, second = link
+                known = True
+                for end in (first, second):
+                    if not (
+                        isinstance(end, str)
+                        and (end == "internet" or end in sys_ids)
+                    ):
+                        problems.append(
+                            f"{item}: {end!r} is not internet or a system "
+                            "of this start"
+                        )
+                        known = False
+                if not known:
+                    continue
+                pair = tuple(sorted((first, second)))
+                if pair in seen:
+                    problems.append(
+                        f"{item}: the link {first} to {second} is drawn twice"
+                    )
+                seen.add(pair)
+
+
+def _check_layouts(layouts, kind_ids, job_ids, entity_ids, problems):
     """layouts.json: the pictures of a typical setup. Every value an
     accepts names must exist, and in one layout it belongs to one place
-    only."""
+    only. A layout may carry a `start`: the small drawing of where the
+    traffic comes in and what it reaches."""
     if layouts is None:
         return
     if not isinstance(layouts, list):
@@ -731,7 +952,7 @@ def _check_layouts(layouts, kind_ids, job_ids, problems):
         else:
             seen_ids.add(layout_id)
         for key in layout:
-            if key not in ("id", "name", "top", "use", "by", "rows"):
+            if key not in ("id", "name", "top", "use", "by", "rows", "start"):
                 problems.append(f"{label}: unknown field {key}")
         if not _text(layout.get("name"), 40):
             problems.append(f"{label}: name must be a short text")
@@ -740,6 +961,7 @@ def _check_layouts(layouts, kind_ids, job_ids, problems):
         use = layout.get("use")
         if use is not None and not _text(use, 100):
             problems.append(f"{label}: use must be null or a short text")
+        _check_start(layout.get("start"), entity_ids, label, problems)
         by = layout.get("by")
         if by not in ("kind", "way"):
             problems.append(f"{label}: by must be kind or way")
@@ -848,3 +1070,23 @@ def counts(data):
         len(_list_of(rows)),
         len(_list_of(data.get("parsers"))),
     )
+
+
+def tag_hints(data):
+    """The tags used only once, as hints: a tag alone on one entry is not
+    an error, but sharing it with a kindred entry (or dropping it) is worth
+    a thought. Only well-formed tags count; the errors are already in
+    `check`."""
+    data = _dict_of(data)
+    counts = {}
+    for item in (
+        _list_of(data.get("entities")) + _list_of(data.get("products"))
+    ):
+        item = _dict_of(item)
+        for tag in _list_of(item.get("tags")):
+            if isinstance(tag, str) and _TAG_RE.fullmatch(tag):
+                counts[tag] = counts.get(tag, 0) + 1
+    return [
+        f"hint: the tag {tag!r} is used once"
+        for tag in sorted(counts) if counts[tag] == 1
+    ]

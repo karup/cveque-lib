@@ -15,6 +15,7 @@ then the real values.
 
 import json
 import random
+from pathlib import Path
 
 from . import store, versions
 from .config import DEFAULT_CVSS_THRESHOLD, DEFAULT_CVSS_VERSION, DEFAULT_EPSS_THRESHOLD
@@ -24,6 +25,10 @@ SEED = 27
 PRIORITY_COUNT = 2000
 COMPARISON_COUNT = 1000
 JUDGEMENT_COUNT = 1000
+
+# The search cases ship beside the code (task 30): each word with the
+# first entry the library search must give, or null with a why.
+_SEARCH_CASES = Path(__file__).resolve().parent / "search_cases.json"
 
 # Every edge of the thresholds, missing scores and KEV, for the priority
 # cases: the CVSS around 6.0, the EPSS around 0.2 and around the two
@@ -75,6 +80,15 @@ _RULE_COMPARISONS = [
 ]
 
 
+def _search_cases():
+    """The search cases of task 30, as they ship: the word and the first
+    entry the library search must give (null with a why when the word has
+    no honest answer)."""
+    data = json.loads(_SEARCH_CASES.read_text(encoding="utf-8"))
+    cases = data.get("cases")
+    return cases if isinstance(cases, list) else []
+
+
 def build(conn):
     """The cases dict; the same snapshot always gives the same file."""
     rng = random.Random(SEED)
@@ -90,6 +104,7 @@ def build(conn):
             "comparisons": _comparison_cases(conn, rng),
             "judgements": _judgement_cases(conn, rng),
         },
+        "search": {"cases": _search_cases()},
     }
 
 

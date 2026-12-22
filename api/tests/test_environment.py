@@ -226,6 +226,94 @@ def test_entity_alias_belongs_to_one(valid):
                for p in check_one(broken))
 
 
+def test_product_alias_belongs_to_one(valid):
+    # a product alias must not clash with an entity id or alias (the
+    # entities are all claimed before any product is read)
+    broken = copy.deepcopy(valid)
+    product(broken, "nginx")["aliases"] = ["web-server"]  # webserver's alias
+    assert any("alias web-server already belongs to webserver" in p
+               for p in check_one(broken))
+
+
+def test_product_own_id_is_not_an_alias(valid):
+    # the Docker and Kubernetes products share their id with an entity
+    # alias; the product's own id is not one of its aliases, so this is
+    # not a problem
+    data, problems = environment.read_files(environment.shipped_dir())
+    assert problems == []
+    assert environment.check(data) == []
+
+
+def test_tag_must_be_a_list(valid):
+    broken = copy.deepcopy(valid)
+    entity(broken, "firewall")["tags"] = "firewall"
+    assert any("tags must be a list" in p for p in check_one(broken))
+
+
+def test_tag_at_most_twelve(valid):
+    broken = copy.deepcopy(valid)
+    entity(broken, "firewall")["tags"] = [f"tag{i}" for i in range(13)]
+    assert any("at most 12 tags" in p for p in check_one(broken))
+
+
+def test_tag_shape(valid):
+    broken = copy.deepcopy(valid)
+    entity(broken, "firewall")["tags"] = ["Too Long Tag Name Here Yes"]
+    assert any("must be 2 to 24 lower case" in p for p in check_one(broken))
+    broken = copy.deepcopy(valid)
+    entity(broken, "firewall")["tags"] = ["a"]  # one character
+    assert any("must be 2 to 24 lower case" in p for p in check_one(broken))
+    broken = copy.deepcopy(valid)
+    entity(broken, "firewall")["tags"] = ["under_score"]  # underscore
+    assert any("must be 2 to 24 lower case" in p for p in check_one(broken))
+
+
+def test_tag_may_use_space_dot_plus_hyphen(valid):
+    # the three punctuation marks and a space are allowed
+    data, problems = environment.read_files(environment.shipped_dir())
+    assert problems == []
+    assert environment.check(data) == []
+    # "palo alto" (a space) is a shipped tag on pan_os
+    assert "palo alto" in product(data, "pan_os")["tags"]
+
+
+def test_tag_repeating_own_name_or_alias_is_an_error(valid):
+    broken = copy.deepcopy(valid)
+    entity(broken, "firewall")["tags"] = ["firewall"]  # its own name
+    assert any("repeats the name or an alias" in p for p in check_one(broken))
+    broken = copy.deepcopy(valid)
+    entity(broken, "firewall")["tags"] = ["packet-filter"]  # its alias
+    assert any("repeats the name or an alias" in p for p in check_one(broken))
+
+
+def test_tag_used_once_is_a_hint_not_an_error(valid):
+    data, problems = environment.read_files(environment.shipped_dir())
+    assert problems == []
+    # a tag used only once is a hint, printed after the "are fine" line
+    hints = environment.tag_hints(data)
+    assert all(hint.startswith("hint: the tag ") for hint in hints)
+    # a tag used twice is not a hint
+    counts = {}
+    for item in data["entities"] + data["products"]:
+        for tag in item.get("tags", []):
+            counts[tag] = counts.get(tag, 0) + 1
+    shared = [tag for tag, n in counts.items() if n > 1]
+    assert shared, "no tag is shared in the shipped data"
+    for hint in hints:
+        tag = hint.split("'")[1]
+        assert counts[tag] == 1
+
+
+def test_tags_and_aliases_are_known_fields(valid):
+    # tags and aliases are accepted on entities and products; an unknown
+    # field is still reported
+    data, problems = environment.read_files(environment.shipped_dir())
+    assert problems == []
+    broken = copy.deepcopy(data)
+    entity(broken, "firewall")["colour"] = "red"
+    assert any("unknown field colour" in p for p in environment.check(broken))
+
+
 def test_entity_product_must_exist_with_this_role(valid):
     broken = copy.deepcopy(valid)
     entity(broken, "firewall")["products"] = ["nginx"]  # nginx is webserver's
@@ -385,6 +473,32 @@ def test_shipped_parsers_are_fine(valid):
     assert all(p["format"] in ("json", "yaml") for p in valid["parsers"])
 
 
+def test_a_cms_asset_still_places_after_the_cms_alias_moved(valid):
+    """The "cms" alias left the webapp entity so the new cms entity can own
+    the id "cms". An old file must still place: a threagile asset of
+    technology "cms" maps to an entity that exists, and the webapp entity
+    still carries the "content-management-system" alias an old file names a
+    CMS by. The move changed no placement."""
+    webapp = entity(valid, "webapp")
+    assert "content-management-system" in webapp.get("aliases", [])
+    assert "cms" not in webapp.get("aliases", []), \
+        "the cms alias must have left the webapp entity"
+    # the new cms entity owns the id "cms"
+    cms = entity(valid, "cms")
+    assert cms["id"] == "cms"
+    # the threagile parser is the one that maps a role to an entity; its
+    # "cms" technology still places into the webapp entity, as it did
+    # before the move, and every role it knows names an entity that exists
+    entity_ids = {item["id"] for item in valid["entities"]}
+    th = parser(valid, "threagile")
+    roles = th["systems"]["roles"]
+    assert roles["cms"] == "webapp"
+    assert roles["cms"] in entity_ids
+    for role, target in roles.items():
+        assert target in entity_ids, \
+            f"threagile maps role {role!r} to {target!r}, no such entity"
+
+
 # ------------------------------------------------- places, does, layouts
 
 def test_places_does_layouts_of_the_shipped_data_are_fine(valid):
@@ -500,6 +614,119 @@ def test_layout_id_used_twice(valid):
     assert any("is used twice" in p for p in check_one(broken))
 
 
+# ------------------------------------------------------------- the start drawing
+
+def test_start_is_checked_on_the_shipped_layouts(valid):
+    """The three kind layouts carry a start; "way in" does not."""
+    by_id = {layout["id"]: layout for layout in valid["layouts"]}
+    assert set(by_id["saas"]["start"]) == {"systems", "uses"}
+    assert "start" in by_id["app"] and "start" in by_id["office"]
+    assert "start" not in by_id["way"]
+
+
+def test_no_database_backup_or_directory_is_linked_straight_to_internet(
+        valid):
+    """The task's rule: in a start drawing, the database, the backup and
+    the user directory are never a direct link of the internet; they sit
+    behind the systems the internet reaches first."""
+    protected = {"database", "backup", "ldap"}
+    for layout in valid["layouts"]:
+        start = layout.get("start")
+        if not start:
+            continue
+        for first, second in start["uses"]:
+            pair = {first, second}
+            if "internet" in pair:
+                other = pair - {"internet"}
+                assert not (other & protected), (
+                    f"{layout['id']}: internet is linked straight to "
+                    f"{other & protected}"
+                )
+
+
+def test_start_system_kind_must_be_an_entity(valid):
+    broken = copy.deepcopy(valid)
+    broken["layouts"][0]["start"]["systems"][0]["kind"] = "not-an-entity"
+    assert any("is not an entity id" in p for p in check_one(broken))
+
+
+def test_start_system_id_must_be_a_lower_case_id(valid):
+    broken = copy.deepcopy(valid)
+    broken["layouts"][0]["start"]["systems"][0]["id"] = "Bad Id"
+    assert any("id must be lower case" in p for p in check_one(broken))
+
+
+def test_start_system_id_cannot_be_internet(valid):
+    broken = copy.deepcopy(valid)
+    broken["layouts"][0]["start"]["systems"].append(
+        {"id": "internet", "kind": "internet", "name": "Internet"}
+    )
+    assert any("internet is fixed" in p for p in check_one(broken))
+
+
+def test_start_system_id_used_twice(valid):
+    broken = copy.deepcopy(valid)
+    first = broken["layouts"][0]["start"]["systems"][0]["id"]
+    broken["layouts"][0]["start"]["systems"].append(
+        {"id": first, "kind": "lb", "name": "Again"}
+    )
+    assert any("is used twice" in p for p in check_one(broken))
+
+
+def test_start_use_must_name_internet_or_a_system_of_the_drawing(valid):
+    broken = copy.deepcopy(valid)
+    broken["layouts"][0]["start"]["uses"].append(["internet", "nowhere"])
+    assert any("is not internet or a system" in p for p in check_one(broken))
+
+
+def test_start_use_drawn_twice_is_a_problem(valid):
+    broken = copy.deepcopy(valid)
+    broken["layouts"][0]["start"]["uses"].append(["internet", "waf"])
+    assert any("is drawn twice" in p for p in check_one(broken))
+
+
+def test_start_must_be_an_object_with_known_fields(valid):
+    broken = copy.deepcopy(valid)
+    broken["layouts"][0]["start"] = []
+    assert any("start must be an object" in p for p in check_one(broken))
+    broken = copy.deepcopy(valid)
+    broken["layouts"][0]["start"]["colour"] = "red"
+    assert any("start has unknown field colour" in p for p in check_one(broken))
+
+
+# ------------------------------------------------------------- order and not_offered
+
+def test_order_must_be_a_number_or_left_out(valid):
+    broken = copy.deepcopy(valid)
+    broken["products"][0]["order"] = "newest"
+    assert any("order must be a number" in p for p in check_one(broken))
+    broken = copy.deepcopy(valid)
+    broken["products"][0]["order"] = True
+    assert any("order must be a number" in p for p in check_one(broken))
+
+
+def test_not_offered_entries_need_a_name_and_a_reason(valid):
+    assert isinstance(valid.get("not_offered"), list)
+    broken = copy.deepcopy(valid)
+    broken["not_offered"][0].pop("reason", None)
+    assert any("needs a reason" in p for p in check_one(broken))
+    broken = copy.deepcopy(valid)
+    broken["not_offered"].append(
+        dict(broken["not_offered"][0])
+    )
+    assert any("is listed twice" in p for p in check_one(broken))
+
+
+def test_not_offered_must_be_a_list_of_known_fields(valid):
+    broken = copy.deepcopy(valid)
+    broken["not_offered"] = "x"
+    assert any("not_offered: must be a JSON list" in p
+               for p in check_one(broken))
+    broken = copy.deepcopy(valid)
+    broken["not_offered"][0]["colour"] = "red"
+    assert any("unknown field colour" in p for p in check_one(broken))
+
+
 def test_missing_places_does_layouts_files(tmp_path):
     # the reader names every file it cannot read; the checker skips what
     # is not there
@@ -565,7 +792,7 @@ def test_check_environment_command_fine(capsys):
     code = main(["check-environment"])
     assert code == 0
     out = capsys.readouterr().out
-    assert "39 entities, 51 products, 16 table rows and 4 parsers are fine" in out
+    assert "51 entities, 155 products, 16 table rows and 4 parsers are fine" in out
 
 
 def test_check_environment_command_broken(tmp_path, capsys):

@@ -646,7 +646,7 @@ def _write_cases(conn, tmp_dir, files, log):
     files[name] = {"bytes": size, "sha256": digest}
     log(f"cases: {len(cases['priorities']['cases'])} priorities, "
         f"{len(cases['versions']['comparisons']) + len(cases['versions']['judgements'])} "
-        "version cases")
+        f"version cases, {len(cases['search']['cases'])} search cases")
 
 
 def _build_index(conn, files):

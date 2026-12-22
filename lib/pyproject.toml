@@ -39,12 +39,14 @@ Issues = "https://github.com/karup/cve_prioritizer_serve/issues"
 where = ["src"]
 
 # The environment data ships with the package: the decision table, the
-# entities and the parsers are read at start and served by the API.
+# entities and the parsers are read at start and served by the API. The
+# search cases ship too: the export writes them into cases.json.
 [tool.setuptools.package-data]
 cveque_lib = [
     "environment/*.json",
     "environment/parsers/*.json",
     "environment/README.md",
+    "search_cases.json",
 ]
 
 [tool.pytest.ini_options]

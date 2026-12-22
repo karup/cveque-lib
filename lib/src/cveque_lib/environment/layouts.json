@@ -5,6 +5,51 @@
   "top": "Internet",
   "use": "I run something like this",
   "by": "kind",
+  "start": {
+   "systems": [
+    {"id": "waf", "kind": "waf", "name": "Web filter (WAF)"},
+    {"id": "lb", "kind": "lb", "name": "Load balancer"},
+    {"id": "webserver", "kind": "webserver", "name": "Web server"},
+    {"id": "webapp", "kind": "webapp", "name": "Web app"},
+    {"id": "signin", "kind": "signin", "name": "Sign-in (IAM)"},
+    {"id": "api", "kind": "api", "name": "API"},
+    {"id": "database", "kind": "database", "name": "Database"},
+    {"id": "cache", "kind": "cache", "name": "Cache"},
+    {"id": "queue", "kind": "queue", "name": "Message queue"},
+    {"id": "storage", "kind": "storage", "name": "File storage"},
+    {"id": "ai", "kind": "ai", "name": "AI service"},
+    {"id": "mail", "kind": "mail", "name": "Email"},
+    {"id": "vpn", "kind": "vpn", "name": "VPN"},
+    {"id": "bastion", "kind": "bastion", "name": "Bastion host"},
+    {"id": "server", "kind": "server", "name": "Server"},
+    {"id": "repo", "kind": "repo", "name": "Code repository"},
+    {"id": "build", "kind": "build", "name": "Build pipeline"},
+    {"id": "registry", "kind": "registry", "name": "Artifact registry"},
+    {"id": "monitor", "kind": "monitor", "name": "Monitoring"},
+    {"id": "backup", "kind": "backup", "name": "Backup"}
+   ],
+   "uses": [
+    ["internet", "waf"],
+    ["waf", "lb"],
+    ["lb", "webserver"],
+    ["webserver", "webapp"],
+    ["webapp", "signin"],
+    ["webapp", "api"],
+    ["webapp", "database"],
+    ["webapp", "cache"],
+    ["webapp", "queue"],
+    ["webapp", "storage"],
+    ["webapp", "ai"],
+    ["webapp", "mail"],
+    ["internet", "vpn"],
+    ["vpn", "bastion"],
+    ["bastion", "server"],
+    ["repo", "build"],
+    ["build", "registry"],
+    ["server", "monitor"],
+    ["server", "backup"]
+   ]
+  },
   "rows": [
    [
     {"name": "Firewall and VPN", "accepts": ["edge"], "size": 2},
@@ -34,6 +79,26 @@
   "top": "Someone uses your app",
   "use": "My app looks like this",
   "by": "kind",
+  "start": {
+   "systems": [
+    {"id": "webserver", "kind": "webserver", "name": "Web server"},
+    {"id": "webapp", "kind": "webapp", "name": "Web app"},
+    {"id": "library", "kind": "library", "name": "Library"},
+    {"id": "runtime", "kind": "runtime", "name": "Language"},
+    {"id": "database", "kind": "database", "name": "Database"},
+    {"id": "signin", "kind": "signin", "name": "Sign-in (IAM)"},
+    {"id": "linux", "kind": "linux", "name": "Linux"}
+   ],
+   "uses": [
+    ["internet", "webserver"],
+    ["webserver", "webapp"],
+    ["webapp", "library"],
+    ["webapp", "runtime"],
+    ["webapp", "database"],
+    ["webapp", "signin"],
+    ["webserver", "linux"]
+   ]
+  },
   "rows": [
    [
     {"name": "Page in the browser", "accepts": ["lib-page"], "size": 1},
@@ -65,6 +130,39 @@
   "top": "Internet",
   "use": "We run something like this",
   "by": "kind",
+  "start": {
+   "systems": [
+    {"id": "firewall", "kind": "firewall", "name": "Firewall"},
+    {"id": "network", "kind": "network", "name": "Network"},
+    {"id": "vpn", "kind": "vpn", "name": "VPN"},
+    {"id": "cms", "kind": "cms", "name": "CMS"},
+    {"id": "mail", "kind": "mail", "name": "Email"},
+    {"id": "windows", "kind": "windows", "name": "Windows"},
+    {"id": "laptop", "kind": "laptop", "name": "Laptops"},
+    {"id": "files", "kind": "files", "name": "File sharing"},
+    {"id": "shop", "kind": "shop", "name": "Business software"},
+    {"id": "desk", "kind": "desk", "name": "Helpdesk"},
+    {"id": "ldap", "kind": "ldap", "name": "User directory"},
+    {"id": "manage", "kind": "manage", "name": "Device management"},
+    {"id": "backup", "kind": "backup", "name": "Backup"}
+   ],
+   "uses": [
+    ["internet", "firewall"],
+    ["firewall", "network"],
+    ["internet", "vpn"],
+    ["vpn", "network"],
+    ["internet", "cms"],
+    ["internet", "mail"],
+    ["network", "windows"],
+    ["network", "laptop"],
+    ["network", "files"],
+    ["network", "shop"],
+    ["network", "desk"],
+    ["network", "ldap"],
+    ["network", "manage"],
+    ["network", "backup"]
+   ]
+  },
   "rows": [
    [
     {"name": "Firewall and VPN", "accepts": ["edge"], "size": 2},

@@ -3,6 +3,190 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: the second review round (cpe coverage, the two lists, the start drawings), 2026-12-22
+
+A reviewer ran the check-products lists and found eight things: the Cisco
+ASA, Joomla and Zoom cpe names were still missing; the check's word index
+missed them; two lists of uncovered names and a file-wide `not_offered`
+were needed; about 20 products were to be added; the distributions still
+carried a cpe; the "covers" column summed instead of counting different
+CVEs; the Windows releases had no order; "python library" found the wrong
+entry; and each kind layout needed a start drawing. This rework answers
+each. The product table is the reviewer's finding with what was done; the
+security and code tables are my own reviews. Every finding was checked
+against the code, measured on the real snapshot or run.
+
+### Product (the reviewer's findings, and the fix)
+
+| Severity | Finding | Result |
+|---|---|---|
+| High | Cisco ASA had only `cisco:asa` (8); `cisco:adaptive_security_appliance_software` (356) and `cisco:adaptive_security_appliance` (44), `joomla:joomla!` (340) and the today's Zoom names were missing | Added. Cisco ASA covers both adaptive names; Joomla covers `joomla!`; Zoom covers rooms (109), meetings, workplace, workplace_desktop and rooms_controller, and its SDK and virtual-desktop names go into `cpe_not` with a reason |
+| High | The candidate index was whole words, so "joomla!" was never compared with "joomla"; add two lists (the KEV names of the last two years, the 60 with the most CVEs published) and a file-wide `not_offered` | Fixed. The index meets every name of one vendor, letters and digits only. Both lists are part of "clean": 1544 KEV names and the top 60, every one decided by a product, a `cpe_not` or `not_offered`. `not_offered` holds 506 entries: a vendor-wide prefix for a vendor this page does not offer (`qualcomm:`), a targeted entry for the rest; 0 undecided |
+| Item 3 | Add about 20 products | Added 20 (Linux kernel, iPad, Thunderbird, FortiProxy, SimpleHelp, PaperCut, BeyondTrust Remote Support, N-central, VMware Cloud Foundation, Cisco Secure Email, UniFi OS, TeamCity, ColdFusion, Mattermost, ImageMagick, FFmpeg, Open WebUI, Adobe Experience Manager, AIX, FreeRDP); Microsoft 365, Excel and Word went into Office. Every cpe checked against the snapshot; the kernel version-lookup naming is data-driven (`Places.product_name` reads the KEV/CVE fields, not the products list) and keeps working |
+| Medium | Rocky Linux and Amazon Linux still had a cpe with 1 and 2 CVEs; a person with Amazon Linux must never read "nothing found" | Removed. They carry no cpe, so the page says "not looked up"; Ubuntu, Debian and Alpine already carried none. RHEL keeps its cpes: 3623 different CVEs, so it is not a false negative |
+| Low | "covers" summed the names (BIG-IP 3,851, RHEL 10,913) instead of counting different CVEs | Fixed. `covered_total` is the number of different CVEs (BIG-IP 756, RHEL 3,623) and the tenth is compared with that number |
+| Low | Windows releases newest first via an `order` field | Added. `order` is an optional number, a tie-break only; the 14 Windows products carry it and the search shows them newest first |
+| Low | "python library" found fastapi; a person expects the library entity | Fixed. A whole-query phrase equal to a term lifts the entry's rank, so the Library entity (tagged "python library") comes first; the other multi-word cases are unchanged |
+| New | A start drawing for each kind layout | Added for saas, app and company; the way layout has none. The checker tests the ids, the kinds, the double links and the links to a system not in the drawing; no database, backup or directory is linked straight to the internet |
+
+### Security (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| Info | `not_offered` and `start` must not leak or guess | `not_offered` is read only by `check-products` (a command for people), never served and never in the priority; it holds only cpe names and reasons, no user list, no path. `start` is a drawing of entity kinds, no data a user submitted |
+| Info | The two lists must not pull in user data | They are computed from the snapshot's own cves/affects/kev tables (which cpe names have a KEV CVE or many published CVEs); no user list, no path, no setting; the command reads the snapshot read-only, no network |
+| Info | `order` and the search must not become a back door into the priority | `prioritize` never sees the environment; `order` is a tie-break in the search and changes no priority, no placement and no overview number (the week, month and year totals, counts and every priority are identical before and after) |
+
+### Code (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| Medium | The distinct-CVE count could be slow on the real snapshot | Measured: the whole check-products run is about 4 s (the distinct counts 0.1 s, the two lists about 2 s each); the affects table is keyed on product, so each count uses the index |
+| Low | A too-broad `not_offered` prefix could hide a real product | A name a product covers is decided as covered before `not_offered` is consulted, and the command still lists every covered name's count, so a person sees what is covered and what was decided on purpose |
+| Low | The start checker could miss a bad drawing | It tests every system id (lower case, unique, not "internet"), every kind (an entity id), every link (internet or a system of the drawing) and double links; a test breaks each and checks the checker names it |
+| Low | The new products' tags could steal a generic query from an entity | Found while testing: open_webui's bare "ai" tag outranked the ai entity; changed to "chatbot". All 119 search cases pass |
+
+### Checks
+
+- The suites: library 569, API 370, 939 together, all pass. No network in
+  any test. The checkers are clean: "51 entities, 155 products, 16 table
+  rows and 4 parsers are fine" and "155 products, every cpe name decided,
+  are fine", with the two lists "1544 names, 1544 decided" and "60 names,
+  60 decided".
+- The export runs on the real snapshot: 718 files, about 693 MB, about
+  34 s; `cases.json` carries the 2,000 priorities, 2,000 version cases and
+  the 119 search cases.
+- The overviews (week, month, year) against the baseline: the totals, the
+  counts, the priorities and the CVE set are identical. Twelve `kind`
+  labels in the year view changed, each a new product placing its own CVEs
+  (ColdFusion to language, BeyondTrust to its role, PaperCut to shop,
+  SimpleHelp to desk). Every priority and every number is unchanged.
+- The recorded fixture was re-recorded (the environment data legitimately
+  changed `GET /environment`); the replay test passes.
+
+### Maintainer check
+
+- 939 tests pass in a separate run, both checkers are clean on the real snapshot. The products went through three rounds: the first list matched the wrong names (Windows 76 CVEs, Cisco ASA 8).
+- 17 products were looked up with real versions.
+
+| Severity | Finding | Result |
+|---|---|---|
+| High | Microsoft Office has more than 10 names, the limit of one system in a lookup: choosing it fails the whole request | Open, next change |
+| High | "update to" ignores ranges with an inclusive end: MySQL 8.0.34 gets 8.0.43, which repairs 2 of 220 | Open, next change |
+| Medium | macOS also uses the old name mac_os_x: 60 CVEs that no update repairs | Open, next change |
+
+## Unreleased: the environment rework (task 30, after the review), 2026-12-22
+
+A reviewer rejected task 30 part A with nine findings: the products did not
+use the cpe names NVD writes today and there was no way to check a product's
+cpe coverage, the search did not lower the query, the cases recorded the
+code's output instead of a person's expectation, the word rules and the
+tie-break were wrong, the roles and the tags were not right, and the contract
+was not updated. This rework answers each. The product table below is the
+reviewer's finding with what was done about it; the security and code tables
+are my own reviews of the rework. Every finding was checked against the code,
+measured on the real snapshot or run.
+
+### Product (the reviewer's findings, and the fix)
+
+| Severity | Finding | Result |
+|---|---|---|
+| High | The products must use the cpe names NVD uses today, never guessed | Every cpe was verified against the snapshot's product table, never guessed. Windows is one product per release in use (14: Windows 10 and 11, Windows Server 2012 to 2025). About 22 products were added (Cisco Secure Firewall, SonicWall SMA, Edge, Firefox, Safari, macOS, iPhone, Android, Cisco IOS, FortiManager, MOVEit, Joomla, Entra ID, Express, npm, pip, Helm, OpenSSH, ManageEngine ServiceDesk Plus, Zoom, Teams, Oracle E-Business Suite) and the NetScaler, Magento, Zimbra, IIS, SharePoint, Office, SAP, .NET, Ivanti and Active Directory cpes corrected. Rocky Linux and Amazon Linux stay; the products under 5 CVEs (Rocky Linux 1, Amazon Linux 2, Flask 4, FastAPI 1) are noted by check-products: NVD tracks a distribution or a small framework under a cpe but holds only a few CVEs for it, so a lookup says little, and that is honest |
+| High | A `check-products` command listing each product's cpe names with counts and every similar uncovered name | Built: `python -m cveque_lib check-products`. For every product it lists the cpe names and the CVEs each holds, and every similar snapshot name that no product covers and no `cpe_not` decides, when the name holds more than a tenth of the covered total. The logic is tested on a small made-up snapshot (16 tests). Clean on the real snapshot: "135 products, every cpe name decided, are fine" |
+| High | `search(data, "Okta")` and `"WAF"` must find their entries | The query is lower cased before it matches; tested |
+| Medium | The cases must state a person's expectation, not the code's output; the tie-break, the bracketed names and the cloud words | `search_cases.json` regenerated, 119 words. Within one rank the entities come first, except a product whose own name or alias equals the whole query; text in brackets in a name is a name of its own ("Web filter (WAF)" is found by "waf"); aws, azure, cloud and cisco use a new `any` form (all ids among the first 8); the cloud products carry honest `cloud` tags |
+| Medium | "netw" must find SAP NetWeaver and "conn" Ivanti Connect Secure, but "ai" and "ad" must not find Email or Load balancer, and "server" must not be in "fileserver" | The word-start rule matches the beginning of a whole word inside a term, never a part inside a word; tested both ways |
+| Medium | Words may match different fields of one entry ("git self-hosted") | Every word must match the entry, but the words may match in different fields of it; tested |
+| Medium | The roles: FortiWeb to waf, Ivanti Connect Secure and SonicWall SMA to vpn, n8n to build, PaperCut out, the shop entity renamed, `linux` out of the office and shop goes_with | FortiWeb is a waf, Ivanti Connect Secure and SonicWall SMA are vpn, n8n is a build tool; PaperCut was removed (no defensible role and no cpe worth keeping); the shop entity is "Business software" (the 24-character name limit does not fit "Business software (ERP, shop)"); `linux` left the office and shop goes_with; SharePoint's role is wiki, because it is a document wiki and collaboration site, not raw file storage; the 12 new entities' goes_with were audited |
+| Medium | The 39 older entities need 3 to 8 tags each, spaces not hyphens | Every older entity now carries 3 to 8 tags, written with spaces because that is what people type; the search treats a hyphen or a dot in the query as a space, so "site-to-site" finds "site to site" (tested) |
+| Low | `docs/api-contract.md` may document `tags`, product `aliases` and `cpe_not` | The contract defers the entity and product fields to `environment/README.md` (its own line says so), so the three fields are documented there and `cpe_not` was added. The contract itself is unchanged, as its pointer and the repository rule ask |
+
+### Security (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| Info | check-products must not guess or leak | It opens the snapshot read-only and reads only the shipped data; it prints the cpe names and counts the data already holds, no user list, no path, no setting; no network |
+| Info | The search must not leak or guess | A query that matches nothing finds nothing; the search reads only the shipped names, aliases and tags, never a user list, a path or a setting; no network, no snapshot |
+| Info | The tags and aliases must not become a back door into the priority | `prioritize` never sees the environment; the overview reaches it only through `Places`, which reads the cpe, the name and the role, never a tag or an alias. A test strips every `tags` and `aliases` field and rebuilds the overview: the counts and every priority are the same |
+| Info | `cpe_not` must not hide a real gap | A name in `cpe_not` must carry a reason, and the command still lists every covered cpe's count, so a person sees what is covered and what was decided on purpose |
+
+### Code (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| Medium | The first check-products similarity rule was too loose (any shared token) and flagged hundreds of names | Tightened: similar means the same product part under any vendor, or the same vendor with a prefix of at least four characters, the same first two words, or at least two shared words; a name any product covers or any product omits is never flagged. From 244 candidates down to a clean list |
+| Low | The search tie-break first put the products before the entities, which the task reverses | Fixed: within one rank the entities come before the products, except a product whose own name or alias equals the whole query (the concrete thing a person meant, "Active Directory" for "active directory") |
+| Low | A hyphenated query did not find a space-tagged entry ("site-to-site" found nothing) | Found while reviewing MEDIUM 8 and fixed: the query word is also tried with its hyphens and dots as spaces, so "site-to-site" finds "site to site"; an exact hyphenated name like "pan-os" keeps its equal rank. Tested |
+| Low | The check-products logic and the cms alias move had no test of their own | Added: 16 tests for check-products on a made-up snapshot, and a test that the cms alias move left the old files placing (threagile "cms" still maps to webapp, webapp keeps "content-management-system", every role target is an entity that exists) |
+| Info | The recorded fixture had to be re-recorded as the environment data changed | The entities grew (tags on the older entities, the reworked products), so `GET /environment`'s ETag and body changed legitimately; re-recorded with `tools/record_responses.py` and the replay test passes |
+
+### Checks
+
+- The suites: library 556 pass, API 358 pass, 914 together. No network in
+  any test. The checkers are clean: "51 entities, 135 products, 16 table
+  rows and 4 parsers are fine" and "135 products, every cpe name decided,
+  are fine".
+- The export runs on the real snapshot; `cases.json` carries 2,000
+  priorities, 2,000 version cases and 119 search cases.
+- The before/after overview comparison (week, month, year) against the
+  baseline: the summary numbers and the CVE set are identical. Ten kind
+  labels in the year view changed, each a direct result of a required role
+  correction or a new product: four laptop to browser (the Safari and Edge
+  CVEs), three ai to build (n8n and Langflow), server to manage, balancer
+  to edge, cms to repo. Every priority and every number is unchanged.
+
+## Unreleased: the environment grew and the search box (task 30), 2026-12-22
+
+The environment data grew (12 new entities, 51 new products, an optional
+`tags` field on both, unique product `aliases`) and a library search
+function arrived (`lib.search.search`) with 119 cases exported in
+`cases.json`. Self-review by the developer who wrote the code, from the
+three seats; every finding below was checked against the code, measured
+on the real snapshot or run.
+
+### Product (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| Info | The 12 new entities and 51 new products must not change an existing answer | Verified on the real snapshot: the three overviews (week, month, year) computed with the new data are identical to the baseline computed with the old data, summary numbers, every `first` entry's priority, kind, way, name, can and weakness, and the dots all the same (0 field differences). The new products only steal placement on an exact name or cpe match, and none did |
+| Low | The "cms" alias had to leave the webapp entity so the new cms entity can own the id "cms" | Reported as a departure: webapp keeps its other aliases (`web-application`, `web-app`, `content-management-system`, `application-server`, `app-server`); only `cms` moved, to the new entity that owns the id |
+| Low | Six search words have no honest answer (gcp, npm, pip, ssh, centos, helm) | Left unanswered on purpose, each with a why in `search_cases.json`: no Google Cloud, npm, pip, SSH, CentOS or Helm entry exists in the data. "pip" is also not a whole word of "build-pipeline", so it must not match it |
+| Info | The product ids must not clash with entity ids | The Windows product got the id `ms_windows` (name "Windows") because the entity "windows" owns the id "windows"; the Windows Server product is `windows_server` |
+| Info | "java" cannot be a tag on the Java product (it repeats its name), "k8s" is already the cluster entity's alias, "esxi" is redundant with the ESXi product name | Noted as departures: those tags were left off for that reason |
+
+### Security (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| Info | The search must not leak or guess | A query that matches nothing finds nothing (`search` returns `[]`); the function reads only the shipped environment data (names, aliases, tags), never a user list, a path or a setting; no network, no snapshot |
+| Info | The tags must not become a back door into the priority | `prioritize` never sees the environment; the overview reaches it only through `Places`, which reads the cpe, the name and the role, never a tag or an alias. A test strips every `tags` and `aliases` field and rebuilds the overview: the counts and every priority are the same |
+| Info | No secrets, no user CVE lists | The new code logs nothing about users; `check-environment` prints only the data's own hints; the export holds only public data |
+
+### Code (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| Medium | The product alias check could have false-flagged the Docker and Kubernetes products, which share their id with an entity alias | Found mid-task: the first version counted the product's own id as one of its aliases, so `docker` and `kubernetes` failed. Fixed: the product's own id is not one of its aliases; only the `aliases` field is checked against the names (entity ids and aliases, then earlier product aliases). The checker is clean (51 entities, 102 products) |
+| Low | "pip" falsely found "Build pipeline" through "pip" inside "pipeline" | Found in the search run: the word-start rule now requires whole words (no letter or digit before or after), so "pip" is not a word of "build-pipeline", "ai" is not in "email", "ad" is not in "load" |
+| Low | One typing error had to allow a swapped pair ("ubunut" for "ubuntu") | The first version used plain Levenshtein, which counts a swap as two edits. Fixed: the error rule is Damerau-Levenshtein within one step (a wrong letter, a missing or extra letter, or two neighbours swapped), rows kept to two so a long text costs little |
+| Low | The search tie-break needed a fixed order | Fixed: within one rank, a name match before an alias match before a tag match; then a product before an entity; then the name. This fixes sso to signin, git to repo, ai to ai, browser to browser, cms to cms, vpn to vpn, framework to library, python to python, docker to Docker, kubernetes to Kubernetes |
+| Info | The recorded-response fixture had to be re-recorded twice | The environment data changed twice (the entities and products, then the tag fixes), so `GET /environment`'s ETag and body changed legitimately; the fixture was re-recorded with `tools/record_responses.py` and the replay test passes |
+
+### Checks
+
+- The suites: library 535 pass in 11.38 s, API 357 pass in 9.19 s, both
+  together 892 pass in 20.60 s (the together run sits at the 20 s limit
+  as it did at task 25; the 19 tests added here are not among the slowest).
+  No network in any test. The checker is clean: "51 entities, 102 products,
+  16 table rows and 4 parsers are fine", exit 0, with 59 single-use tag
+  hints printed after the line (a hint is not an error).
+- The export runs on the real snapshot (451,456 CVEs, 112,897 products):
+  718 files, 693,156,507 bytes, 35.2 s; `cases.json` carries 2,000
+  priorities, 2,000 version cases and 119 search cases.
+- The before/after overview comparison (week, month, year) against the
+  baseline: identical, 0 differences in the summary numbers, the `first`
+  entries and the dots.
+
 ## Unreleased: the new name (task 25), 2026-12-22
 
 The rename: the product is CVEQue; the library package is `cveque_lib`

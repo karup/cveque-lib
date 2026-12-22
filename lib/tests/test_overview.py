@@ -7,6 +7,7 @@ up here. Nothing here names a plugin: the packages come from records of
 any source, the weakness from the fact "weakness" of any manifest.
 """
 
+import copy
 import json
 import sqlite3
 
@@ -625,3 +626,41 @@ def test_operations_knows_the_overview():
 def test_a_cvss_2_vector_gives_no_way():
     """CVSS 2 does not say whether someone has to click: no guess."""
     assert overview.way_of({"vector": "AV:N/AC:L/Au:N/C:P/I:P/A:P"}) == "none"
+
+
+# ---------------------------------------------------------------- tags and aliases
+
+
+def _strip_tags_and_aliases(env_data):
+    """A copy of the environment data with every `tags` and `aliases`
+    field removed, entities and products alike."""
+    stripped = copy.deepcopy(env_data)
+    for key in ("entities", "products"):
+        for item in stripped.get(key, []):
+            if isinstance(item, dict):
+                item.pop("tags", None)
+                item.pop("aliases", None)
+    return stripped
+
+
+def test_tags_and_aliases_influence_no_priority(db):
+    """The task's rule: tags and aliases are what a person types or how a
+    team groups things; they change no priority. The overview's priority
+    comes from `prioritize`, which never sees the environment, and the
+    environment reaches the overview only through `Places`, which reads
+    the cpe, the name and the role, never a tag or an alias. So the
+    counts and every priority are the same with and without them."""
+    env_data = environment.load_environment()
+    places, does = overview.from_environment(env_data)
+    with_tags = overview.compute_period(db, "week", places=places, does=does)
+
+    stripped = _strip_tags_and_aliases(env_data)
+    places2, does2 = overview.from_environment(stripped)
+    without = overview.compute_period(db, "week", places=places2, does=does2)
+
+    assert with_tags["counts"] == without["counts"]
+    assert [e["priority"] for e in with_tags["first"]] == [
+        e["priority"] for e in without["first"]
+    ]
+    # the placement is the same too: Places never reads a tag or an alias
+    assert with_tags["first"] == without["first"]

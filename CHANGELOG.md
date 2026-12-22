@@ -9,6 +9,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The environment grew: 12 new entities (AI service, Browser, Calls, CMS,
+  Helpdesk, Files, Manage, Network, Office, Phone, Shop, Windows) and 84
+  new products, for 51 entities and 135 products in all. The products use
+  the cpe names NVD writes today, each checked against the snapshot's
+  product table and never guessed; the Windows line is one product per
+  release in use (Windows 10 and 11, Windows Server 2012 to 2025), and the
+  products with no snapshot match are left out. Every older entity also
+  gained tags. Entities and products carry an optional `tags` field: what a
+  person types or how a team groups things, at most 12 each, no marketing
+  words; a tag that repeats the entry's own name or an alias is an error,
+  a tag used only once is a hint. A product's `aliases` are unique across
+  entities and products. Tags and aliases change no priority.
+- `python -m cveque_lib check-products` reads the snapshot and, for every
+  product, lists its cpe names with the CVEs each holds and every similar
+  name no product covers yet; a product may decide such a name on purpose
+  in a new `cpe_not` field (the cpe and the reason). The command is clean
+  when every similar name is covered by some product or named in a
+  `cpe_not`; the list is global, one product omitting a name decides it
+  for all. A product covering under 5 CVEs is a note, never a failure.
+- The search box of the environment: `lib.search.search(data, query)`
+  finds an entity or a product by a name, an alias or a tag. The query is
+  lower cased, and text in brackets in a name counts as a name of its own
+  ("Web filter (WAF)" is found by "waf"). The rules, each better than the
+  one after it: equal, then at the beginning, then at the beginning of a
+  whole word inside one, then one typing error from five letters on,
+  ranked last. A part inside a word never counts, so "ai" is not in
+  "email" and "ad" is not in "load"; several words must all match, but
+  they may match in different fields of one entry ("git self-hosted").
+  Within one rank a product whose own name or alias is equal to the whole
+  query comes first (the concrete thing a person meant); then the
+  entities, a name before an alias before a tag; then the other products;
+  then the name. `cases.json` gained a `search` section: 119 words, each
+  with the first entry the search must give, a list that must all be among
+  the first 8 (for a word several products legitimately match), or null
+  with a why when the word has no honest answer.
 - One command to start: `python start.py` makes `.venv`, installs the
   packages (the core from `../CVE_Prioritizer` when that folder exists,
   else from the address in the README), and starts the server with the
@@ -129,9 +164,54 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `GET /api/v1/environment` serves the CISA decision table and building
   blocks, with an ETag and 304 revalidation; the data ships in the package
   and is checked by `python -m cve_prioritizer_lib check-environment`.
+- The environment grew again, for 51 entities and 155 products: the cpe
+  names the first round missed were added (Cisco ASA now covers
+  `cisco:adaptive_security_appliance_software` and
+  `cisco:adaptive_security_appliance`; Joomla covers `joomla:joomla!`;
+  Zoom covers its rooms, meetings, workplace and controller names), and
+  about 20 products were added (Linux kernel, iPad, Thunderbird,
+  FortiProxy, SimpleHelp, PaperCut, BeyondTrust Remote Support, N-central,
+  VMware Cloud Foundation, Cisco Secure Email, UniFi OS, TeamCity,
+  ColdFusion, Mattermost, ImageMagick, FFmpeg, Open WebUI, Adobe
+  Experience Manager, AIX, FreeRDP); Microsoft 365, Excel and Word went
+  into the Office product. Every cpe was checked against the snapshot.
+- `entities.json` gained a file-wide `not_offered`: `{"name", "reason"}`
+  entries for a cpe name no product offers, a `name` being a prefix of a cpe
+  id (`"qualcomm:"` a whole vendor, `"hikvision:ds-2cd"` a beginning). It is
+  read only by `check-products`, never served.
+- A product may carry `order`, an optional number, a tie-break only: a
+  consumer shows the releases of one product (the Windows releases) newest
+  first with it, used only when everything else is equal. It changes no
+  priority and no placement.
+- A kind layout (`saas`, `app`, `office`) may carry `start`, a small drawing
+  of the way in and the dependencies: `{"systems": [{"id", "kind", "name"}],
+  "uses": [["internet", "lb"], …]}`. `kind` is an entity id, `"internet"` is
+  fixed and not listed. The checker tests the ids, the kinds, the double
+  links and the links to a system not in the drawing; the database, the
+  backup and the user directory are never linked straight to the internet.
+  It goes out with the layouts in `GET /environment` and in the export. The
+  `way` layout has no `start`.
 
 ### Changed
 
+- `check-products` counts the **different** CVEs a product covers, not the
+  sum of its cpe names (BIG-IP is 756, not 3,851; RHEL 3,623, not 10,913),
+  and compares the tenth with that number. Its candidate index meets the
+  names of one vendor whatever the punctuation ("joomla!" and "joomla",
+  letters and digits only), so a punctuated variant is no longer missed.
+  Two lists are part of "clean": every cpe name with a CVE CISA added to
+  its known exploited list in the last two years, and the 60 names with the
+  most CVEs published in the last two years; each is decided by a product,
+  a `cpe_not` or the file-wide `not_offered`.
+- The search finds the entity for a whole-query phrase: "python library"
+  finds the Library entity (tagged "python library") ahead of a product
+  that carries "python" and "library" as two tags. A product's `order` is
+  a tie-break, used when the rank, the group and the field are equal, so
+  the Windows releases come newest first.
+- The distributions (Rocky Linux, Amazon Linux) carry no cpe, so the page
+  says "not looked up" rather than "nothing found"; a person with Amazon
+  Linux never reads that there is nothing. Ubuntu, Debian and Alpine
+  already carried none.
 - The name: the product is **CVEQue**. The library package is
   `cveque_lib` (distribution `cveque-lib`, command
   `python -m cveque_lib`), the API package is `cveque_api`
@@ -173,6 +253,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The `check-products` candidate index was built from whole words, so a
+  punctuated cpe name ("joomla!") was never compared with the covered one
+  ("joomla") and the Cisco ASA and Joomla cpe names the reviewer listed
+  were missed; the index now meets every name of one vendor, letters and
+  digits only.
+- "python library" found the FastAPI product first; a person expects the
+  Library entity, which the whole-query phrase now finds.
 - Wrong types no longer raise `AttributeError` when the library is used
   directly: `lib.cve(5)` and a `limit` that is not a number answer
   `LibraryError("validation", ...)`, like every operation field already
