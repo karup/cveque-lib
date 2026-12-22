@@ -2,13 +2,17 @@
 
 The shipped files live next to this module, in ``environment/``: the CISA
 decision table (``decision.json``), the entities, products and weakness
-groups (``entities.json``) and the file parsers (``parsers/*.json``).
+groups (``entities.json``), the file parsers (``parsers/*.json``), the
+kinds and jobs a product or package can be (``places.json``), the plain
+words a weakness allows (``does.json``) and the layouts of the first page
+(``layouts.json``).
 
 ``load_environment()`` reads and checks them once at start; a mistake in a
 shipped file stops the start with a clear message. ``check(data)`` holds
-every rule of the prototype's ``check.mjs``, all problems at once, and never
-raises for odd input. ``version(data)`` gives a version text of the data; the
-API turns that into the ``ETag`` of ``GET /environment``.
+every rule of the prototype's ``check.mjs`` plus the rules of the places,
+does and layouts files, all problems at once, and never raises for odd
+input. ``version(data)`` gives a version text of the data; the API turns
+that into the ``ETag`` of ``GET /environment``.
 """
 
 import hashlib
@@ -33,9 +37,15 @@ PRODUCT_KEYS = frozenset({"id", "name", "role", "image", "traits", "goes_with", 
 STOPS_KEYS = frozenset({"target_answers_web", "weakness", "why"})
 
 _ID_RE = re.compile(r"[a-z][a-z0-9_]{1,23}")
+# Kind and job ids may hold hyphens ("lib-frame"); they are semantic names,
+# not the entity ids above.
+_KIND_JOB_ID_RE = re.compile(r"[a-z][a-z0-9_]*(?:-[a-z0-9_]+)*")
 _ICON_RE = re.compile(r"[MmLlHhVvCcSsQqAaZz0-9 .,\-]+")
 _IMAGE_RE = re.compile(r"[a-z0-9][a-z0-9.\-]*")
 _CPE_RE = re.compile(r"[a-z0-9_.\-]+:[a-z0-9_.\-]+")
+
+# The way values GET /overview answers with; a "way" layout accepts these.
+WAY_VALUES = ("direct", "account", "click", "open", "near", "in", "none")
 
 # A plain path: letters, digits, "_" "-" "." and "*", or the one token "@key".
 _PATH_CHARS = frozenset(
@@ -122,6 +132,12 @@ def read_files(folder):
         entities_file = {}
     elif entities_file is None:
         entities_file = {}
+    places = _read_object(folder / "places.json", problems)
+    does = _read_object(folder / "does.json", problems)
+    layouts = _read_json(folder / "layouts.json", problems)
+    if layouts is not None and not isinstance(layouts, list):
+        problems.append("layouts.json: must be a JSON list")
+        layouts = None
     parsers = []
     parsers_dir = folder / "parsers"
     if parsers_dir.is_dir():
@@ -137,8 +153,20 @@ def read_files(folder):
         "entities": entities_file.get("entities"),
         "products": entities_file.get("products"),
         "parsers": parsers,
+        "places": places,
+        "does": does,
+        "layouts": layouts,
     }
     return data, problems
+
+
+def _read_object(path, problems):
+    """One JSON file that must hold an object; None when it cannot."""
+    value = _read_json(path, problems)
+    if value is not None and not isinstance(value, dict):
+        problems.append(f"{path.name}: must be a JSON object")
+        return None
+    return value
 
 
 def check(data):
@@ -153,6 +181,9 @@ def check(data):
     products = _list_of(data.get("products"))
     _check_entities(entities, products, data.get("weakness_groups"), problems)
     _check_parsers(_list_of(data.get("parsers")), problems)
+    kind_ids, job_ids = _check_places(data.get("places"), problems)
+    _check_does(data.get("does"), problems)
+    _check_layouts(data.get("layouts"), kind_ids, job_ids, problems)
     return problems
 
 
@@ -571,6 +602,211 @@ def _check_parsers(parsers, problems):
                                 f"{where}: links[{link_index}].{field}",
                                 problems,
                             )
+
+
+# --------------------------------------------------------------- places
+
+def _check_pattern_list(patterns, where, problems):
+    """A non-empty list of regexes, every one of them compiling."""
+    if not isinstance(patterns, list) or not patterns:
+        problems.append(f"{where}: patterns must be a non-empty list")
+        return
+    for pattern in patterns:
+        if not isinstance(pattern, str) or not pattern:
+            problems.append(f"{where}: patterns must be non-empty text")
+            continue
+        try:
+            re.compile(pattern, re.I)
+        except re.error:
+            problems.append(f"{where}: a pattern does not compile")
+
+
+def _check_table_rows(rows, where, problems):
+    """The kinds or the jobs list: ids, names and compiling patterns.
+    Returns the ids found."""
+    ids = set()
+    for index, row in enumerate(_list_of(rows)):
+        row = _dict_of(row)
+        label = f"{where} {index}"
+        row_id = row.get("id")
+        if not (isinstance(row_id, str)
+                and _KIND_JOB_ID_RE.fullmatch(row_id)
+                and len(row_id) <= 24):
+            problems.append(
+                f"{label}: id must be lower case letters, digits, _ or -"
+            )
+            continue
+        if row_id in ids:
+            problems.append(f"{label}: id {row_id} is used twice")
+            continue
+        ids.add(row_id)
+        for key in row:
+            if key not in ("id", "name", "patterns"):
+                problems.append(f"{label}: unknown field {key}")
+        if not _text(row.get("name"), 40):
+            problems.append(f"{label}: name must be a short text")
+        _check_pattern_list(row.get("patterns"), label, problems)
+    return ids
+
+
+def _check_places(places, problems):
+    """places.json: the kinds, the jobs, the role map and the name
+    exceptions. Returns the (kind ids, job ids) the layouts can use."""
+    if places is None:
+        return set(), set()
+    if not isinstance(places, dict):
+        problems.append("places: must be a JSON object")
+        return set(), set()
+    for key in places:
+        if key not in ("kinds", "jobs", "roles", "names"):
+            problems.append(f"places: unknown field {key}")
+    kind_ids = _check_table_rows(places.get("kinds"), "places kind", problems)
+    job_ids = _check_table_rows(places.get("jobs"), "places job", problems)
+    for row_id in sorted(kind_ids & job_ids):
+        problems.append(f"places: {row_id} is both a kind and a job")
+    roles = places.get("roles")
+    if not isinstance(roles, dict):
+        problems.append("places: roles must be an object")
+    else:
+        for role, kind in roles.items():
+            if not isinstance(role, str) or not role:
+                problems.append("places: roles must have text keys")
+            elif kind not in kind_ids:
+                problems.append(
+                    f"places: role {role} maps to unknown kind {kind!r}"
+                )
+    names = places.get("names")
+    if not isinstance(names, dict):
+        problems.append("places: names must be an object")
+    else:
+        for key, value in names.items():
+            if not isinstance(key, str) or not key.strip():
+                problems.append("places: names keys must be non-empty text")
+            if not _text(value, 100):
+                problems.append(
+                    f"places: the name for {key!r} must be a short text"
+                )
+    return kind_ids, job_ids
+
+
+def _check_does(does, problems):
+    """does.json: weakness numbers to the plain words they allow."""
+    if does is None:
+        return
+    if not isinstance(does, dict):
+        problems.append("does: must be a JSON object")
+        return
+    for key, value in does.items():
+        if not isinstance(key, str) or not key.isdigit():
+            problems.append(f"does: key {key!r} must be a CWE number")
+        if not _text(value, 200):
+            problems.append(
+                f"does: the words for {key!r} must be a short text"
+            )
+
+
+# --------------------------------------------------------------- layouts
+
+def _check_layouts(layouts, kind_ids, job_ids, problems):
+    """layouts.json: the pictures of a typical setup. Every value an
+    accepts names must exist, and in one layout it belongs to one place
+    only."""
+    if layouts is None:
+        return
+    if not isinstance(layouts, list):
+        problems.append("layouts: must be a JSON list")
+        return
+    usable_kinds = kind_ids | job_ids | {"lib"}
+    seen_ids = set()
+    for index, layout in enumerate(layouts):
+        layout = _dict_of(layout)
+        label = f"layout {index}"
+        layout_id = layout.get("id")
+        if not (isinstance(layout_id, str) and _ID_RE.fullmatch(layout_id)):
+            problems.append(
+                f"{label}: id must be lower case letters, digits and _"
+            )
+        elif layout_id in seen_ids:
+            problems.append(f"{label}: id {layout_id} is used twice")
+        else:
+            seen_ids.add(layout_id)
+        for key in layout:
+            if key not in ("id", "name", "top", "use", "by", "rows"):
+                problems.append(f"{label}: unknown field {key}")
+        if not _text(layout.get("name"), 40):
+            problems.append(f"{label}: name must be a short text")
+        if not _text(layout.get("top"), 100):
+            problems.append(f"{label}: top must be a short text")
+        use = layout.get("use")
+        if use is not None and not _text(use, 100):
+            problems.append(f"{label}: use must be null or a short text")
+        by = layout.get("by")
+        if by not in ("kind", "way"):
+            problems.append(f"{label}: by must be kind or way")
+            continue  # the accepts cannot be checked without it
+        allowed = usable_kinds if by == "kind" else set(WAY_VALUES)
+        rows = layout.get("rows")
+        if not isinstance(rows, list) or not rows:
+            problems.append(f"{label}: rows must be a non-empty list")
+            continue
+        seen_values = set()
+        for row_index, row in enumerate(rows):
+            row_label = f"{label} row {row_index}"
+            if not isinstance(row, list) or not row:
+                problems.append(f"{row_label}: must be a non-empty list")
+                continue
+            for cell_index, cell in enumerate(row):
+                cell = _dict_of(cell)
+                cell_label = f"{row_label} cell {cell_index}"
+                for key in cell:
+                    if key not in ("name", "accepts", "size"):
+                        problems.append(f"{cell_label}: unknown field {key}")
+                if not _text(cell.get("name"), 100):
+                    problems.append(f"{cell_label}: name must be a short text")
+                size = cell.get("size")
+                if (
+                    not isinstance(size, int)
+                    or isinstance(size, bool)
+                    or not 1 <= size <= 3
+                ):
+                    problems.append(f"{cell_label}: size must be 1, 2 or 3")
+                accepts = cell.get("accepts")
+                if not isinstance(accepts, list) or not accepts:
+                    problems.append(
+                        f"{cell_label}: accepts must be a non-empty list"
+                    )
+                    continue
+                for value in accepts:
+                    if not isinstance(value, str):
+                        problems.append(f"{cell_label}: accepts must be text")
+                        continue
+                    if value not in allowed:
+                        problems.append(
+                            f"{cell_label}: {value} is not a known "
+                            f"{'kind' if by == 'kind' else 'way'}"
+                        )
+                    if value in seen_values:
+                        problems.append(
+                            f"{cell_label}: {value} belongs to another place "
+                            "in this layout"
+                        )
+                    seen_values.add(value)
+
+
+# --------------------------------------------------------------- the served body
+
+# The keys GET /environment serves, in order. The places and the does stay
+# inside the library: the overview reads them, the page never sees them.
+SERVED_KEYS = (
+    "decision", "weakness_groups", "entities", "products", "parsers",
+    "layouts",
+)
+
+
+def served(data):
+    """The GET /environment body: the contract's keys, in order."""
+    data = _dict_of(data)
+    return {key: data.get(key) for key in SERVED_KEYS}
 
 
 # --------------------------------------------------------------- the version

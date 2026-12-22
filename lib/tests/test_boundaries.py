@@ -2,10 +2,13 @@
 
 No file of the library imports fastapi, starlette, uvicorn or the API
 package, and the library imports and answers in a fresh interpreter where
-those names are blocked.
+those names are blocked. No library file outside plugins/ names a shipped
+plugin (task 25, 1a): the plugin framework is generic, the plugins own
+their names.
 """
 
 import ast
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -18,6 +21,9 @@ BLOCKED = ("fastapi", "starlette", "uvicorn", "cve_prioritizer_serve")
 # rules.py is the one file of the library that may import it.
 CORE = "scripts"
 CORE_OWNER = "rules.py"
+
+# The shipped plugin ids: only files inside plugins/ may name one.
+SHIPPED_PLUGIN_IDS = ("nvd_extra", "metasploit", "osv")
 
 
 def _imported_roots(tree):
@@ -54,6 +60,34 @@ def test_only_rules_py_imports_the_core():
         f"the core must be imported in one file only ({CORE_OWNER}): {sorted(owners)}"
     )
     assert CORE_OWNER in owners, f"{CORE_OWNER} no longer imports the core"
+
+
+def test_no_library_file_outside_plugins_names_a_shipped_plugin():
+    """The framework is generic: facts, storage, the runner and the config
+    never name a shipped plugin; only the plugins package does. A place
+    that cannot be freed is reported, not weakened."""
+    offenders = {}
+    for path in sorted(LIB_SRC.rglob("*")):
+        rel = path.relative_to(LIB_SRC)
+        if not path.is_file() or "__pycache__" in rel.parts:
+            continue
+        if rel.parts[0] == "plugins":
+            continue  # the plugins package owns the names
+        text = path.read_text(encoding="utf-8", errors="ignore")
+        hits = [
+            plugin_id
+            for plugin_id in SHIPPED_PLUGIN_IDS
+            if re.search(
+                rf"(?<![A-Za-z0-9_]){re.escape(plugin_id)}(?![A-Za-z0-9_])",
+                text,
+            )
+        ]
+        if hits:
+            offenders[rel.as_posix()] = hits
+    assert not offenders, (
+        "library files outside plugins/ must not name a shipped plugin: "
+        f"{offenders}"
+    )
 
 
 def test_library_imports_and_answers_with_the_web_blocked():

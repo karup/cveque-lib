@@ -63,13 +63,15 @@ Notes on the first run:
 - For a small development build instead of the full snapshot:
   `python -m cve_prioritizer_lib refresh --years 2024 --data-dir data-test`.
 
-- The refresh downloads about 300 MB of public feeds and takes a few
-  minutes (measured: about 95 s on a fast connection). It writes the
-  snapshot into `data/`.
-- Disk use grows to about 1.1 GB after the first two refreshes: the
-  current build (about 445 MB), the previous build (about 445 MB, kept so
-  the swap can fail safely) and the download cache (about 253 MB).
-  Measured total: 1,101 MB.
+- The refresh downloads about 280 MB of public feeds, and on its first
+  run about 310 MB more for the `osv` plugin (eight ecosystem dumps,
+  cached and re-checked at most weekly). A fast refresh with no feed
+  change and no `osv` took 17.9 s; the first run with the `osv`
+  downloads took 103.9 s. It writes the snapshot into `data/`.
+- Disk use grows to about 1.8 GB after the first refreshes: two
+  builds (about 623 MB each; the current one and the previous, kept so
+  the swap can fail safely) and the download cache (about 590 MB: the
+  feeds plus the `osv` dumps). Measured total: 1,835 MB.
 - `--site` serves the web page from the view repository. The folder must
   exist and contain an `index.html`; otherwise the server exits with a
   message. Without `--site`, only the API is served.
@@ -127,7 +129,7 @@ Environment variables (all optional):
 | `THREAT_EPSS_THRESHOLD` | `0.2` | default EPSS threshold |
 | `THREAT_CVSS_VERSION` | `3` | default CVSS version (3 or 4) |
 | `THREAT_SITE_DIR` | unset | folder with an `index.html` served at `/` |
-| `THREAT_PLUGINS` | `nvd_extra` | comma-separated plugin specs: a shipped name (`nvd_extra`, `metasploit`) or `package.module:ClassName`; an empty value means none |
+| `THREAT_PLUGINS` | `nvd_extra,osv` | comma-separated plugin specs: a shipped name (`nvd_extra`, `osv`, `metasploit`) or `package.module:ClassName`; an empty value means none |
 
 Command line flags for `python -m cve_prioritizer_serve`: `--site DIR`,
 `--host`, `--port`, `--auto-refresh`. Flags override the environment.
@@ -140,8 +142,9 @@ Every response carries security headers; API responses get
 
 The contract is in [docs/api-contract.md](docs/api-contract.md). Endpoints
 under `/api/v1`: `GET /health`, `GET /meta`, `POST /score`,
-`GET /environment`, `GET /products`, `POST /lookup`, `GET /sources`,
-`GET /cves/{id}`. There is no endpoint that triggers a refresh.
+`GET /environment`, `GET /overview`, `GET /products`, `POST /lookup`,
+`GET /sources`, `GET /cves/{id}`. There is no endpoint that triggers a
+refresh.
 
 Example:
 
@@ -197,8 +200,9 @@ lib.close()
 
 The answers are the same dicts the API serves, ready for JSON: also
 `lib.health()`, `lib.meta()`, `lib.environment()`, `lib.sources()`,
-`lib.products("nginx", limit=5)`, `lib.cve("CVE-2021-44228")` and
-`lib.lookup(systems=[...])`. `lib.run(name, values)` takes plain values
+`lib.overview("week")`, `lib.products("nginx", limit=5)`,
+`lib.cve("CVE-2021-44228")` and `lib.lookup(systems=[...])`.
+`lib.run(name, values)` takes plain values
 (also as text, because a query string has nothing else), checks them
 against the operation's fields and calls it; `lib.operations()` is the
 table of what the library can do, and `operation.json_schema()` a JSON
@@ -290,6 +294,29 @@ automated, how bad is the impact, is it on the network. `POST /score` and
 CVE, `automatable` and `impact` are worked out from the CVSS vector and
 `estimated` names them; a rejected or unknown CVE gets `facts: null`.
 
+## The first page
+
+`GET /api/v1/overview?period=week|month|year` (default week) is the data
+of the first page: the newest CVEs, ranked. A CVE counts when it was
+published, or added to CISA's list, in the 7, 30 or 365 days before the
+newest date of the snapshot, not before today, so an old snapshot still
+shows something. The priorities come from the core rules at the default
+thresholds, the same as `POST /score` works them out.
+
+`first` holds every P1+ and P1, most urgent first, at most 1,000
+(`first_total` gives the full number), each with the kind of product it
+is, its display name, the way in the CVSS vector, the packages it names
+(at most 4, `packages_total` counts all), the plain words the weakness
+allows (`can`, never invented) and the description. `dots` holds the
+others, bucketed. The answer is computed once at the end of a refresh and
+stored in the snapshot; the year answer is under 500 KB and sent
+compressed.
+
+`GET /api/v1/environment` carries `layouts` too: pictures of a typical
+setup (SaaS, app, office, by way) that arrange CVEs by kind or way. A
+layout only arranges, it never changes a priority. A new layout is data;
+it needs no code.
+
 ## Data sources
 
 - NVD CVE feeds 2.0, 2002 to the current year:
@@ -297,6 +324,8 @@ CVE, `automatable` and `impact` are worked out from the CVSS vector and
 - EPSS: <https://epss.empiricalsecurity.com/>
 - CISA Known Exploited Vulnerabilities catalogue:
   <https://www.cisa.gov/known-exploited-vulnerabilities-catalog>
+- OSV (the `osv` plugin): <https://osv.dev>; the GitHub advisories it
+  mirrors are CC-BY 4.0.
 
 This product uses data from the NVD API but is not endorsed or certified
 by the NVD.
@@ -308,14 +337,21 @@ modules", "owner: Finance"). They run only while the snapshot is refreshed
 and write into it; requests read the snapshot and never load or run plugin
 code, and plugin data never changes a priority.
 
-Two plugins ship with the server:
+Three plugins ship with the server:
 
 - `nvd_extra` (default): the CISA SSVC assessment, exploit and patch
   links, the attack vector and the first weakness, from the NVD record.
+- `osv` (default): the package a CVE names, from the OSV database of
+  npm, PyPI, Maven, Go, Packagist, RubyGems, NuGet and crates.io
+  advisories (about 36,000 CVEs NVD does not name a package for). Each
+  ecosystem is downloaded at most once a week, only when its ETag
+  changed, and a failed download keeps the last good data.
 - `metasploit`: how many Metasploit modules name the CVE. Not in the
   default list; use `THREAT_PLUGINS=nvd_extra,metasploit` to add it.
 
-`GET /api/v1/sources` shows every source and its metrics. `POST /score`
+Everything works without `osv`: the first page then shows fewer
+libraries. `GET /api/v1/sources` shows every source, its metrics and its
+record kinds. `POST /score`
 with `"metrics": ["nvd_extra.exploitation", ...]` (at most 20, plugin
 metrics only) adds their values to each Result as `extra`;
 `GET /cves/{id}` carries every plugin value known for that CVE.
@@ -352,11 +388,14 @@ characters as `_`; the name is the file name without `.csv`.
 
 ### A Python plugin
 
-A plugin is a class with an id, a name, metrics and exactly one of two
+A plugin is a class with an id, a name, metrics and exactly one of three
 methods: `rows(ctx)` (its own download; yields `(cve_id, {metric id:
-value})` and replaces everything it wrote before) or `nvd_values(cve)`
-(values from one NVD CVE object, worked out per feed year). This complete
-example reads a file of product owners; put it somewhere on PYTHONPATH and
+value})` and replaces everything it wrote before), `nvd_values(cve)`
+(values from one NVD CVE object, worked out per feed year) or
+`record_rows(ctx)` (records instead of metric values; yields
+`(kind, cve, key, value)`, the first kind being `packages`: ecosystem
+and name). A plugin may also set `refresh_hours` to keep younger good
+data without calling the plugin. This complete example reads a file of product owners; put it somewhere on PYTHONPATH and
 name it `owners:OwnerPlugin` in `THREAT_PLUGINS`:
 
 ```python
@@ -388,13 +427,19 @@ the folder the server (or the refresh) was started from; put it there or
 give an absolute path.
 
 Rules a plugin must follow: ids match `^[a-z][a-z0-9_]{1,31}$`; 1 to 20
-metrics; labels up to 40 characters; help up to 200; urls https-only.
+metrics; labels up to 40 characters; help up to 200; urls https-only. A
+metric may declare the question it answers (`fact`: one of `automatable`,
+`impact`, `network`, `weakness`); the facts of a Result then come from the
+stored manifests, and the `THREAT_PLUGINS` order decides between several.
 Values are checked per type: number (finite), percent (0 to 1), flag
 (true/false only), date (a real YYYY-MM-DD), category (one of its values),
 text (up to 200 characters). A single bad value is skipped and counted,
 with one log line per plugin; more than half bad fails the plugin and
 keeps the older data (`stale`). `ctx.download(url)` goes through the same
-https-only download with its size limit, into `cache/plugins/<id>/`. An
+https-only download with its size limit, into `cache/plugins/<id>/`; it
+takes general options: a cache `name` (URL basenames can collide), a
+`max_bytes` cap, `etag` (sends If-None-Match, a 304 keeps the cached
+file) and `keep_on_error` (any failure keeps the last good file). An
 import that fails, or a plugin that is refused, is logged as one line and
 does not stop the refresh. A plugin that crashes during the refresh logs
 its traceback there as well; a traceback can hold values from the plugin's
@@ -404,7 +449,7 @@ data, so the refresh log can contain them.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `THREAT_PLUGINS` | `nvd_extra` | comma-separated specs: a shipped name or `package.module:ClassName`; empty means none |
+| `THREAT_PLUGINS` | `nvd_extra,osv` | comma-separated specs: a shipped name or `package.module:ClassName`; empty means none |
 
 A plugin has the same rights as the server itself, so name only code you
 trust: while the refresh runs, a plugin can read files and download

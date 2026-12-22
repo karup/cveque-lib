@@ -58,20 +58,22 @@ class NvdExtraPlugin(Plugin):
                     ("active", "In attacks")),
         ),
         Metric("automatable", "Automatable", "flag",
-               help="CISA SSVC automatable assessment"),
+               help="CISA SSVC automatable assessment", fact="automatable"),
         Metric(
             "impact", "Impact", "category",
             help="CISA SSVC technical impact",
             values=(("partial", "Partial control"), ("total", "Full control")),
+            fact="impact",
         ),
         Metric("exploit_link", "Exploit link", "flag",
                help="A reference tagged Exploit"),
         Metric("patch_link", "Patch link", "flag",
                help="A reference tagged Patch"),
         Metric("network", "Network vector", "flag",
-               help="The CVSS attack vector is NETWORK"),
+               help="The CVSS attack vector is NETWORK", fact="network"),
         Metric("weakness", "Weakness", "text",
-               help="The first CWE of the record, e.g. CWE-89"),
+               help="The first CWE of the record, e.g. CWE-89",
+               fact="weakness"),
     )
 
     def nvd_values(self, cve):

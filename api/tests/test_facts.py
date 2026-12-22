@@ -130,11 +130,12 @@ def test_network_from_the_vector_when_not_stored():
 # ------------------------------------------------------------- stored values
 
 def test_stored_values_are_used_and_not_estimated():
+    # stored maps the fact to the winning raw value, not the metric id
     stored = {
-        "nvd_extra.automatable": 0,      # stored False
-        "nvd_extra.impact": "partial",
-        "nvd_extra.network": 1,
-        "nvd_extra.weakness": "CWE-89",
+        "automatable": 0,      # stored False
+        "impact": "partial",
+        "network": 1,
+        "weakness": "CWE-89",
     }
     got = facts.build_facts(
         "ok", stored, True,
@@ -149,7 +150,7 @@ def test_stored_values_are_used_and_not_estimated():
 
 def test_one_stored_one_estimated():
     got = facts.build_facts(
-        "ok", {"nvd_extra.impact": "partial"}, False,
+        "ok", {"impact": "partial"}, False,
         {"vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
          "version": "3.1"},
     )
@@ -169,7 +170,7 @@ def test_rejected_and_unknown_have_no_facts():
 def test_weakness_only_when_a_text_is_stored():
     assert facts.build_facts("ok", {}, False, None)["weakness"] is None
     assert facts.build_facts(
-        "ok", {"nvd_extra.weakness": "CWE-77"}, False, None
+        "ok", {"weakness": "CWE-77"}, False, None
     )["weakness"] == "CWE-77"
 
 

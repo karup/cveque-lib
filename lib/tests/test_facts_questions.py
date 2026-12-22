@@ -1,0 +1,361 @@
+"""Facts by question, not by plugin (task 25, 1a): fact_candidates asks the
+stored manifests "which metrics answer this question?", a manifest written
+before the fact field keeps its answers through the legacy table in
+plugins/loader.py, and the THREAT_PLUGINS order decides between several
+candidates. No network, no plugin code: the manifests are built here.
+"""
+
+import json
+import sqlite3
+
+from cve_prioritizer_lib import facts, service, store
+from cve_prioritizer_lib.plugins import loader
+
+
+# ---------------------------------------------------------------- helpers
+
+
+def build_conn(tmp_path, name="t.db"):
+    conn = sqlite3.connect(tmp_path / name)
+    conn.row_factory = sqlite3.Row
+    store.init_schema(conn)
+    return conn
+
+
+def manifest_json(source_id, facts_by_metric, *, with_fact=True, spec=None):
+    """A stored manifest; facts_by_metric maps metric id -> fact (None for
+    "no fact"). with_fact=False writes the manifests of before the fact
+    field existed."""
+    metrics = []
+    for metric_id, fact in facts_by_metric.items():
+        entry = {"id": metric_id, "label": metric_id, "type": "text",
+                 "help": ""}
+        if with_fact:
+            entry["fact"] = fact
+        metrics.append(entry)
+    data = {"id": source_id, "name": source_id, "description": "",
+            "url": None, "licence": "", "version": 1, "metrics": metrics,
+            "records": []}
+    if spec is not None:
+        data["spec"] = spec
+    return json.dumps(data)
+
+
+ALL_FACTS = {"automatable": "automatable", "impact": "impact",
+             "network": "network", "weakness": "weakness"}
+
+
+def add_source(conn, source_id, manifest, *, version=1, status="ok"):
+    store.set_source_row(conn, source_id, manifest, version, status,
+                         "2026-12-22T00:00:00Z", 0, None)
+
+
+def store_values(conn, source_id, cve_id, values):
+    """{metric id: value} for one CVE, through the store's own tables."""
+    metrics = {name: None for name in values}
+    nums = store.register_source_metrics(conn, source_id, metrics)
+    conn.executemany(
+        "INSERT INTO source_values (cve, metric, value) VALUES (?,?,?)",
+        [(cve_id, nums[name], value) for name, value in values.items()],
+    )
+    conn.commit()
+
+
+# ---------------------------------------------------------------- candidates
+
+
+def test_fact_candidates_from_new_manifests(tmp_path):
+    conn = build_conn(tmp_path)
+    try:
+        add_source(conn, "extra", manifest_json("extra", ALL_FACTS))
+        add_source(conn, "other", manifest_json(
+            "other", {"automatable": "automatable", "score": None},
+        ))
+        candidates = facts.fact_candidates(conn)
+        assert candidates == {
+            "automatable": ["extra.automatable", "other.automatable"],
+            "impact": ["extra.impact"],
+            "network": ["extra.network"],
+            "weakness": ["extra.weakness"],
+        }
+    finally:
+        conn.close()
+
+
+def test_legacy_manifest_keeps_answering(tmp_path):
+    # a manifest without the "fact" key: the answers come from the legacy
+    # table in plugins/loader.py, so an old snapshot keeps its facts
+    conn = build_conn(tmp_path)
+    try:
+        add_source(conn, "nvd_extra", manifest_json(
+            "nvd_extra",
+            {"automatable": None, "impact": None, "network": None,
+             "weakness": None, "exploit_link": None},
+            with_fact=False,
+        ))
+        candidates = facts.fact_candidates(conn)
+        assert candidates == {
+            "automatable": ["nvd_extra.automatable"],
+            "impact": ["nvd_extra.impact"],
+            "network": ["nvd_extra.network"],
+            "weakness": ["nvd_extra.weakness"],
+        }
+        # the legacy table itself: only the four old metrics, nothing else
+        assert loader.legacy_fact("nvd_extra.automatable") == "automatable"
+        assert loader.legacy_fact("nvd_extra.exploit_link") is None
+        assert loader.legacy_fact("other.automatable") is None
+    finally:
+        conn.close()
+
+
+def test_a_new_manifest_never_falls_back_to_the_legacy_table(tmp_path):
+    # a manifest WITH the fact key uses it, even for a metric the legacy
+    # table knows: fact=None means "answers nothing"
+    conn = build_conn(tmp_path)
+    try:
+        add_source(conn, "nvd_extra", manifest_json(
+            "nvd_extra", {"automatable": None, "impact": "impact"},
+        ))
+        assert facts.fact_candidates(conn) == {"impact": ["nvd_extra.impact"]}
+    finally:
+        conn.close()
+
+
+def test_unknown_fact_is_dropped(tmp_path):
+    conn = build_conn(tmp_path)
+    try:
+        add_source(conn, "extra", manifest_json(
+            "extra", {"automatable": "automatable", "bogus": "exploited"},
+        ))
+        assert facts.fact_candidates(conn) == {
+            "automatable": ["extra.automatable"],
+        }
+    finally:
+        conn.close()
+
+
+def test_no_plugin_tables_no_candidates(tmp_path):
+    conn = build_conn(tmp_path)
+    try:
+        conn.execute("DROP TABLE sources")
+        conn.commit()
+        assert facts.fact_candidates(conn) == {}
+        assert facts.fact_candidates(conn, ("nvd_extra",)) == {}
+    finally:
+        conn.close()
+
+
+def test_damaged_manifest_is_skipped(tmp_path):
+    conn = build_conn(tmp_path)
+    try:
+        add_source(conn, "broken", "not json at all")
+        add_source(conn, "list", json.dumps(["not", "a", "dict"]))
+        add_source(conn, "extra", manifest_json("extra", ALL_FACTS))
+        assert facts.fact_candidates(conn) == {
+            "automatable": ["extra.automatable"],
+            "impact": ["extra.impact"],
+            "network": ["extra.network"],
+            "weakness": ["extra.weakness"],
+        }
+    finally:
+        conn.close()
+
+
+# ---------------------------------------------------------------- order
+
+
+def test_order_follows_threat_plugins(tmp_path):
+    conn = build_conn(tmp_path)
+    try:
+        add_source(conn, "aaa", manifest_json("aaa", {"impact": "impact"}))
+        add_source(conn, "zzz", manifest_json("zzz", {"impact": "impact"}))
+        # no plugins named: the sources follow by id
+        assert facts.fact_candidates(conn)["impact"] == [
+            "aaa.impact", "zzz.impact",
+        ]
+        # THREAT_PLUGINS order decides
+        assert facts.fact_candidates(conn, ("zzz", "aaa"))["impact"] == [
+            "zzz.impact", "aaa.impact",
+        ]
+        assert facts.fact_candidates(conn, ("aaa", "zzz"))["impact"] == [
+            "aaa.impact", "zzz.impact",
+        ]
+    finally:
+        conn.close()
+
+
+def test_module_spec_is_found_through_the_stored_spec(tmp_path):
+    conn = build_conn(tmp_path)
+    try:
+        # a package.module:Class plugin: its source id is "custom", its
+        # manifest carries the spec; naming the spec puts it first
+        add_source(conn, "custom", manifest_json(
+            "custom", {"impact": "impact"}, spec="pkg.mod:Custom",
+        ))
+        add_source(conn, "plain", manifest_json("plain", {"impact": "impact"}))
+        assert facts.fact_candidates(conn, ("pkg.mod:Custom",))["impact"] == [
+            "custom.impact", "plain.impact",
+        ]
+        assert facts.fact_candidates(conn)["impact"] == [
+            "custom.impact", "plain.impact",
+        ]
+    finally:
+        conn.close()
+
+
+def test_winners_first_candidate_with_a_value_wins():
+    candidates = {"impact": ["a.impact", "b.impact"]}
+    assert facts.winners(candidates, {"a.impact": "partial"}) == {
+        "impact": "partial",
+    }
+    assert facts.winners(candidates, {"b.impact": "total"}) == {
+        "impact": "total",
+    }
+    # both: the first in the candidate order wins
+    both = {"a.impact": "partial", "b.impact": "total"}
+    assert facts.winners(candidates, both) == {"impact": "partial"}
+    # a fact no candidate answered is absent
+    assert facts.winners(candidates, {}) == {}
+    # a stored 0 is a value (a flag stored False), not "no value"
+    assert facts.winners({"automatable": ["a.m", "b.m"]}, {"a.m": 0}) == {
+        "automatable": 0,
+    }
+
+
+# ---------------------------------------------------------------- through the answers
+
+
+LEGACY_VALUES = {"automatable": 0, "impact": "partial", "network": 1,
+                 "weakness": "CWE-89"}
+
+LEGACY_FACTS_ANSWER = {
+    "kev": False, "automatable": False, "impact": "partial",
+    "estimated": [], "network": True, "weakness": "CWE-89",
+}
+
+
+def legacy_snapshot(tmp_path):
+    """A snapshot the old way: an nvd_extra manifest without the fact key
+    and its four values stored for one CVE."""
+    conn = build_conn(tmp_path)
+    add_source(conn, "nvd_extra", manifest_json(
+        "nvd_extra",
+        {"automatable": None, "impact": None, "network": None,
+         "weakness": None},
+        with_fact=False,
+    ))
+    store_values(conn, "nvd_extra", "CVE-2024-0001", LEGACY_VALUES)
+    conn.commit()
+    return conn
+
+
+def test_facts_map_on_a_legacy_snapshot(tmp_path):
+    conn = legacy_snapshot(tmp_path)
+    try:
+        results = [{"cve": "CVE-2024-0001", "status": "ok", "kev": None,
+                    "cvss": None}]
+        fmap = facts.facts_map(conn, ["CVE-2024-0001"], results)
+        assert fmap["CVE-2024-0001"] == LEGACY_FACTS_ANSWER
+        # the plugins parameter changes nothing here: one candidate only
+        fmap2 = facts.facts_map(conn, ["CVE-2024-0001"], results,
+                                plugins=("nvd_extra",))
+        assert fmap2 == fmap
+    finally:
+        conn.close()
+
+
+def test_facts_map_lets_threat_plugins_order_decide(tmp_path):
+    conn = build_conn(tmp_path)
+    try:
+        add_source(conn, "aaa", manifest_json("aaa", {"impact": "impact"}))
+        add_source(conn, "zzz", manifest_json("zzz", {"impact": "impact"}))
+        store_values(conn, "aaa", "CVE-2024-0001", {"impact": "partial"})
+        store_values(conn, "zzz", "CVE-2024-0001", {"impact": "total"})
+        conn.commit()
+        results = [{"cve": "CVE-2024-0001", "status": "ok", "kev": None,
+                    "cvss": None}]
+        # aaa first: its "partial" wins
+        assert facts.facts_map(
+            conn, ["CVE-2024-0001"], results, plugins=("aaa", "zzz")
+        )["CVE-2024-0001"]["impact"] == "partial"
+        # zzz first: its "total" wins
+        assert facts.facts_map(
+            conn, ["CVE-2024-0001"], results, plugins=("zzz", "aaa")
+        )["CVE-2024-0001"]["impact"] == "total"
+        # a candidate without a value lets the next one answer
+        conn.execute("DELETE FROM source_values WHERE cve = ? "
+                     "AND metric = (SELECT num FROM source_metrics "
+                     "WHERE source = 'aaa' AND metric = 'impact')",
+                     ("CVE-2024-0001",))
+        conn.commit()
+        assert facts.facts_map(
+            conn, ["CVE-2024-0001"], results, plugins=("aaa", "zzz")
+        )["CVE-2024-0001"]["impact"] == "total"
+    finally:
+        conn.close()
+
+
+def test_facts_map_estimates_when_nothing_is_stored(tmp_path):
+    conn = build_conn(tmp_path)
+    try:
+        results = [{
+            "cve": "CVE-2024-0001", "status": "ok", "kev": None,
+            "cvss": {"vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+                     "version": "3.1"},
+        }]
+        fmap = facts.facts_map(conn, ["CVE-2024-0001"], results)
+        assert fmap["CVE-2024-0001"] == {
+            "kev": False, "automatable": True, "impact": "total",
+            "estimated": ["automatable", "impact"], "network": True,
+            "weakness": None,
+        }
+    finally:
+        conn.close()
+
+
+def cve_row(cve_id, metrics=None):
+    return {
+        "id": cve_id, "feed_year": 2024, "status": "ok",
+        "published": "2024-01-01T00:00:00Z",
+        "modified": "2024-02-01T00:00:00Z", "vendor": None,
+        "product": None, "description": f"about {cve_id}",
+        "metrics": metrics, "kev_added": None,
+    }
+
+
+def test_cve_detail_uses_the_same_candidates(tmp_path):
+    conn = legacy_snapshot(tmp_path)
+    try:
+        store.insert_cves(conn, [cve_row("CVE-2024-0001")])
+        conn.commit()
+        detail = service.cve_detail(
+            conn, "CVE-2024-0001", cvss_threshold=6.0, epss_threshold=0.2,
+            cvss_version=3, plugins=("nvd_extra",),
+        )
+        assert detail["facts"] == LEGACY_FACTS_ANSWER
+        # and without the plugins parameter: one candidate, same answer
+        detail2 = service.cve_detail(
+            conn, "CVE-2024-0001", cvss_threshold=6.0, epss_threshold=0.2,
+            cvss_version=3,
+        )
+        assert detail2["facts"] == LEGACY_FACTS_ANSWER
+    finally:
+        conn.close()
+
+
+def test_score_ids_facts_carry_the_plugins_order(tmp_path):
+    conn = build_conn(tmp_path)
+    try:
+        store.insert_cves(conn, [cve_row("CVE-2024-0001")])
+        add_source(conn, "aaa", manifest_json("aaa", {"impact": "impact"}))
+        add_source(conn, "zzz", manifest_json("zzz", {"impact": "impact"}))
+        store_values(conn, "aaa", "CVE-2024-0001", {"impact": "partial"})
+        store_values(conn, "zzz", "CVE-2024-0001", {"impact": "total"})
+        conn.commit()
+        results = service.score_ids(
+            conn, ["CVE-2024-0001"], cvss_threshold=6.0, epss_threshold=0.2,
+            cvss_version=3, facts=True, plugins=("zzz", "aaa"),
+        )
+        assert results[0]["facts"]["impact"] == "total"
+    finally:
+        conn.close()

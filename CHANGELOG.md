@@ -9,6 +9,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The first page's data: `GET /api/v1/overview?period=week|month|year`
+  counts the CVEs published, or added to CISA's list, in the 7, 30 or 365
+  days before the newest date of the snapshot (not before today, so an old
+  snapshot still shows something), ranks them with the core rules at the
+  default thresholds, and serves the P1+ and P1 list (`first`, at most
+  1,000, with `first_total`), the bucketed rest (`dots`), and per CVE the
+  kind, the name, the way, the packages and the plain words of the
+  weakness. Computed at the end of a refresh for all three periods and
+  stored in the snapshot; computed once and kept for a snapshot that has
+  none. `GET /api/v1/environment` gained `layouts`: the first page's
+  pictures of a typical setup, as data; a new layout needs no code.
+- `environment/places.json` (the kinds and jobs of things, with patterns),
+  `environment/does.json` (the plain words a weakness allows) and
+  `environment/layouts.json`; `check-environment` checks them too.
+- Plugin records: a plugin may deliver records instead of metric values
+  (`record_rows(ctx)` yields `(kind, cve, key, value)`), the first kind
+  being `packages` (ecosystem, name). The snapshot grows a
+  `source_records` table; `GET /api/v1/sources` lists a source's declared
+  `records` next to its `metrics`. Records of any source reach
+  `GET /overview`; the overview never names a plugin.
+- Facts by question: a metric may declare the question it answers
+  (`fact`: automatable, impact, network, weakness); the facts come from
+  the stored manifests, the `THREAT_PLUGINS` order decides between
+  several, and a manifest written before this change keeps its answers
+  through a legacy table until its next refresh. `nvd_extra` keeps its
+  version 1: its values do not change.
+- Plugin freshness (`refresh_hours`) and general `ctx.download` options
+  (cache filename, size cap, ETag with If-None-Match, keep the last good
+  file on any error).
+- The `osv` plugin (default, with `nvd_extra`): the package a CVE names,
+  from the OSV database of npm, PyPI, Maven, Go, Packagist, RubyGems,
+  NuGet and crates.io advisories, downloaded at most once a week per
+  ecosystem and read entry by entry. Everything works without it: then
+  there are only fewer libraries. The default `THREAT_PLUGINS` is
+  `nvd_extra,osv`.
 - Product and version lookup: `GET /api/v1/products` finds a product by
   name, `POST /api/v1/lookup` answers which CVEs affect the products and
   versions someone runs, from the NVD feeds every refresh already reads.
@@ -50,6 +85,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The recorded requests of `api/tests/fixtures/recorded_responses.json`
+  were re-recorded for `GET /overview`'s arrival: only the four
+  environment-derived entries changed (`environment`,
+  `environment_head`, `environment_304`, `environment_bad_etag`), with
+  the new `layouts` key and its ETag; the snapshot recipe and the request
+  list are unchanged.
 - The code split into a library and a thin API. `lib/` (package
   `cve_prioritizer_lib`) does all the work: snapshot, refresh, scoring,
   facts, decision table, plugins and the operations table; it has no web

@@ -4,24 +4,23 @@ The table of GET /environment asks four questions of every CVE: is it in the
 KEV catalogue, can the attack be automated, how bad is the impact, and is the
 attack on the network (plus the weakness). This module answers them.
 
-Three of the answers come from a stored plugin value (the four names in
-`STORED`, one table at the top, so later sources can add rows); `automatable`
-and `impact` are worked out from the CVSS vector when CISA has not assessed
-the CVE, and that is named in `estimated`. Rejected and unknown CVEs get no
+Three of the answers come from a stored plugin value: a metric declares the
+fact it answers (``Metric.fact``) and this module asks "which metrics answer
+this question?" from the stored manifests, so it never names a plugin. With
+several candidates the order in ``THREAT_PLUGINS`` decides and the first
+with a value wins; a manifest written before the ``fact`` field existed
+keeps answering through the legacy table in ``plugins/loader.py``, so an old
+snapshot gives the same facts until its next refresh. ``automatable`` and
+``impact`` are worked out from the CVSS vector when no candidate has a
+value, and that is named in ``estimated``. Rejected and unknown CVEs get no
 facts at all (None). Nothing here raises for odd input.
 """
 
-from . import store
+import json
 
-# The facts that come from a stored plugin value: (fact, full metric id).
-# Later sources can add rows here.
-STORED = (
-    ("automatable", "nvd_extra.automatable"),
-    ("impact", "nvd_extra.impact"),
-    ("network", "nvd_extra.network"),
-    ("weakness", "nvd_extra.weakness"),
-)
-STORED_IDS = tuple(full for _fact, full in STORED)
+from . import store
+from .plugins import FACTS
+from .plugins import loader
 
 # What CISA assumes when there is no vector to work from: not automatable,
 # total impact.
@@ -91,12 +90,115 @@ def _estimate(metrics, major):
     return automatable, ("total" if total else "partial")
 
 
+def _manifest_spec(manifest_text):
+    """The THREAT_PLUGINS spec stored in a manifest, or None."""
+    if not manifest_text:
+        return None
+    try:
+        data = json.loads(manifest_text)
+    except (ValueError, TypeError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    spec = data.get("spec")
+    return spec if isinstance(spec, str) else None
+
+
+def _decision_order(manifests, plugins):
+    """Source ids in decision order: the sources THREAT_PLUGINS names come
+    first in that order (a plain name is its own source id; a
+    package.module:Class spec is found through the spec stored in the
+    manifest), every other source follows by id."""
+    ordered = []
+    seen = set()
+    for spec in plugins or ():
+        if not isinstance(spec, str):
+            continue
+        source_id = None
+        if spec in manifests:
+            source_id = spec
+        else:
+            for candidate, manifest in manifests.items():
+                if candidate not in seen and _manifest_spec(manifest) == spec:
+                    source_id = candidate
+                    break
+        if source_id is not None and source_id not in seen:
+            ordered.append(source_id)
+            seen.add(source_id)
+    for source_id in sorted(manifests):
+        if source_id not in seen:
+            ordered.append(source_id)
+            seen.add(source_id)
+    return ordered
+
+
+def _source_facts(source_id, manifest_text):
+    """[(full metric id, fact)] one stored manifest declares. A metric
+    without the "fact" key was written before the field existed: its answer
+    comes from the legacy table in plugins/loader.py."""
+    if not manifest_text:
+        return []
+    try:
+        data = json.loads(manifest_text)
+    except (ValueError, TypeError):
+        return []
+    if not isinstance(data, dict):
+        return []
+    out = []
+    for metric in data.get("metrics") or []:
+        if not isinstance(metric, dict) or not isinstance(metric.get("id"), str):
+            continue
+        full = f"{source_id}.{metric['id']}"
+        if "fact" in metric:
+            fact = metric.get("fact")
+        else:
+            fact = loader.legacy_fact(full)
+        if fact is not None:
+            out.append((full, fact))
+    return out
+
+
+def fact_candidates(conn, plugins=None):
+    """{fact: [full metric id, ...]} in decision order: which stored
+    metrics answer each question, asked from the manifests.
+
+    ``plugins`` is the THREAT_PLUGINS specs in order; see
+    ``_decision_order``. A snapshot without the plugin tables has no
+    candidates. Unknown facts (a hand-made database) are dropped.
+    """
+    if not store.plugin_tables_present(conn):
+        return {}
+    manifests = {
+        row[0]: row[1]
+        for row in conn.execute("SELECT id, manifest FROM sources").fetchall()
+    }
+    candidates = {}
+    for source_id in _decision_order(manifests, plugins):
+        for full, fact in _source_facts(source_id, manifests[source_id]):
+            if fact in FACTS:
+                candidates.setdefault(fact, []).append(full)
+    return candidates
+
+
+def winners(candidates, values):
+    """{fact: value}: per fact, the first candidate with a value wins.
+    ``values`` maps the full metric id to the stored value of one CVE."""
+    stored = {}
+    for fact in FACTS:
+        for full in candidates.get(fact, ()):
+            value = values.get(full)
+            if value is not None:
+                stored[fact] = value
+                break
+    return stored
+
+
 def build_facts(status, stored, kev, cvss):
     """The facts of one CVE, or None for a rejected or unknown one.
 
-    `stored` maps the full metric id to the raw stored value (empty when the
-    snapshot has none); `kev` is whether the CVE is in the KEV catalogue;
-    `cvss` is the Result's cvss (or None).
+    `stored` maps the fact to the winning raw stored value (a fact no
+    candidate answered is absent); `kev` is whether the CVE is in the KEV
+    catalogue; `cvss` is the Result's cvss (or None).
     """
     if status in _NO_FACTS:
         return None
@@ -107,8 +209,8 @@ def build_facts(status, stored, kev, cvss):
     major = _major(version)
 
     estimated = []
-    raw_automatable = stored.get("nvd_extra.automatable")
-    raw_impact = stored.get("nvd_extra.impact")
+    raw_automatable = stored.get("automatable")
+    raw_impact = stored.get("impact")
     if raw_automatable is None or raw_impact is None:
         est_automatable, est_impact = _estimate(metrics, major)
     if raw_automatable is None:
@@ -123,12 +225,12 @@ def build_facts(status, stored, kev, cvss):
         impact = raw_impact
 
     # network and weakness are never estimated
-    raw_network = stored.get("nvd_extra.network")
+    raw_network = stored.get("network")
     if raw_network is None:
         network = (metrics.get("AV") == "N") if metrics else None
     else:
         network = bool(raw_network)
-    raw_weakness = stored.get("nvd_extra.weakness")
+    raw_weakness = stored.get("weakness")
     weakness = raw_weakness if isinstance(raw_weakness, str) and raw_weakness else None
 
     return {
@@ -141,23 +243,26 @@ def build_facts(status, stored, kev, cvss):
     }
 
 
-def facts_map(conn, ids, results):
+def facts_map(conn, ids, results, plugins=None):
     """{cve: facts} for these results; one query for all of them, never one
-    each."""
+    each. `plugins` is the THREAT_PLUGINS specs in order (see
+    fact_candidates)."""
     ids = list(ids)
-    numbers = store.resolve_metric_nums(conn, STORED_IDS)
+    candidates = fact_candidates(conn, plugins)
+    full_ids = [full for fact in FACTS for full in candidates.get(fact, ())]
+    numbers = store.resolve_metric_nums(conn, full_ids)
     raw = store.lookup_extra_values(conn, ids, numbers.values())
     num_to_full = {num: full for full, num in numbers.items()}
     out = {}
     for result in results:
         cve_id = result.get("cve")
-        stored = {}
-        for num, value in raw.get(cve_id, {}).items():
-            full = num_to_full.get(num)
-            if full is not None:
-                stored[full] = value
+        values = {
+            num_to_full[num]: value
+            for num, value in raw.get(cve_id, {}).items()
+            if num in num_to_full
+        }
         out[cve_id] = build_facts(
-            result.get("status"), stored,
+            result.get("status"), winners(candidates, values),
             result.get("kev") is not None, result.get("cvss"),
         )
     return out

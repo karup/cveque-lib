@@ -25,6 +25,9 @@ MAX_REF_LEN = 64
 MAX_PRODUCTS = 10
 MAX_VERSION_LEN = 64
 
+# The GET /overview periods, from the contract.
+OVERVIEW_PERIODS = ("week", "month", "year")
+
 # The only characters UTF-8 cannot encode are lone surrogates; replace them
 # with U+FFFD so the answer stays encodable.
 _SURROGATE_RE = re.compile("[\ud800-\udfff]")
@@ -123,6 +126,11 @@ OPERATIONS = (
     Operation("sources", "Where the data comes from and what it adds", (), "sources"),
     Operation("environment", "The decision table and the building blocks", (),
               "environment"),
+    Operation("overview", "The newest CVEs, ranked",
+              (Field("period", "string", default="week",
+                     allowed=OVERVIEW_PERIODS, where="query",
+                     help="The window: week (7 days), month (30) or year (365)"),),
+              "overview"),
     Operation("score", "Rank a list of CVEs",
               (Field("cves", "list", required=True, max_items=None,
                      help="The CVE ids to score"),) + _SCORE_FIELDS, "score"),
@@ -321,3 +329,15 @@ def products_query(q, limit):
     if not 2 <= len(text) <= 64:
         raise LibraryError("validation", "'q' must be 2 to 64 characters")
     return text, coerce_limit(limit, lo=1, hi=50, default=20)
+
+
+def overview_period(raw):
+    """The GET /overview period; LibraryError for anything else. Absent
+    means week."""
+    if raw is None:
+        return "week"
+    if raw not in OVERVIEW_PERIODS:
+        raise LibraryError(
+            "validation", "'period' must be week, month or year"
+        )
+    return raw

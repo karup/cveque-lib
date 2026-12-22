@@ -373,11 +373,11 @@ def test_parse_specs_splits_and_strips():
     assert loader.parse_specs("mypkg.mod:MyClass") == ("mypkg.mod:MyClass",)
 
 
-def test_default_is_nvd_extra():
+def test_default_is_nvd_extra_and_osv():
     from cve_prioritizer_lib.plugins import loader
 
-    assert loader.DEFAULT_PLUGINS == "nvd_extra"
-    assert loader.read_specs_env({}) == ("nvd_extra",)
+    assert loader.DEFAULT_PLUGINS == "nvd_extra,osv"
+    assert loader.read_specs_env({}) == ("nvd_extra", "osv")
     assert loader.read_specs_env({"THREAT_PLUGINS": ""}) == ()
     assert loader.read_specs_env({"THREAT_PLUGINS": "nvd_extra,metasploit"}) == (
         "nvd_extra", "metasploit",
@@ -390,7 +390,7 @@ def test_default_is_nvd_extra():
 def test_shipped_dictionary_is_fixed():
     from cve_prioritizer_lib.plugins import loader
 
-    assert set(loader.SHIPPED) == {"nvd_extra", "metasploit"}
+    assert set(loader.SHIPPED) == {"nvd_extra", "metasploit", "osv"}
     for spec in loader.SHIPPED:
         module_path, class_name = loader.SHIPPED[spec]
         assert isinstance(module_path, str) and isinstance(class_name, str)
@@ -400,8 +400,10 @@ def test_load_shipped_plugins_without_network():
     from cve_prioritizer_lib.plugins import loader
 
     lines = []
-    found = loader.load_plugins(("nvd_extra", "metasploit"), log=lines.append)
-    assert [p.id for p in found] == ["nvd_extra", "metasploit"]
+    found = loader.load_plugins(
+        ("nvd_extra", "metasploit", "osv"), log=lines.append,
+    )
+    assert [p.id for p in found] == ["nvd_extra", "metasploit", "osv"]
     assert lines == []
     assert all(isinstance(p, Plugin) for p in found)
     # the instances pass check_plugin
@@ -418,6 +420,18 @@ def test_shipped_nvd_extra_metadata():
     assert metric_ids == {"exploitation", "automatable", "impact", "exploit_link",
                           "patch_link", "network", "weakness"}
     assert all(isinstance(m, plugins.Metric) for m in plugin.metrics)
+
+
+def test_shipped_osv_metadata():
+    from cve_prioritizer_lib.plugins import loader
+
+    (plugin,) = loader.load_plugins(("osv",))
+    assert plugin.name == "OSV package names"
+    assert plugin.url == "https://osv.dev"
+    assert plugin.version == 1
+    assert plugin.metrics == ()  # records only
+    assert plugin.records == ("packages",)
+    assert plugin.refresh_hours == 168  # at most once in 7 days
 
 
 # ---------------------------------------------------------------- loader: failures
@@ -522,8 +536,8 @@ def test_load_empty_list_is_no_plugins():
 def test_settings_plugins_default_and_parsing():
     from cve_prioritizer_lib.config import Settings, load_settings
 
-    assert Settings().plugins == ("nvd_extra",)
-    assert load_settings({}).plugins == ("nvd_extra",)
+    assert Settings().plugins == ("nvd_extra", "osv")
+    assert load_settings({}).plugins == ("nvd_extra", "osv")
     assert load_settings({"THREAT_PLUGINS": ""}).plugins == ()
     assert load_settings({"THREAT_PLUGINS": "nvd_extra, metasploit"}).plugins == (
         "nvd_extra", "metasploit",

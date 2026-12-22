@@ -385,6 +385,136 @@ def test_shipped_parsers_are_fine(valid):
     assert all(p["format"] in ("json", "yaml") for p in valid["parsers"])
 
 
+# ------------------------------------------------- places, does, layouts
+
+def test_places_does_layouts_of_the_shipped_data_are_fine(valid):
+    assert valid["places"]["kinds"] and valid["places"]["jobs"]
+    assert valid["does"]
+    assert [item["id"] for item in valid["layouts"]] == [
+        "saas", "app", "office", "way",
+    ]
+    assert not any("places" in p or "does" in p or "layout" in p
+                   for p in check_one(valid))
+
+
+def test_places_pattern_must_compile(valid):
+    broken = copy.deepcopy(valid)
+    broken["places"]["kinds"][0]["patterns"] = ["(unclosed"]
+    assert any("a pattern does not compile" in p for p in check_one(broken))
+
+
+def test_places_id_format(valid):
+    broken = copy.deepcopy(valid)
+    broken["places"]["kinds"][0]["id"] = "Bad ID!"
+    assert any("id must be lower case letters, digits, _ or -" in p
+               for p in check_one(broken))
+
+
+def test_places_kind_id_used_twice(valid):
+    broken = copy.deepcopy(valid)
+    broken["places"]["kinds"].append(
+        copy.deepcopy(broken["places"]["kinds"][0])
+    )
+    assert any("is used twice" in p for p in check_one(broken))
+
+
+def test_places_role_must_name_a_kind(valid):
+    broken = copy.deepcopy(valid)
+    broken["places"]["roles"]["webserver"] = "not-a-kind"
+    assert any("maps to unknown kind" in p for p in check_one(broken))
+
+
+def test_places_kind_and_job_may_not_share_an_id(valid):
+    broken = copy.deepcopy(valid)
+    broken["places"]["jobs"][0]["id"] = broken["places"]["kinds"][0]["id"]
+    assert any("both a kind and a job" in p for p in check_one(broken))
+
+
+def test_places_unknown_field(valid):
+    broken = copy.deepcopy(valid)
+    broken["places"]["colour"] = "red"
+    assert any("unknown field colour" in p for p in check_one(broken))
+
+
+def test_does_keys_are_cwe_numbers(valid):
+    broken = copy.deepcopy(valid)
+    broken["does"]["not-a-number"] = "something"
+    assert any("must be a CWE number" in p for p in check_one(broken))
+
+
+def test_does_words_are_short(valid):
+    broken = copy.deepcopy(valid)
+    broken["does"]["9999"] = "x" * 201
+    assert any("must be a short text" in p for p in check_one(broken))
+
+
+def test_layout_by_must_be_kind_or_way(valid):
+    broken = copy.deepcopy(valid)
+    broken["layouts"][0]["by"] = "colour"
+    assert any("by must be kind or way" in p for p in check_one(broken))
+
+
+def test_layout_accepts_must_be_known(valid):
+    broken = copy.deepcopy(valid)
+    broken["layouts"][0]["rows"][0][0]["accepts"] = ["not-a-kind"]
+    assert any("is not a known kind" in p for p in check_one(broken))
+    broken = copy.deepcopy(valid)
+    way_layout = next(
+        item for item in broken["layouts"] if item["by"] == "way"
+    )
+    way_layout["rows"][0][0]["accepts"] = ["not-a-way"]
+    assert any("is not a known way" in p for p in check_one(broken))
+
+
+def test_layout_value_belongs_to_one_place(valid):
+    broken = copy.deepcopy(valid)
+    layout = broken["layouts"][0]
+    value = layout["rows"][0][0]["accepts"][0]
+    layout["rows"] = [
+        [{"name": "a", "accepts": [value], "size": 1}],
+        [{"name": "b", "accepts": [value], "size": 1}],
+    ]
+    assert any("belongs to another place in this layout" in p
+               for p in check_one(broken))
+
+
+def test_layout_size_must_be_1_to_3(valid):
+    for bad in (0, 4, "2", True):
+        broken = copy.deepcopy(valid)
+        broken["layouts"][0]["rows"][0][0]["size"] = bad
+        assert any("size must be 1, 2 or 3" in p for p in check_one(broken))
+
+
+def test_layout_unknown_field(valid):
+    broken = copy.deepcopy(valid)
+    broken["layouts"][0]["colour"] = "red"
+    assert any("unknown field colour" in p for p in check_one(broken))
+    broken = copy.deepcopy(valid)
+    broken["layouts"][0]["rows"][0][0]["extra"] = 1
+    assert any("unknown field extra" in p for p in check_one(broken))
+
+
+def test_layout_id_used_twice(valid):
+    broken = copy.deepcopy(valid)
+    broken["layouts"].append(copy.deepcopy(broken["layouts"][0]))
+    assert any("is used twice" in p for p in check_one(broken))
+
+
+def test_missing_places_does_layouts_files(tmp_path):
+    # the reader names every file it cannot read; the checker skips what
+    # is not there
+    data, problems = environment.read_files(tmp_path)
+    for name in ("places.json", "does.json", "layouts.json"):
+        assert any(f"{name}: cannot be read" in p for p in problems)
+    assert data["places"] is None
+    assert data["does"] is None
+    assert data["layouts"] is None
+    # check() on data without them does not raise and adds nothing about
+    # places, does or layouts
+    assert not any("places" in p or "does" in p or "layout" in p
+                   for p in environment.check(data))
+
+
 # ------------------------------------------------------------- odd input
 
 def test_check_never_raises_for_odd_input():
@@ -396,6 +526,9 @@ def test_check_never_raises_for_odd_input():
          "parsers": [None]},
         {"decision": {"rows": [None, "x"]}, "entities": [{"id": 5}],
          "products": [{"role": None}]},
+        {"places": "x", "does": [], "layouts": "y"},
+        {"places": {"kinds": [{"id": 5}], "roles": "x", "names": "y"},
+         "does": {"5": 6}, "layouts": [{"rows": "x"}]},
     ):
         problems = environment.check(odd)  # must not raise
         assert isinstance(problems, list)
@@ -464,9 +597,16 @@ def test_environment_endpoint_shape_and_cache_headers():
             body = response.json()
             assert set(body) == {
                 "decision", "weakness_groups", "entities", "products",
-                "parsers",
+                "parsers", "layouts",
             }
             assert len(body["decision"]["rows"]) == 16
+            # the layouts of the first page, as data (task 25)
+            assert [item["id"] for item in body["layouts"]] == [
+                "saas", "app", "office", "way",
+            ]
+            for item in body["layouts"]:
+                assert item["by"] in ("kind", "way")
+                assert item["rows"] and item["top"]
             # the ETag comes from the content: the same body gives 304
             again = client.get(
                 "/api/v1/environment", headers={"If-None-Match": etag}

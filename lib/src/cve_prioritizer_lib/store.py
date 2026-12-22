@@ -4,11 +4,12 @@ One database file per build. Readers open the file read-only through the
 current.txt pointer; writers only ever build a new file and then swap the
 pointer, because Windows cannot replace an open database.
 
-The plugin tables (sources, source_metrics, source_values) are created with
-IF NOT EXISTS and SCHEMA_VERSION was not raised: an API must also work with
-a snapshot that has none of them. The write functions below do not commit;
-the refresh's plugin phase owns their transaction (one SAVEPOINT per
-plugin), so a failed plugin rolls back to the old values.
+The plugin tables (sources, source_metrics, source_values,
+source_records) and the overview table are created with IF NOT EXISTS and
+SCHEMA_VERSION was not raised: an API must also work with a snapshot that
+has none of them. The write functions below do not commit; the refresh's
+plugin phase owns their transaction (one SAVEPOINT per plugin), so a
+failed plugin rolls back to the old values.
 
 The product tables (products, affects) came with SCHEMA_VERSION 3, so an
 old snapshot is rebuilt instead of served without them; the read side still
@@ -77,6 +78,20 @@ CREATE TABLE IF NOT EXISTS source_values (
     metric INTEGER,
     value,
     PRIMARY KEY(cve, metric)
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS source_records (
+    source TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    cve TEXT NOT NULL,
+    key TEXT NOT NULL,
+    value TEXT NOT NULL,
+    PRIMARY KEY (source, kind, cve, key, value)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS idx_source_records_kind_cve
+    ON source_records (kind, cve);
+CREATE TABLE IF NOT EXISTS overview (
+    period TEXT PRIMARY KEY,
+    data TEXT NOT NULL
 ) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS products (
     num INTEGER PRIMARY KEY,
@@ -462,6 +477,165 @@ def load_sources(conn: sqlite3.Connection) -> list:
                   "cves", "error"), tuple(row)))
         for row in conn.execute(f"SELECT {_SOURCE_COLUMNS} FROM sources ORDER BY id")
     ]
+
+
+# ---------------------------------------------------------------- records
+# One table for every record kind (plugins/records.py); a plugin writes
+# (source, kind, cve, key, value) rows during a refresh, and readers ask
+# for one kind without knowing which plugin delivered it.
+
+_RECORD_SQL = (
+    "INSERT OR REPLACE INTO source_records (source, kind, cve, key, value) "
+    "VALUES (?,?,?,?,?)"
+)
+
+
+def records_present(conn: sqlite3.Connection) -> bool:
+    """True when this snapshot has the source_records table (old ones do
+    not); the read side works without it, with fewer records."""
+    row = conn.execute(
+        "SELECT name FROM sqlite_master "
+        "WHERE type = 'table' AND name = 'source_records'"
+    ).fetchone()
+    return row is not None
+
+
+def insert_records(conn: sqlite3.Connection, rows) -> None:
+    """Insert (source, kind, cve, key, value) rows. Not committed; the
+    caller owns the transaction, like the value writes."""
+    conn.executemany(_RECORD_SQL, rows)
+
+
+def delete_source_records(conn: sqlite3.Connection, source: str) -> None:
+    """Drop every record of one source."""
+    conn.execute("DELETE FROM source_records WHERE source = ?", (source,))
+
+
+def count_source_records(conn: sqlite3.Connection, source: str) -> int:
+    """Distinct CVEs this source holds records for; 0 without the table
+    (a snapshot from before records)."""
+    if not records_present(conn):
+        return 0
+    row = conn.execute(
+        "SELECT COUNT(DISTINCT cve) FROM source_records WHERE source = ?",
+        (source,),
+    ).fetchone()
+    return row[0]
+
+
+def source_has_data(conn: sqlite3.Connection, source: str) -> bool:
+    """True when the source holds any value or record: a failed update is
+    then stale, not no_data."""
+    return (
+        count_source_values(conn, source) > 0
+        or count_source_records(conn, source) > 0
+    )
+
+
+def seed_source_records_from(conn_source: sqlite3.Connection,
+                             conn_dest: sqlite3.Connection,
+                             source_id: str) -> None:
+    """Copy one source's records from a previous build into the new one.
+    Nothing is committed; the caller owns the transaction."""
+    conn_dest.executemany(
+        _RECORD_SQL,
+        conn_source.execute(
+            "SELECT source, kind, cve, key, value FROM source_records "
+            "WHERE source = ?",
+            (source_id,),
+        ),
+    )
+
+
+def records(conn: sqlite3.Connection, kind: str, ids) -> dict:
+    """{cve: [(key, value), ...]} for these ids, one record kind, from any
+    source; {} when the table is absent. Chunked like the other lookups."""
+    if not records_present(conn):
+        return {}
+    ids = list(ids)
+    out = {}
+    for i in range(0, len(ids), LOOKUP_CHUNK):
+        chunk = ids[i:i + LOOKUP_CHUNK]
+        placeholders = ",".join("?" for _ in chunk)
+        sql = (
+            f"SELECT cve, key, value FROM source_records WHERE kind = ? "
+            f"AND cve IN ({placeholders})"
+        )
+        for row in conn.execute(sql, (kind, *chunk)):
+            out.setdefault(row[0], []).append((row[1], row[2]))
+    return out
+
+
+# ---------------------------------------------------------------- overview
+# One row per period: the first page's data, computed at the end of a
+# refresh and stored. An older snapshot has no table (or no row); the
+# read side computes once and keeps the answer instead.
+
+def overview_present(conn: sqlite3.Connection) -> bool:
+    """True when this snapshot has the overview table (old ones do not)."""
+    row = conn.execute(
+        "SELECT name FROM sqlite_master "
+        "WHERE type = 'table' AND name = 'overview'"
+    ).fetchone()
+    return row is not None
+
+
+def store_overview(conn: sqlite3.Connection, period: str, data: dict) -> None:
+    """Store one period's overview answer. Not committed; the caller owns
+    the transaction (the refresh owns it at the end of the build)."""
+    conn.execute(
+        "INSERT OR REPLACE INTO overview (period, data) VALUES (?, ?)",
+        (period, json.dumps(data, separators=(",", ":"), ensure_ascii=False)),
+    )
+
+
+def load_overview(conn: sqlite3.Connection, period: str):
+    """One period's stored answer, or None: no table, no row, or a row
+    that cannot be read."""
+    if not overview_present(conn):
+        return None
+    row = conn.execute(
+        "SELECT data FROM overview WHERE period = ?", (period,)
+    ).fetchone()
+    if row is None:
+        return None
+    try:
+        data = json.loads(row[0])
+    except (ValueError, TypeError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def snapshot_anchor(conn: sqlite3.Connection):
+    """The newest date of the snapshot: the newest published or KEV-added
+    date, "YYYY-MM-DD", or None when the snapshot names neither."""
+    published = conn.execute("SELECT MAX(published) FROM cves").fetchone()[0]
+    added = conn.execute("SELECT MAX(added) FROM kev").fetchone()[0]
+    dates = [
+        value[:10] for value in (published, added)
+        if isinstance(value, str) and len(value) >= 10
+    ]
+    return max(dates) if dates else None
+
+
+def window_rows(conn: sqlite3.Connection, since: str):
+    """The CVEs published, or added to KEV, on or after `since` and not
+    rejected: the rows the overview computes from. One pass, ordered by id
+    for a stable computation. The KEV columns are aliased apart from the
+    CPE ones; `published` is not needed by the answer."""
+    return conn.execute(
+        "SELECT c.id, c.metrics, c.description, "
+        "c.vendor AS cve_vendor, c.product AS cve_product, "
+        "e.score AS epss, k.added AS kev_added, "
+        "k.vendor_project AS kev_vendor, k.product AS kev_product "
+        "FROM cves c "
+        "LEFT JOIN epss e ON e.id = c.id "
+        "LEFT JOIN kev k ON k.id = c.id "
+        "WHERE c.status != 'rejected' "
+        "AND (c.published >= ? OR k.added >= ?) "
+        "ORDER BY c.id",
+        (since, since),
+    )
 
 
 def source_metric_types(conn: sqlite3.Connection) -> dict:

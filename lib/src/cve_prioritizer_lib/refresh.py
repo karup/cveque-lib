@@ -17,7 +17,10 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+from . import environment as environment_module
+from . import overview as overview_module
 from . import sources, store
+from .plugins import loader as plugins_loader
 from .plugins import runner as plugins_runner
 
 POINTER_NAME = "current.txt"
@@ -469,6 +472,19 @@ def refresh(data_dir, *, years=None, session=None, log=None) -> dict:
                 session=session,
                 log=log,
                 built_at=started.strftime(BUILT_AT_FORMAT),
+            )
+
+            # the first page's data: computed here for all three periods
+            # and stored in the snapshot; the overview module owns it. It
+            # reads the records and the values the plugins just wrote.
+            env_data = environment_module.load_environment()
+            places, does = overview_module.from_environment(env_data)
+            overview_module.build_overviews(
+                conn,
+                places=places,
+                does=does,
+                plugins=plugins_loader.read_specs_env(),
+                log=log,
             )
 
             # validation before the pointer swap

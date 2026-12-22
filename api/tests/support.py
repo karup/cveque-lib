@@ -42,7 +42,7 @@ class FakeSession:
     def url_calls(self, suffix):
         return [c for c in self.calls if c[0].endswith(suffix)]
 
-    def get(self, url, stream=False, timeout=None):
+    def get(self, url, stream=False, timeout=None, headers=None):
         self.calls.append((url, stream, timeout))
         item = self.routes.get(url)
         if item is None:

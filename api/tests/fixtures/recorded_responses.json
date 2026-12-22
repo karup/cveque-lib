@@ -1,5 +1,5 @@
 {
- "note": "Recorded before the library/API split; replayed after it. built_at is fixed in the past so meta.stale is always true.",
+ "note": "Recorded before the library/API split and re-recorded for task 25 (GET /environment gained layouts and its ETag changed with it). built_at is fixed in the past so meta.stale is always true.",
  "snapshot": {
   "cves": [
    {
@@ -11471,8 +11471,8 @@
    "name": "environment",
    "status": 200,
    "headers": {
-    "etag": "\"c1dcaa19664c036853f5b963e93a74c741098a3f4b0f1798924cdbe00cb8a0f3\"",
-    "content-length": "21881",
+    "etag": "\"b7bdc2b51a1d23e9b7a1dd9ec441c56bec16dde1216ab87b8be80af29684a3b5\"",
+    "content-length": "25135",
     "content-type": "application/json",
     "vary": "Accept-Encoding",
     "x-content-type-options": "nosniff",
@@ -13227,6 +13227,419 @@
        }
       ]
      }
+    ],
+    "layouts": [
+     {
+      "id": "saas",
+      "name": "SaaS",
+      "top": "Internet",
+      "use": "I run something like this",
+      "by": "kind",
+      "rows": [
+       [
+        {
+         "name": "Firewall and VPN",
+         "accepts": [
+          "edge"
+         ],
+         "size": 2
+        },
+        {
+         "name": "Load balancer, web filter",
+         "accepts": [
+          "balancer"
+         ],
+         "size": 2
+        },
+        {
+         "name": "Sign-in",
+         "accepts": [
+          "directory",
+          "lib-sign"
+         ],
+         "size": 1
+        }
+       ],
+       [
+        {
+         "name": "Web server",
+         "accepts": [
+          "web"
+         ],
+         "size": 1
+        },
+        {
+         "name": "Your code and its libraries",
+         "accepts": [
+          "lib",
+          "lib-frame",
+          "lib-page",
+          "lib-parse",
+          "lib-file",
+          "lib-call",
+          "lib-log",
+          "lib-data",
+          "language"
+         ],
+         "size": 2
+        },
+        {
+         "name": "AI services",
+         "accepts": [
+          "ai"
+         ],
+         "size": 2
+        }
+       ],
+       [
+        {
+         "name": "Database and queue",
+         "accepts": [
+          "data"
+         ],
+         "size": 1
+        },
+        {
+         "name": "Files",
+         "accepts": [
+          "files"
+         ],
+         "size": 1
+        },
+        {
+         "name": "Email",
+         "accepts": [
+          "mail"
+         ],
+         "size": 2
+        }
+       ],
+       [
+        {
+         "name": "Servers and hosts",
+         "accepts": [
+          "server",
+          "virtual"
+         ],
+         "size": 2
+        },
+        {
+         "name": "Code and releases",
+         "accepts": [
+          "repo",
+          "build"
+         ],
+         "size": 2
+        },
+        {
+         "name": "Monitoring, backup",
+         "accepts": [
+          "watch",
+          "backup"
+         ],
+         "size": 1
+        }
+       ]
+      ]
+     },
+     {
+      "id": "app",
+      "name": "App",
+      "top": "Someone uses your app",
+      "use": "My app looks like this",
+      "by": "kind",
+      "rows": [
+       [
+        {
+         "name": "Page in the browser",
+         "accepts": [
+          "lib-page"
+         ],
+         "size": 1
+        },
+        {
+         "name": "Web server",
+         "accepts": [
+          "web"
+         ],
+         "size": 1
+        }
+       ],
+       [
+        {
+         "name": "Web framework",
+         "accepts": [
+          "lib-frame"
+         ],
+         "size": 2
+        },
+        {
+         "name": "Sign-in and encryption",
+         "accepts": [
+          "lib-sign"
+         ],
+         "size": 1
+        }
+       ],
+       [
+        {
+         "name": "Reads JSON, XML, archives",
+         "accepts": [
+          "lib-parse"
+         ],
+         "size": 1
+        },
+        {
+         "name": "Files and images",
+         "accepts": [
+          "lib-file"
+         ],
+         "size": 1
+        },
+        {
+         "name": "Calls to other services",
+         "accepts": [
+          "lib-call"
+         ],
+         "size": 1
+        }
+       ],
+       [
+        {
+         "name": "Database connector",
+         "accepts": [
+          "lib-data"
+         ],
+         "size": 1
+        },
+        {
+         "name": "AI",
+         "accepts": [
+          "ai"
+         ],
+         "size": 2
+        },
+        {
+         "name": "Other libraries",
+         "accepts": [
+          "lib",
+          "lib-log"
+         ],
+         "size": 1
+        }
+       ],
+       [
+        {
+         "name": "Language",
+         "accepts": [
+          "language"
+         ],
+         "size": 1
+        },
+        {
+         "name": "Operating system",
+         "accepts": [
+          "server"
+         ],
+         "size": 2
+        }
+       ]
+      ]
+     },
+     {
+      "id": "office",
+      "name": "Company",
+      "top": "Internet",
+      "use": "We run something like this",
+      "by": "kind",
+      "rows": [
+       [
+        {
+         "name": "Firewall and VPN",
+         "accepts": [
+          "edge"
+         ],
+         "size": 2
+        },
+        {
+         "name": "Routers and switches",
+         "accepts": [
+          "network"
+         ],
+         "size": 2
+        }
+       ],
+       [
+        {
+         "name": "Websites",
+         "accepts": [
+          "cms",
+          "web",
+          "lib",
+          "lib-frame",
+          "lib-page",
+          "language"
+         ],
+         "size": 3
+        },
+        {
+         "name": "Email",
+         "accepts": [
+          "mail"
+         ],
+         "size": 1
+        },
+        {
+         "name": "Phones, meetings",
+         "accepts": [
+          "calls"
+         ],
+         "size": 1
+        }
+       ],
+       [
+        {
+         "name": "Laptops and phones",
+         "accepts": [
+          "laptop",
+          "phone"
+         ],
+         "size": 2
+        },
+        {
+         "name": "Browser and Office",
+         "accepts": [
+          "browser",
+          "office"
+         ],
+         "size": 2
+        },
+        {
+         "name": "Accounts",
+         "accepts": [
+          "directory"
+         ],
+         "size": 1
+        }
+       ],
+       [
+        {
+         "name": "Business software",
+         "accepts": [
+          "shop",
+          "data"
+         ],
+         "size": 2
+        },
+        {
+         "name": "Helpdesk, files",
+         "accepts": [
+          "desk",
+          "files"
+         ],
+         "size": 2
+        },
+        {
+         "name": "Cameras, machines",
+         "accepts": [
+          "device"
+         ],
+         "size": 1
+        }
+       ],
+       [
+        {
+         "name": "Servers and hosts",
+         "accepts": [
+          "server",
+          "virtual"
+         ],
+         "size": 2
+        },
+        {
+         "name": "Device management",
+         "accepts": [
+          "manage",
+          "watch"
+         ],
+         "size": 2
+        },
+        {
+         "name": "Backup",
+         "accepts": [
+          "backup"
+         ],
+         "size": 1
+        }
+       ]
+      ]
+     },
+     {
+      "id": "way",
+      "name": "Way in",
+      "top": "An attacker",
+      "use": null,
+      "by": "way",
+      "rows": [
+       [
+        {
+         "name": "Straight in: no account, no click",
+         "accepts": [
+          "direct"
+         ],
+         "size": 1
+        }
+       ],
+       [
+        {
+         "name": "Needs an account",
+         "accepts": [
+          "account"
+         ],
+         "size": 1
+        },
+        {
+         "name": "Someone has to click",
+         "accepts": [
+          "click"
+         ],
+         "size": 1
+        }
+       ],
+       [
+        {
+         "name": "Someone opens a file",
+         "accepts": [
+          "open"
+         ],
+         "size": 1
+        },
+        {
+         "name": "From the same network",
+         "accepts": [
+          "near"
+         ],
+         "size": 1
+        },
+        {
+         "name": "Already on the machine",
+         "accepts": [
+          "in"
+         ],
+         "size": 2
+        }
+       ],
+       [
+        {
+         "name": "The CVE does not say",
+         "accepts": [
+          "none"
+         ],
+         "size": 1
+        }
+       ]
+      ]
+     }
     ]
    }
   },
@@ -13234,8 +13647,8 @@
    "name": "environment_head",
    "status": 200,
    "headers": {
-    "etag": "\"c1dcaa19664c036853f5b963e93a74c741098a3f4b0f1798924cdbe00cb8a0f3\"",
-    "content-length": "21881",
+    "etag": "\"b7bdc2b51a1d23e9b7a1dd9ec441c56bec16dde1216ab87b8be80af29684a3b5\"",
+    "content-length": "25135",
     "content-type": "application/json",
     "vary": "Accept-Encoding",
     "x-content-type-options": "nosniff",
@@ -13250,7 +13663,7 @@
    "name": "environment_304",
    "status": 304,
    "headers": {
-    "etag": "\"c1dcaa19664c036853f5b963e93a74c741098a3f4b0f1798924cdbe00cb8a0f3\"",
+    "etag": "\"b7bdc2b51a1d23e9b7a1dd9ec441c56bec16dde1216ab87b8be80af29684a3b5\"",
     "x-content-type-options": "nosniff",
     "referrer-policy": "no-referrer",
     "x-frame-options": "DENY",
@@ -13263,8 +13676,8 @@
    "name": "environment_bad_etag",
    "status": 200,
    "headers": {
-    "etag": "\"c1dcaa19664c036853f5b963e93a74c741098a3f4b0f1798924cdbe00cb8a0f3\"",
-    "content-length": "21881",
+    "etag": "\"b7bdc2b51a1d23e9b7a1dd9ec441c56bec16dde1216ab87b8be80af29684a3b5\"",
+    "content-length": "25135",
     "content-type": "application/json",
     "vary": "Accept-Encoding",
     "x-content-type-options": "nosniff",
@@ -15017,6 +15430,419 @@
         "from": "source.cell",
         "to": "target.cell"
        }
+      ]
+     }
+    ],
+    "layouts": [
+     {
+      "id": "saas",
+      "name": "SaaS",
+      "top": "Internet",
+      "use": "I run something like this",
+      "by": "kind",
+      "rows": [
+       [
+        {
+         "name": "Firewall and VPN",
+         "accepts": [
+          "edge"
+         ],
+         "size": 2
+        },
+        {
+         "name": "Load balancer, web filter",
+         "accepts": [
+          "balancer"
+         ],
+         "size": 2
+        },
+        {
+         "name": "Sign-in",
+         "accepts": [
+          "directory",
+          "lib-sign"
+         ],
+         "size": 1
+        }
+       ],
+       [
+        {
+         "name": "Web server",
+         "accepts": [
+          "web"
+         ],
+         "size": 1
+        },
+        {
+         "name": "Your code and its libraries",
+         "accepts": [
+          "lib",
+          "lib-frame",
+          "lib-page",
+          "lib-parse",
+          "lib-file",
+          "lib-call",
+          "lib-log",
+          "lib-data",
+          "language"
+         ],
+         "size": 2
+        },
+        {
+         "name": "AI services",
+         "accepts": [
+          "ai"
+         ],
+         "size": 2
+        }
+       ],
+       [
+        {
+         "name": "Database and queue",
+         "accepts": [
+          "data"
+         ],
+         "size": 1
+        },
+        {
+         "name": "Files",
+         "accepts": [
+          "files"
+         ],
+         "size": 1
+        },
+        {
+         "name": "Email",
+         "accepts": [
+          "mail"
+         ],
+         "size": 2
+        }
+       ],
+       [
+        {
+         "name": "Servers and hosts",
+         "accepts": [
+          "server",
+          "virtual"
+         ],
+         "size": 2
+        },
+        {
+         "name": "Code and releases",
+         "accepts": [
+          "repo",
+          "build"
+         ],
+         "size": 2
+        },
+        {
+         "name": "Monitoring, backup",
+         "accepts": [
+          "watch",
+          "backup"
+         ],
+         "size": 1
+        }
+       ]
+      ]
+     },
+     {
+      "id": "app",
+      "name": "App",
+      "top": "Someone uses your app",
+      "use": "My app looks like this",
+      "by": "kind",
+      "rows": [
+       [
+        {
+         "name": "Page in the browser",
+         "accepts": [
+          "lib-page"
+         ],
+         "size": 1
+        },
+        {
+         "name": "Web server",
+         "accepts": [
+          "web"
+         ],
+         "size": 1
+        }
+       ],
+       [
+        {
+         "name": "Web framework",
+         "accepts": [
+          "lib-frame"
+         ],
+         "size": 2
+        },
+        {
+         "name": "Sign-in and encryption",
+         "accepts": [
+          "lib-sign"
+         ],
+         "size": 1
+        }
+       ],
+       [
+        {
+         "name": "Reads JSON, XML, archives",
+         "accepts": [
+          "lib-parse"
+         ],
+         "size": 1
+        },
+        {
+         "name": "Files and images",
+         "accepts": [
+          "lib-file"
+         ],
+         "size": 1
+        },
+        {
+         "name": "Calls to other services",
+         "accepts": [
+          "lib-call"
+         ],
+         "size": 1
+        }
+       ],
+       [
+        {
+         "name": "Database connector",
+         "accepts": [
+          "lib-data"
+         ],
+         "size": 1
+        },
+        {
+         "name": "AI",
+         "accepts": [
+          "ai"
+         ],
+         "size": 2
+        },
+        {
+         "name": "Other libraries",
+         "accepts": [
+          "lib",
+          "lib-log"
+         ],
+         "size": 1
+        }
+       ],
+       [
+        {
+         "name": "Language",
+         "accepts": [
+          "language"
+         ],
+         "size": 1
+        },
+        {
+         "name": "Operating system",
+         "accepts": [
+          "server"
+         ],
+         "size": 2
+        }
+       ]
+      ]
+     },
+     {
+      "id": "office",
+      "name": "Company",
+      "top": "Internet",
+      "use": "We run something like this",
+      "by": "kind",
+      "rows": [
+       [
+        {
+         "name": "Firewall and VPN",
+         "accepts": [
+          "edge"
+         ],
+         "size": 2
+        },
+        {
+         "name": "Routers and switches",
+         "accepts": [
+          "network"
+         ],
+         "size": 2
+        }
+       ],
+       [
+        {
+         "name": "Websites",
+         "accepts": [
+          "cms",
+          "web",
+          "lib",
+          "lib-frame",
+          "lib-page",
+          "language"
+         ],
+         "size": 3
+        },
+        {
+         "name": "Email",
+         "accepts": [
+          "mail"
+         ],
+         "size": 1
+        },
+        {
+         "name": "Phones, meetings",
+         "accepts": [
+          "calls"
+         ],
+         "size": 1
+        }
+       ],
+       [
+        {
+         "name": "Laptops and phones",
+         "accepts": [
+          "laptop",
+          "phone"
+         ],
+         "size": 2
+        },
+        {
+         "name": "Browser and Office",
+         "accepts": [
+          "browser",
+          "office"
+         ],
+         "size": 2
+        },
+        {
+         "name": "Accounts",
+         "accepts": [
+          "directory"
+         ],
+         "size": 1
+        }
+       ],
+       [
+        {
+         "name": "Business software",
+         "accepts": [
+          "shop",
+          "data"
+         ],
+         "size": 2
+        },
+        {
+         "name": "Helpdesk, files",
+         "accepts": [
+          "desk",
+          "files"
+         ],
+         "size": 2
+        },
+        {
+         "name": "Cameras, machines",
+         "accepts": [
+          "device"
+         ],
+         "size": 1
+        }
+       ],
+       [
+        {
+         "name": "Servers and hosts",
+         "accepts": [
+          "server",
+          "virtual"
+         ],
+         "size": 2
+        },
+        {
+         "name": "Device management",
+         "accepts": [
+          "manage",
+          "watch"
+         ],
+         "size": 2
+        },
+        {
+         "name": "Backup",
+         "accepts": [
+          "backup"
+         ],
+         "size": 1
+        }
+       ]
+      ]
+     },
+     {
+      "id": "way",
+      "name": "Way in",
+      "top": "An attacker",
+      "use": null,
+      "by": "way",
+      "rows": [
+       [
+        {
+         "name": "Straight in: no account, no click",
+         "accepts": [
+          "direct"
+         ],
+         "size": 1
+        }
+       ],
+       [
+        {
+         "name": "Needs an account",
+         "accepts": [
+          "account"
+         ],
+         "size": 1
+        },
+        {
+         "name": "Someone has to click",
+         "accepts": [
+          "click"
+         ],
+         "size": 1
+        }
+       ],
+       [
+        {
+         "name": "Someone opens a file",
+         "accepts": [
+          "open"
+         ],
+         "size": 1
+        },
+        {
+         "name": "From the same network",
+         "accepts": [
+          "near"
+         ],
+         "size": 1
+        },
+        {
+         "name": "Already on the machine",
+         "accepts": [
+          "in"
+         ],
+         "size": 2
+        }
+       ],
+       [
+        {
+         "name": "The CVE does not say",
+         "accepts": [
+          "none"
+         ],
+         "size": 1
+        }
+       ]
       ]
      }
     ]

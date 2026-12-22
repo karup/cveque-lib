@@ -19,11 +19,12 @@ connection, so a ``Library`` is safe to use from several threads.
 import logging
 import sqlite3
 import threading
+from contextlib import suppress
 from datetime import datetime, timezone
 
 from . import environment as environment_module
 from . import facts as facts_module
-from . import operations, service, store, versions
+from . import operations, overview, service, store, versions
 from .config import Settings
 from .errors import LibraryError
 from .refresh import (
@@ -71,6 +72,7 @@ class Library:
         self.refreshing = False
         self.last_refresh_error = None
         self._counts_cache = {"path": None, "counts": None}
+        self._overview_cache = {"path": None, "answers": {}}
         self._auto_thread = None
         self._auto_stop = threading.Event()
 
@@ -177,13 +179,47 @@ class Library:
             conn.close()
 
     def environment(self):
-        """The decision table, the building blocks and the parsers."""
-        return environment_module.load_environment()
+        """The decision table, the building blocks, the parsers and the
+        layouts: the contract's keys, in order."""
+        return environment_module.served(environment_module.load_environment())
 
     def environment_version(self):
         """A version text of the environment data; the API turns it into an
         ETag."""
         return environment_module.version(self.environment())
+
+    def overview(self, period=_MISSING):
+        """The first page's data for one period: the answer stored in the
+        snapshot, or computed once and kept for a snapshot that has none.
+        """
+        period = operations.overview_period(
+            None if period is _MISSING else period
+        )
+        path = self._db_file()
+        cache = self._overview_cache
+        if cache["path"] != path:
+            cache["path"] = path
+            cache["answers"] = {}
+        if period in cache["answers"]:
+            return cache["answers"][period]
+        conn = self._require_db()
+        try:
+            answer = store.load_overview(conn, period)
+            if answer is None:
+                env_data = environment_module.load_environment()
+                places, does = overview.from_environment(env_data)
+                answer = overview.compute_period(
+                    conn, period, places=places, does=does,
+                    plugins=self.settings.plugins,
+                )
+                # best effort: keep it in the snapshot for the next reader
+                with suppress(sqlite3.Error):
+                    store.store_overview(conn, period, answer)
+                    conn.commit()
+            cache["answers"][period] = answer
+            return answer
+        finally:
+            conn.close()
 
     def score(self, **values):
         if "cves" not in values:
@@ -212,6 +248,7 @@ class Library:
                 cvss_version=cvss_version,
                 metrics=metrics,
                 facts=facts,
+                plugins=self.settings.plugins,
             )
             snapshot = store.get_meta(conn)
         finally:
@@ -247,6 +284,7 @@ class Library:
                     cvss_version=cvss_version,
                     metrics=metrics,
                     facts=facts,
+                    plugins=self.settings.plugins,
                 )
             except service.TooManyResults:
                 raise LibraryError(
@@ -305,6 +343,7 @@ class Library:
                 cvss_threshold=cvss_threshold,
                 epss_threshold=epss_threshold,
                 cvss_version=cvss_version,
+                plugins=self.settings.plugins,
             )
         finally:
             conn.close()

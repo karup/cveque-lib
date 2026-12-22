@@ -1,0 +1,280 @@
+{
+ "kinds": [
+  {
+   "id": "edge",
+   "name": "Firewall and VPN",
+   "patterns": [
+    "fortios|fortiproxy|fortinet multiple|pan-os|palo alto|sonicwall|check point|zyxel.*firewall|asa\\)|secure firewall|firepower|ivanti (connect|sentry|policy)|pulse connect|beyondtrust|simplehelp|screenconnect|remote support|internet key exchange|barracuda networks multiple|ike service|watchguard|sophos firewall|h3c"
+   ]
+  },
+  {
+   "id": "balancer",
+   "name": "Load balancer and gateway",
+   "patterns": [
+    "netscaler|big-ip|loadmaster|fortiweb|siteguard|haproxy|traefik|api management|wso2|kong|ai guardrails"
+   ]
+  },
+  {
+   "id": "network",
+   "name": "Network",
+   "patterns": [
+    "cisco (ios|catalyst|sd-wan|nx|identity services|small business|wireless)|routeros|mikrotik|juniper|arista|velocloud|versa concerto|gs1900|unifi|d-link|dd-wrt|tp-link|netgear|draytek|tenda|totolink|edimax|trendnet|extensible operating|isc bind|named|dns|net-snmp|router"
+   ]
+  },
+  {
+   "id": "device",
+   "name": "Device",
+   "patterns": [
+    "hikvision|digiever|danfoss|knx|lantronix|rockwell|siemens|magicinfo|qualcomm|dvr|camera|plc|schneider|red lion|fuxa|signal k|majordomo|meig"
+   ]
+  },
+  {
+   "id": "mail",
+   "name": "Email",
+   "patterns": [
+    "exchange server|zimbra|roundcube|smartermail|fortimail|email|mailassure|exim|webtop"
+   ]
+  },
+  {
+   "id": "calls",
+   "name": "Calls and meetings",
+   "patterns": [
+    "micollab|mivoice|unified communications|expressway|broadworks|freepbx|switchvox|freeswitch|trueconf|unrealircd|whatsapp|voip|grandstream|sangoma|teams"
+   ]
+  },
+  {
+   "id": "ai",
+   "name": "AI services",
+   "patterns": [
+    "langflow|litellm|gpustack|\\bray\\b|mlflow|marimo|monai|lmdeploy|langchain|flowise|vllm|open-webui|ollama|mcpjam|\\bllm|llama|comfyui|dify|\\bn8n|kestra|praison|servicenow ai|gradio|sglang|claude code|openclaw|lollms|mindsdb|milvus|text-generation|paperclip"
+   ]
+  },
+  {
+   "id": "repo",
+   "name": "Code repository",
+   "patterns": [
+    "gitlab|gitea|gogs|github enterprise|gitea"
+   ]
+  },
+  {
+   "id": "build",
+   "name": "Build and releases",
+   "patterns": [
+    "teamcity|jenkins|argo cd|argo project|trivy|\\bnx console|puppet|eslint|vite\\b|vitejs|react native community|artifactory|nexus|tanstack|bamboo"
+   ]
+  },
+  {
+   "id": "backup",
+   "name": "Backup",
+   "patterns": [
+    "acronis|veeam|ahsay|recoverpoint|commvault|backup exec"
+   ]
+  },
+  {
+   "id": "directory",
+   "name": "Directory and sign-in",
+   "patterns": [
+    "active directory|netlogon|pingam|identity|keycloak|samba|ldap|kerberos|adselfservice"
+   ]
+  },
+  {
+   "id": "manage",
+   "name": "Management",
+   "patterns": [
+    "endpoint manager|configuration manager|kace|n-central|workspace one|forticlient ems|apex one|threatsonar|sandbox|defender|fortianalyzer|oneview|manageengine|smartconsole|symantec"
+   ]
+  },
+  {
+   "id": "watch",
+   "name": "Monitoring",
+   "patterns": [
+    "grafana|splunk|aria operations|nagios|zabbix|solarwinds orion|kibana|cacti|centreon|prometheus|ddi central|fortisiem|cockpit"
+   ]
+  },
+  {
+   "id": "files",
+   "name": "Files",
+   "patterns": [
+    "faspex|serv-u|filezen|wing ftp|crushftp|proftpd|http file server|owncloud|nextcloud|sharefile|diskstation|synology|qnap|goanywhere|moveit|plex|cleo|rustfs|rclone|extplorer"
+   ]
+  },
+  {
+   "id": "desk",
+   "name": "Helpdesk",
+   "patterns": [
+    "web help desk|zammad|osticket|footprints|servicenow|papercut|jira service|freescout"
+   ]
+  },
+  {
+   "id": "virtual",
+   "name": "Virtualization",
+   "patterns": [
+    "vcenter|vmware esx|xen orchestra|proxmox|hyper-v|virtual machines|docker|kubernetes|containerd|runc"
+   ]
+  },
+  {
+   "id": "cms",
+   "name": "Web apps and CMS",
+   "patterns": [
+    "wordpress|drupal|joomla|joomlack|joomshaper|craft|typo3|kentico|liferay|experience manager|strapi|ghost|vbulletin|metinfo|balbooa|icagenda|page builder|wp media|modular ds|roller|elementor|contact form|forms? .*plugin|plugin for|cpanel|dotnetnuke|sharepoint|confluence|atlassian"
+   ]
+  },
+  {
+   "id": "shop",
+   "name": "Business software",
+   "patterns": [
+    "magento|mirasvit|prestashop|e-business|peoplesoft|netweaver|windchill|coldfusion|filemaker|redcap|geoserver|metabase|e-cology|weblogic|broadleaf|ofbiz|adobe commerce|^adobe commerce|dynamicweb|nocobase|\\bsap\\b|\\berp\\b|oa system"
+   ]
+  },
+  {
+   "id": "office",
+   "name": "Office",
+   "patterns": [
+    "microsoft office|\\bword\\b|excel|outlook|acrobat|onlyoffice|collabora|visual basic|notepad|daemon tools|winrar|7-zip|libreoffice"
+   ]
+  },
+  {
+   "id": "browser",
+   "name": "Browser",
+   "patterns": [
+    "chromium|chrome|internet explorer|firefox|edge\\b.*browser|safari|webkit|\\bdawn\\b|\\bskia\\b|v8"
+   ]
+  },
+  {
+   "id": "phone",
+   "name": "Phone",
+   "patterns": [
+    "android|pixel|\\bios and ipados|apple ios|samsung mobile"
+   ]
+  },
+  {
+   "id": "laptop",
+   "name": "Laptop",
+   "patterns": [
+    "windows|apple multiple|macos|directx|microsoft microsoft"
+   ]
+  },
+  {
+   "id": "server",
+   "name": "Server and OS",
+   "patterns": [
+    "linux|openssh|inetutils|telnetd|libuser|automatic bug|sudo|glibc|systemd|polkit"
+   ]
+  },
+  {
+   "id": "web",
+   "name": "Web server",
+   "patterns": [
+    "nginx|apache http|oracle http|litespeed|tomcat|\\biis\\b|http/2|caddy"
+   ]
+  },
+  {
+   "id": "data",
+   "name": "Database and queue",
+   "patterns": [
+    "sql server|mongodb|mysql|postgres|redis|activemq|rabbitmq|kafka|elasticsearch|couchdb|solr|clickhouse|oracle database"
+   ]
+  },
+  {
+   "id": "language",
+   "name": "Language runtime",
+   "patterns": [
+    "php group|php-fpm|session serializer|\\bphp\\b.{0,12}(before|version|does|8\\.)|java se|\\.net framework|node\\.js (runtime|permission)|cpython"
+   ]
+  }
+ ],
+ "jobs": [
+  {
+   "id": "lib-frame",
+   "name": "Web framework",
+   "patterns": [
+    "next\\.?js|starlette|struts|xwork|django|flask|fastapi|spring|laravel/framework|rails|actionpack|rack\\b|express|symfony|undertow|livewire|yii|brpc|react-server|nuxt|astro|remix|koa|sinatra|tornado|aiohttp|quarkus"
+   ]
+  },
+  {
+   "id": "lib-page",
+   "name": "Page library",
+   "patterns": [
+    "jquery|vue|angular|react\\b|dompurify|svelte|web experimentation"
+   ]
+  },
+  {
+   "id": "lib-data",
+   "name": "Database library",
+   "patterns": [
+    "adodb|sqlalchemy|psycopg|sequelize|hibernate|mybatis|typeorm|jdbc|knex|prisma|doctrine|pymongo|mongoose|rusqlite"
+   ]
+  },
+  {
+   "id": "lib-sign",
+   "name": "Crypto and sign-in",
+   "patterns": [
+    "jwt|jose|passport|oauth|saml|anticsrf|authlib|shiro|next-auth|openssl|crypto|bouncy|cmsenveloped|authenvelopeddata"
+   ]
+  },
+  {
+   "id": "lib-parse",
+   "name": "Parser",
+   "patterns": [
+    "brotli|jackson|xstream|yaml|xml|nokogiri|axis|ajax|protobuf|json|lodash|qs\\b|zlib|deserial|markdown|csv"
+   ]
+  },
+  {
+   "id": "lib-file",
+   "name": "File and media",
+   "patterns": [
+    "pillow|imagemagick|magick|ghostscript|pdf|libwebp|archive|tar\\b|zip|multer|ffmpeg|poi\\b|upload|tika"
+   ]
+  },
+  {
+   "id": "lib-call",
+   "name": "HTTP client",
+   "patterns": [
+    "requests|urllib|axios|httpx|curl|guzzle|netty|grpc|undici|node-fetch|httpclient"
+   ]
+  },
+  {
+   "id": "lib-log",
+   "name": "Logging",
+   "patterns": [
+    "log4j|logback|winston|sentry|telemetry"
+   ]
+  }
+ ],
+ "roles": {
+  "firewall": "edge",
+  "waf": "edge",
+  "vpn": "edge",
+  "lb": "balancer",
+  "gateway": "balancer",
+  "rproxy": "balancer",
+  "webserver": "web",
+  "runtime": "language",
+  "linux": "server",
+  "container": "virtual",
+  "cluster": "virtual",
+  "hyper": "virtual",
+  "fn": "virtual",
+  "database": "data",
+  "cache": "data",
+  "queue": "data",
+  "search": "data",
+  "repo": "repo",
+  "build": "build",
+  "registry": "build",
+  "monitor": "watch",
+  "wiki": "cms",
+  "mail": "mail",
+  "dnsserv": "network",
+  "mesh": "network",
+  "endpoint": "manage",
+  "bastion": "manage",
+  "ldap": "directory",
+  "signin": "directory",
+  "iot": "device",
+  "backup": "backup"
+ },
+ "names": {
+  "vercel next.js": "Next.js"
+ }
+}

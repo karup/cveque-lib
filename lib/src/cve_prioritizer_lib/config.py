@@ -15,12 +15,13 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .plugins.loader import DEFAULT_PLUGINS, parse_specs
+
 # THREAT_PLUGINS: a plain name (a shipped plugin) or package.module:ClassName.
 _PLUGIN_PLAIN_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _PLUGIN_MODULE_RE = re.compile(
     r"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*:[A-Za-z_][A-Za-z0-9_]*$"
 )
-DEFAULT_PLUGINS = "nvd_extra"
 
 DEFAULT_MAX_CVES = 10000
 DEFAULT_CVSS_THRESHOLD = 6.0
@@ -131,7 +132,7 @@ class Settings:
     cvss_threshold: float = DEFAULT_CVSS_THRESHOLD
     epss_threshold: float = DEFAULT_EPSS_THRESHOLD
     cvss_version: int = DEFAULT_CVSS_VERSION
-    plugins: tuple = (DEFAULT_PLUGINS,)  # THREAT_PLUGINS specs
+    plugins: tuple = parse_specs(DEFAULT_PLUGINS)  # THREAT_PLUGINS specs
     auto_refresh: bool = False
 
     @classmethod

@@ -43,7 +43,7 @@ class FakeSession:
         self.routes = dict(routes)
         self.calls = []
 
-    def get(self, url, stream=False, timeout=None):
+    def get(self, url, stream=False, timeout=None, headers=None):
         self.calls.append((url, stream, timeout))
         item = self.routes.get(url)
         if item is None:

@@ -2,7 +2,9 @@
 
 An entity is a thing someone can drag into their environment: a firewall, a
 Linux system, a database. The entities, the weakness groups, the CISA decision
-table and the file parsers all live in this folder, as data; there is no code
+table, the file parsers, the kinds and jobs of things (`places.json`), the
+plain words a weakness allows (`does.json`) and the first page's layouts
+(`layouts.json`) all live in this folder, as data; there is no code
 to write. After every change run, from the repository:
 
     python -m cve_prioritizer_lib check-environment
@@ -108,10 +110,62 @@ The checker finds format mistakes and rules that contradict their own examples.
 It cannot know whether an example is true, so a person has to read every new
 `stops` and `value`.
 
+## What kind of thing it is: places.json
+
+A product or a package gets a **kind**: what it is (`web`, `cms`,
+`language`, `lib-frame`, ...), never where someone runs it. The file holds:
+
+| Field | Meaning |
+|---|---|
+| `kinds` | `id` (2 to 24 characters, lower case, digits, `_` and `-`), `name`, and `patterns`: regular expressions searched case-insensitively |
+| `jobs` | the same shape; a job is what a library does (`lib-parse`, `lib-data`, ...), found from a package name |
+| `roles` | the entity role of a product to its kind (`"webserver": "web"`) |
+| `names` | display-name exceptions, keyed by the lower case "vendor product" (`"vercel next.js": "Next.js"`) |
+
+`GET /overview` works a CVE out in this order: the products of
+`entities.json` first (a product there has the kind of its role, through
+`roles`), then the product against the kinds, the packages against the
+jobs and the kinds, the product against the jobs, `lib` when there is a
+package, and finally the first 150 characters of the description against
+the kinds. **The description never makes something a library with a
+job.** Null is an honest answer and is counted; it is never guessed.
+
+The checker compiles every pattern and checks that every kind a layout
+accepts exists here.
+
+## What a weakness allows: does.json
+
+One entry per CWE number: the plain words the weakness allows a person to
+do (`"89": "read or change the database"`). `GET /overview` shows them as
+`can` for a CVE whose weakness fact names that number, and null when the
+number is not in the table. The words are never invented: add an entry
+here and it shows up; leave a number out and it stays null.
+
+## The first page's layouts: layouts.json
+
+The pictures of a typical setup the first page arranges CVEs in:
+
+| Field | Meaning |
+|---|---|
+| `id` | `saas`, `app`, `office` or `way` |
+| `name` | what people call it |
+| `top` | the label of the top row (`"Internet"`) |
+| `use` | one short sentence, or null |
+| `by` | `kind` or `way`: what the cells accept |
+| `rows` | rows of cells: `{"name", "accepts": [...], "size": 1|2|3}` |
+
+`accepts` holds values of `kind` (from `places.json`) or of `way`
+(`direct`, `account`, `click`, `open`, `near`, `in`). In one layout a kind
+belongs to one place only; the checker says so otherwise. A layout only
+arranges CVEs, it never changes a priority, and a new layout is data: it
+needs no code.
+
 ## Where this comes from
 
 - The idea of generic types with aliases and yes/no attributes follows
   [Threagile](https://github.com/Threagile/threagile) (MIT licence).
 - The decision table is CISA's, from BOD 26-04 (public domain, US government
   work).
+- The kinds, jobs and layouts of the first page are this project's own
+  tables, worked out from the landing page mock.
 - How `value` becomes the "how bad" answer is this project's own choice.

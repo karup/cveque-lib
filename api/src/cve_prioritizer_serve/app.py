@@ -30,6 +30,7 @@ ROUTES = (
     (("GET", "HEAD"), "/api/v1/meta", "meta"),
     (("GET", "HEAD"), "/api/v1/environment", "environment"),
     (("GET", "HEAD"), "/api/v1/sources", "sources"),
+    (("GET", "HEAD"), "/api/v1/overview", "overview"),
     (("GET", "HEAD"), "/api/v1/products", "products"),
     (("GET", "HEAD"), "/api/v1/cves/{cve_id}", "cve"),
     (("POST",), "/api/v1/score", "score"),

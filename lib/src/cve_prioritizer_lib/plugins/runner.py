@@ -28,8 +28,10 @@ from . import (
     clean_value,
     csv_source,
     loader,
+    uses_records,
     uses_rows,
 )
+from . import records as records_module
 
 INSERT_BATCH = 1000
 _INSERT_VALUE_SQL = (
@@ -56,11 +58,20 @@ def _stored(value):
     return value
 
 
+def _kind_label(kind_id):
+    """The label of a record kind, for the manifest. check_plugin refuses
+    an unknown kind, so the fallback cannot happen in a checked plugin."""
+    kind = records_module.kind(kind_id)
+    return kind.label if kind is not None else kind_id
+
+
 def _plugin_manifest(plugin, spec) -> str:
     """What the API needs to show the source, from the plugin itself. The
     spec is stored so the refresh can find the source again when a
     package.module:Class plugin cannot be imported; the API never shows
-    it."""
+    it. A metric carries the fact it answers (null when none), so the
+    facts never name a plugin; the declared record kinds go next to the
+    metrics."""
     return json.dumps(
         {
             "id": plugin.id,
@@ -82,8 +93,13 @@ def _plugin_manifest(plugin, spec) -> str:
                     "values": [list(pair) for pair in metric.values]
                     if metric.type == "category"
                     else [],
+                    "fact": metric.fact,
                 }
                 for metric in plugin.metrics
+            ],
+            "records": [
+                {"id": kind_id, "label": _kind_label(kind_id)}
+                for kind_id in plugin.records
             ],
         },
         separators=(",", ":"),
@@ -152,17 +168,27 @@ def _log_traceback(log, source_id, exc) -> None:
     log(f"plugin {source_id} crashed:\n{traceback.format_exc()}")
 
 
+def _kept_cves(conn, source_id) -> int:
+    """The CVEs a failed source keeps: it holds values or records (a
+    plugin writes one kind), so the larger count is its coverage."""
+    return max(
+        store.count_source_values(conn, source_id),
+        store.count_source_records(conn, source_id),
+    )
+
+
 def _mark_failure(conn, source_id, manifest, version, exc, log) -> int:
-    """After a rollback: the values stay as stale; a source without values
-    is no_data, at the first failure and at every one after it."""
+    """After a rollback: the data stays as stale; a source without values
+    or records is no_data, at the first failure and at every one after
+    it."""
     text = _error_text(exc, source_id)
-    if store.count_source_values(conn, source_id) > 0:
+    if store.source_has_data(conn, source_id):
         conn.execute(
             "UPDATE sources SET status = 'stale', error = ? WHERE id = ?",
             (text, source_id),
         )
         log(f"source {source_id}: {text} (older data kept)")
-        return store.count_source_values(conn, source_id)
+        return _kept_cves(conn, source_id)
     conn.execute(
         "INSERT OR REPLACE INTO sources (id, manifest, version, status, "
         "updated_at, cves, error) VALUES (?,?,?,?,?,?,?)",
@@ -173,10 +199,10 @@ def _mark_failure(conn, source_id, manifest, version, exc, log) -> int:
 
 
 def _mark_named_failure(conn, source_id, log) -> None:
-    """A named source that could not be loaded: its values stay as stale;
-    with no values it is (or stays) no_data."""
+    """A named source that could not be loaded: its data stays as stale;
+    with no values and no records it is (or stays) no_data."""
     text = "plugin could not be loaded"
-    if store.count_source_values(conn, source_id) > 0:
+    if store.source_has_data(conn, source_id):
         conn.execute(
             "UPDATE sources SET status = 'stale', error = ? WHERE id = ?",
             (text, source_id),
@@ -191,13 +217,15 @@ def _mark_named_failure(conn, source_id, log) -> None:
 
 
 def _remove_source(conn, source_id, log) -> None:
-    """A plugin or CSV file no longer named: rows, line and meta keys go."""
+    """A plugin or CSV file no longer named: rows, records, line and meta
+    keys go."""
     log(f"source {source_id}: no longer named, removed")
     conn.execute(
         "DELETE FROM source_values WHERE metric IN "
         "(SELECT num FROM source_metrics WHERE source = ?)",
         (source_id,),
     )
+    conn.execute("DELETE FROM source_records WHERE source = ?", (source_id,))
     conn.execute("DELETE FROM source_metrics WHERE source = ?", (source_id,))
     conn.execute("DELETE FROM sources WHERE id = ?", (source_id,))
     sha_prefix = f"plugin_{source_id}_sha_"
@@ -288,16 +316,35 @@ def _run_phase(conn, *, cache_dir, prev_path, years_built,
 
     counts = {}
 
-    # 3. rows() plugins, each in its own SAVEPOINT
+    # 3. plugins with their own download (rows() or record_rows()), each in
+    #    its own SAVEPOINT. A plugin whose good data is the same version
+    #    and younger than its refresh_hours is not called on a fast build;
+    #    its data and status stay. A full refresh always calls it.
+    fast = prev_path is None
     for plugin in plugins:
+        if not (uses_rows(plugin) or uses_records(plugin)):
+            continue
+        if _plugin_fresh(conn, plugin, fast=fast, built_at=built_at):
+            counts[plugin.id] = _kept_count(conn, plugin)
+            log(f"source {plugin.id}: good data under "
+                f"{plugin.refresh_hours} h old, kept")
+            continue
         if uses_rows(plugin):
             counts[plugin.id] = _run_rows_plugin(
                 conn, plugin, spec_by_id[plugin.id], cache_dir=cache_dir,
                 session=session, log=log, built_at=built_at,
             )
+        else:
+            counts[plugin.id] = _run_records_plugin(
+                conn, plugin, spec_by_id[plugin.id], cache_dir=cache_dir,
+                session=session, log=log, built_at=built_at,
+            )
 
     # 4. nvd_values() plugins; several share one pass over a yearly file
-    nvd_plugins = [plugin for plugin in plugins if not uses_rows(plugin)]
+    nvd_plugins = [
+        plugin for plugin in plugins
+        if not uses_rows(plugin) and not uses_records(plugin)
+    ]
     if nvd_plugins:
         counts.update(
             _run_nvd_plugins(
@@ -348,6 +395,8 @@ def _seed_previous(conn, prev_path, expected, failed_specs, log) -> None:
             prev_meta = store.get_meta(prev)
             for source_id in seed_ids:
                 store.seed_source_from(prev, conn, source_id)
+                if store.records_present(prev):
+                    store.seed_source_records_from(prev, conn, source_id)
                 sha_prefix = f"plugin_{source_id}_sha_"
                 skipped_key = f"plugin_{source_id}_skipped"
                 for key, value in prev_meta.items():
@@ -363,6 +412,38 @@ def _seed_previous(conn, prev_path, expected, failed_specs, log) -> None:
                 "older plugin data not kept")
     finally:
         prev.close()
+
+
+def _plugin_fresh(conn, plugin, *, fast, built_at) -> bool:
+    """True when the plugin's good data is the same version and younger
+    than its refresh_hours, so the plugin is not called at all and its
+    status stays ok. Only a fast build skips: a full refresh rebuilds
+    everything ("a forced full refresh ignores it"). The parse helper is
+    imported here because refresh imports this module."""
+    hours = plugin.refresh_hours
+    if hours is None or not fast:
+        return False
+    row = store.get_source_row(conn, plugin.id)
+    if (
+        row is None
+        or row["status"] != "ok"
+        or row["version"] != plugin.version
+    ):
+        return False
+    from ..refresh import parse_built_at  # refresh imports this module
+    updated = parse_built_at(row["updated_at"])
+    now = parse_built_at(built_at)
+    if updated is None or now is None:
+        return False
+    age_seconds = (now - updated).total_seconds()
+    return 0 <= age_seconds < hours * 3600
+
+
+def _kept_count(conn, plugin) -> int:
+    """The CVE count of a skipped plugin: what its kept data covers."""
+    if uses_rows(plugin):
+        return store.count_source_values(conn, plugin.id)
+    return store.count_source_records(conn, plugin.id)
 
 
 # ---------------------------------------------------------------- rows() plugins
@@ -404,6 +485,7 @@ def _rows_plugin_work(conn, plugin, spec, *, cache_dir, session, log,
 
     # rows() plugins replace all their values on each refresh
     store.delete_source_values(conn, plugin_id)
+    store.delete_source_records(conn, plugin_id)  # a plugin writes one kind
     ctx = PluginContext(plugin_id, cache_dir, session=session, log=log)
     good = bad = bad_ids = 0
     batch = []
@@ -442,6 +524,94 @@ def _rows_plugin_work(conn, plugin, spec, *, cache_dir, session, log,
             f"more than half of the values invalid ({bad} of {good + bad})"
         )
     cves = store.count_source_values(conn, plugin_id)
+    if previous_good and cves * 2 < previous_good:
+        raise PluginRunError(
+            f"only {cves} cves, under half of the previous {previous_good}"
+        )
+    store.set_source_row(
+        conn, plugin_id, _plugin_manifest(plugin, spec), plugin.version,
+        "ok", built_at, cves, None,
+    )
+    _set_skipped(conn, plugin_id, bad, bad_ids)
+    _log_skips(log, plugin_id, bad, bad_ids)
+    return cves
+
+
+# ---------------------------------------------------------------- record_rows() plugins
+
+
+def _run_records_plugin(conn, plugin, spec, *, cache_dir, session, log,
+                        built_at) -> int:
+    plugin_id = plugin.id
+    savepoint = f"sp_{plugin_id}"
+    conn.execute(f'SAVEPOINT "{savepoint}"')
+    try:
+        counts = _records_plugin_work(
+            conn, plugin, spec, cache_dir=cache_dir, session=session, log=log,
+            built_at=built_at,
+        )
+        conn.execute(f'RELEASE "{savepoint}"')
+        return counts
+    except KeyboardInterrupt:
+        raise
+    except Exception as exc:  # noqa: BLE001 - one plugin never stops the refresh
+        with suppress(sqlite3.Error):
+            conn.execute(f'ROLLBACK TO "{savepoint}"')
+            conn.execute(f'RELEASE "{savepoint}"')
+        _log_traceback(log, plugin_id, exc)
+        return _mark_failure(
+            conn, plugin_id, _plugin_manifest(plugin, spec), plugin.version,
+            exc, log,
+        )
+
+
+def _records_plugin_work(conn, plugin, spec, *, cache_dir, session, log,
+                         built_at) -> int:
+    plugin_id = plugin.id
+    kinds = set(plugin.records)
+    metrics = {metric.id: metric for metric in plugin.metrics}
+    store.register_source_metrics(conn, plugin_id, metrics)
+    store.delete_source_metrics_except(conn, plugin_id, metrics)
+    old_row = store.get_source_row(conn, plugin_id)
+    previous_good = (old_row["cves"] or 0) if old_row is not None else 0
+
+    # a record_rows() plugin replaces all its records on each refresh
+    store.delete_source_records(conn, plugin_id)
+    store.delete_source_values(conn, plugin_id)  # a plugin writes one kind
+    ctx = PluginContext(plugin_id, cache_dir, session=session, log=log)
+    good = bad = bad_ids = 0
+    batch = []
+    for row in plugin.record_rows(ctx):
+        if not isinstance(row, (tuple, list)) or len(row) != 4:
+            bad += 1
+            continue
+        kind_id, cve_id, key, value = row
+        if not isinstance(kind_id, str) or kind_id not in kinds:
+            bad += 1  # an undeclared or unknown kind
+            continue
+        normalized = _normalize_id(cve_id)
+        if normalized is None:
+            bad_ids += 1
+            continue
+        kind = records_module.kind(kind_id)  # check_plugin knows every kind
+        try:
+            clean_key, clean_text = kind.clean(key, value)
+        except ValueError:
+            bad += 1
+            continue
+        batch.append((plugin_id, kind_id, normalized, clean_key, clean_text))
+        good += 1
+        if len(batch) >= INSERT_BATCH:
+            store.insert_records(conn, batch)
+            batch = []
+    if batch:
+        store.insert_records(conn, batch)
+
+    if good + bad > 0 and bad > good:
+        raise PluginRunError(
+            f"more than half of the records invalid ({bad} of {good + bad})"
+        )
+    cves = store.count_source_records(conn, plugin_id)
     if previous_good and cves * 2 < previous_good:
         raise PluginRunError(
             f"only {cves} cves, under half of the previous {previous_good}"

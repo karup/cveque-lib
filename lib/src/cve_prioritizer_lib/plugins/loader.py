@@ -11,7 +11,7 @@ import os
 
 from . import PluginError, check_plugin
 
-DEFAULT_PLUGINS = "nvd_extra"
+DEFAULT_PLUGINS = "nvd_extra,osv"
 
 # The fixed dictionary of shipped plugins: name -> (module, class). A plain
 # name in THREAT_PLUGINS is looked up here; it is never built from the text.
@@ -19,10 +19,28 @@ DEFAULT_PLUGINS = "nvd_extra"
 SHIPPED = {
     "nvd_extra": (f"{__package__}.nvd_extra", "NvdExtraPlugin"),
     "metasploit": (f"{__package__}.metasploit", "MetasploitPlugin"),
+    "osv": (f"{__package__}.osv", "OsvPlugin"),
 }
 
 # Ids the built-in sources and the CSV loader own; a plugin may not take one.
 RESERVED_IDS = frozenset({"nvd", "epss", "kev"})
+
+# Manifests written before a metric could declare the "fact" it answers:
+# the metric ids that answered each question back then. A snapshot written
+# before the change has no "fact" in its manifest; the facts module asks
+# here, inside plugins/, so it keeps giving the same facts until the next
+# refresh writes the manifests with "fact" in them.
+LEGACY_FACTS = {
+    "nvd_extra.automatable": "automatable",
+    "nvd_extra.impact": "impact",
+    "nvd_extra.network": "network",
+    "nvd_extra.weakness": "weakness",
+}
+
+
+def legacy_fact(full_id):
+    """The fact a metric answered before manifests carried it, or None."""
+    return LEGACY_FACTS.get(full_id)
 
 
 def parse_specs(raw) -> tuple:

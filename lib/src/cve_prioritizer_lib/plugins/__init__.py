@@ -4,12 +4,15 @@ A plugin adds values per CVE ("CISA says: exploited", "3 Metasploit
 modules"). Plugins run only while the snapshot is refreshed and write into
 it; requests read the snapshot and never load or run plugin code.
 
-A plugin implements exactly one of the two methods:
+A plugin implements exactly one of the three methods:
 
 - ``rows(ctx)``: its own download. Yields ``(cve_id, {metric id: value})``
   and replaces everything it wrote before.
 - ``nvd_values(cve)``: values from one NVD CVE object. Returns
   ``{metric id: value}`` for that one CVE.
+- ``record_rows(ctx)``: its own download. Yields ``(kind, cve_id, key,
+  value)`` records (see ``records.py``) and replaces everything it wrote
+  before. It declares the kinds in ``records``; ``metrics`` may be empty.
 """
 
 import math
@@ -19,11 +22,24 @@ from datetime import datetime
 from pathlib import Path
 
 from .. import sources
+from . import records as records_module
 
 # Ids follow one rule, for plugins and for metrics:
 ID_RE = re.compile(r"^[a-z][a-z0-9_]{1,31}$")
 
 TYPES = ("number", "percent", "date", "flag", "category", "text")
+
+# The facts a CVE gets in GET /score and GET /cves/{id} (the table of
+# GET /environment). A metric may answer one of them: it declares ``fact``
+# and the facts module asks "which metrics answer this question?", so the
+# facts never name a plugin. The type must fit the fact.
+FACTS = ("automatable", "impact", "network", "weakness")
+FACT_TYPES = {
+    "automatable": "flag",
+    "impact": "category",
+    "network": "flag",
+    "weakness": "text",
+}
 
 MAX_METRICS = 20
 LABEL_MAX = 40
@@ -39,7 +55,7 @@ _CONTROL_RE = re.compile("[\x00-\x1f\x7f-\x9f]")
 # with U+FFFD, the same rule service._utf8_safe follows.
 _SURROGATE_RE = re.compile("[\ud800-\udfff]")
 
-_SCOPES = ("rows", "nvd_values")
+_SCOPES = ("rows", "nvd_values", "record_rows")
 
 # The signed 64-bit range SQLite stores integers in.
 _INT64_MIN = -(2**63)
@@ -57,7 +73,9 @@ class Metric:
     ``id`` is stored and shown as "<plugin id>.<metric id>". ``label`` is
     for menus (up to 40 characters). ``type`` is one of TYPES. ``scale`` is
     "linear" or "log", only for number (default linear). ``values`` is only
-    for category: ((value, label), ...) ordered from low to high.
+    for category: ((value, label), ...) ordered from low to high. ``fact``
+    is the fact of the decision table this metric answers ("automatable",
+    "impact", "network" or "weakness"), or None; the type must fit it.
     """
 
     id: str
@@ -66,11 +84,12 @@ class Metric:
     help: str = ""
     scale: str | None = None
     values: tuple = ()
+    fact: str | None = None
 
 
 class Plugin:
     """Base class for plugins. Subclasses set the attributes below and
-    implement exactly one of rows() or nvd_values()."""
+    implement exactly one of rows(), nvd_values() or record_rows()."""
 
     id = ""
     name = ""
@@ -79,6 +98,8 @@ class Plugin:
     licence = ""
     version = 1  # raise it when the values of all CVEs must be worked out again
     metrics: tuple = ()
+    records: tuple = ()  # the record kinds record_rows() writes
+    refresh_hours: int | None = None  # skip a refresh when the data is younger
 
     def rows(self, ctx):
         """Yield (cve_id, {metric id: value}); replaces all previous values."""
@@ -88,10 +109,20 @@ class Plugin:
         """Return {metric id: value} for one NVD CVE object."""
         raise NotImplementedError("this plugin uses rows()")
 
+    def record_rows(self, ctx):
+        """Yield (kind, cve_id, key, value) records; replaces all previous
+        records of the plugin."""
+        raise NotImplementedError("this plugin uses rows()")
+
 
 def uses_rows(plugin) -> bool:
     """True when the subclass implements rows() (not nvd_values())."""
     return type(plugin).rows is not Plugin.rows
+
+
+def uses_records(plugin) -> bool:
+    """True when the subclass implements record_rows()."""
+    return type(plugin).record_rows is not Plugin.record_rows
 
 
 def check_plugin(plugin) -> None:
@@ -117,15 +148,35 @@ def check_plugin(plugin) -> None:
                    if getattr(type(plugin), scope) is not getattr(Plugin, scope)]
     if len(implemented) != 1:
         raise PluginError(
-            f"plugin {plugin.id}: must implement exactly one of rows() or "
-            f"nvd_values(), implements {', '.join(implemented) or 'none'}"
+            f"plugin {plugin.id}: must implement exactly one of rows(), "
+            f"nvd_values() or record_rows(), implements "
+            f"{', '.join(implemented) or 'none'}"
+        )
+
+    declared = tuple(plugin.records)
+    if uses_records(plugin):
+        if not declared:
+            raise PluginError(
+                f"plugin {plugin.id}: record_rows() needs the record kinds "
+                "declared in records"
+            )
+        for kind_id in declared:
+            if not isinstance(kind_id, str) or records_module.kind(kind_id) is None:
+                raise PluginError(
+                    f"plugin {plugin.id}: unknown record kind {kind_id!r}"
+                )
+    elif declared:
+        raise PluginError(
+            f"plugin {plugin.id}: declares records but does not implement "
+            "record_rows()"
         )
 
     metrics = tuple(plugin.metrics)
-    if not 1 <= len(metrics) <= MAX_METRICS:
+    minimum = 0 if uses_records(plugin) else 1
+    if not minimum <= len(metrics) <= MAX_METRICS:
         raise PluginError(
-            f"plugin {plugin.id}: must define 1 to {MAX_METRICS} metrics, "
-            f"got {len(metrics)}"
+            f"plugin {plugin.id}: must define {minimum} to {MAX_METRICS} "
+            f"metrics, got {len(metrics)}"
         )
     seen = set()
     for metric in metrics:
@@ -146,6 +197,18 @@ def check_plugin(plugin) -> None:
                 f"plugin {plugin.id}, metric {metric.id}: unknown type "
                 f"{metric.type!r}, allowed {' | '.join(TYPES)}"
             )
+        if metric.fact is not None:
+            if metric.fact not in FACTS:
+                raise PluginError(
+                    f"plugin {plugin.id}, metric {metric.id}: unknown fact "
+                    f"{metric.fact!r}, allowed {' | '.join(FACTS)}"
+                )
+            if metric.type != FACT_TYPES[metric.fact]:
+                raise PluginError(
+                    f"plugin {plugin.id}, metric {metric.id}: fact "
+                    f"{metric.fact!r} needs type {FACT_TYPES[metric.fact]!r}, "
+                    f"got {metric.type!r}"
+                )
         if not isinstance(metric.label, str) or not 1 <= len(metric.label) <= LABEL_MAX:
             raise PluginError(
                 f"plugin {plugin.id}, metric {metric.id}: label must be "
@@ -183,6 +246,15 @@ def check_plugin(plugin) -> None:
                 f"plugin {plugin.id}, metric {metric.id}: scale must be "
                 f"'linear' or 'log', got {metric.scale!r}"
             )
+
+    hours = plugin.refresh_hours
+    if hours is not None and (
+        not isinstance(hours, int) or isinstance(hours, bool) or hours < 1
+    ):
+        raise PluginError(
+            f"plugin {plugin.id}: refresh_hours must be null or a positive "
+            f"number of hours, got {hours!r}"
+        )
 
 
 def _clean_real(value, kind: str):
@@ -267,10 +339,23 @@ class PluginContext:
     def plugin_id(self) -> str:
         return self._plugin_id
 
-    def download(self, url: str) -> Path:
-        """Download url into this plugin's own cache folder; returns the path."""
-        return sources.download(url, self._folder, session=self._session,
-                                use_cache=False)
+    def download(self, url: str, *, name: str | None = None,
+                 max_bytes: int | None = None, etag: bool = False,
+                 keep_on_error: bool = False) -> Path:
+        """Download url into this plugin's own cache folder; returns the path.
+
+        The general options go to sources.download: ``name`` is the cache
+        filename (URL basenames can collide), ``max_bytes`` is the size cap
+        for this download, ``etag`` keeps the server's ETag and sends it as
+        If-None-Match (a 304 keeps the cached file), ``keep_on_error``
+        returns the last good file instead of raising when the download
+        fails.
+        """
+        return sources.download(
+            url, self._folder, session=self._session, use_cache=False,
+            name=name, max_bytes=max_bytes, etag=etag,
+            keep_on_error=keep_on_error,
+        )
 
     def log(self, text: str) -> None:
         self._log(text)

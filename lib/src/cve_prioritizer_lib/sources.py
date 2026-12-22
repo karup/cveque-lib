@@ -65,17 +65,34 @@ def _cache_name(url: str) -> str:
     return re.sub(r"[^A-Za-z0-9._-]", "_", name) or "download"
 
 
-def download(url: str, cache_dir, *, session=None, use_cache: bool = True) -> Path:
+def download(url: str, cache_dir, *, session=None, use_cache: bool = True,
+             name: str | None = None, max_bytes: int | None = None,
+             etag: bool = False, keep_on_error: bool = False) -> Path:
     """Download url into cache_dir, returning the cached file path.
 
-    Streams to a temp file (capped at MAX_DOWNLOAD_BYTES), then renames it into
-    place. Retries up to DOWNLOAD_RETRIES times.
+    Streams to a temp file (capped at MAX_DOWNLOAD_BYTES, or ``max_bytes``),
+    then renames it into place. Retries up to DOWNLOAD_RETRIES times.
+
+    General options a plugin may need (``PluginContext.download`` passes
+    them through):
+
+    - ``name``: the cache filename; URL basenames can collide.
+    - ``max_bytes``: the size cap for this download.
+    - ``etag``: keep the server's ETag in a sidecar file and send it as
+      If-None-Match next time; a 304 keeps the cached file.
+    - ``keep_on_error``: when the download fails, return the last good
+      file instead of raising (there must be one).
     """
     if not url.startswith("https://"):
         raise SourceError(f"refusing non-https URL: {url!r}")
     cache_dir = Path(cache_dir)
     cache_dir.mkdir(parents=True, exist_ok=True)
-    dest = cache_dir / _cache_name(url)
+    if name is None:
+        dest = cache_dir / _cache_name(url)
+    else:
+        dest = cache_dir / re.sub(r"[^A-Za-z0-9._-]", "_", str(name))
+    sidecar = cache_dir / (dest.name + ".etag")
+    limit = MAX_DOWNLOAD_BYTES if max_bytes is None else max_bytes
     if use_cache and dest.exists():
         return dest
 
@@ -84,25 +101,37 @@ def download(url: str, cache_dir, *, session=None, use_cache: bool = True) -> Pa
     for _attempt in range(DOWNLOAD_RETRIES):
         tmp_path = None
         try:
-            fd, tmp_path = tempfile.mkstemp(dir=str(cache_dir), suffix=".part")
-            os.close(fd)
-            response = http.get(url, stream=True, timeout=DOWNLOAD_TIMEOUT)
+            headers = {}
+            if etag and sidecar.exists() and dest.exists():
+                headers["If-None-Match"] = sidecar.read_text(encoding="utf-8")
+            response = http.get(url, stream=True, timeout=DOWNLOAD_TIMEOUT,
+                                headers=headers)
             try:
                 if response.status_code == 404:
                     raise NotFoundError(f"404 not found: {url}")
+                if response.status_code == 304 and dest.exists():
+                    return dest  # unchanged since the ETag was stored
                 response.raise_for_status()
+                fd, tmp_path = tempfile.mkstemp(dir=str(cache_dir), suffix=".part")
+                os.close(fd)
                 total = 0
                 with open(tmp_path, "wb") as out:
                     for chunk in response.iter_content(chunk_size=1024 * 1024):
                         total += len(chunk)
-                        if total > MAX_DOWNLOAD_BYTES:
+                        if total > limit:
                             raise SourceError(
-                                f"download exceeds {MAX_DOWNLOAD_BYTES} bytes: {url}"
+                                f"download exceeds {limit} bytes: {url}"
                             )
                         out.write(chunk)
+                server_etag = response.headers.get("ETag") if etag else None
             finally:
                 response.close()
             os.replace(tmp_path, dest)
+            if etag:
+                if server_etag:
+                    sidecar.write_text(server_etag, encoding="utf-8")
+                elif sidecar.exists():
+                    sidecar.unlink()  # no ETag any more: never send a stale one
             return dest
         except Exception as exc:  # noqa: BLE001 - retry any failure, then report
             if isinstance(exc, NotFoundError):
@@ -112,6 +141,8 @@ def download(url: str, cache_dir, *, session=None, use_cache: bool = True) -> Pa
                         os.remove(tmp_path)
                     except OSError:
                         pass
+                if keep_on_error and dest.exists():
+                    return dest  # the last good file stays
                 raise
             last_error = exc
             if tmp_path is not None:
@@ -119,6 +150,8 @@ def download(url: str, cache_dir, *, session=None, use_cache: bool = True) -> Pa
                     os.remove(tmp_path)
                 except OSError:
                     pass
+    if keep_on_error and dest.exists():
+        return dest  # the last good file stays
     raise SourceError(
         f"download failed after {DOWNLOAD_RETRIES} attempts: {url}: {last_error}"
     ) from last_error

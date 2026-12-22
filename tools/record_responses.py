@@ -1,12 +1,12 @@
 """Record the API's answers once, so the library/API split can prove it
 changed nothing.
 
-Runs against the current (pre-split) app and writes
+Rebuilds the fixture snapshot, sends the requests below and writes
 ``api/tests/fixtures/recorded_responses.json``: the snapshot recipe, the
-requests, and each answer's status, headers (without the date) and body. The
-replay test (``api/tests/test_recorded_responses.py``) rebuilds the same
-snapshot, sends the same requests and checks every answer is identical. If one
-differs, the split is wrong, not the fixture.
+requests, and each answer's status, headers (without the date) and body.
+The replay test (``api/tests/test_recorded_responses.py``) rebuilds the
+same snapshot, sends the same requests and checks every answer is
+identical. If one differs, the code is wrong, not the fixture.
 
 The snapshot's ``built_at`` is a fixed past date, so ``meta.stale`` is always
 ``true`` and no answer depends on the clock. Run with the repo's venv:
@@ -15,19 +15,17 @@ The snapshot's ``built_at`` is a fixed past date, so ``meta.stale`` is always
 """
 
 import json
-import sys
 import tempfile
-from datetime import datetime, timezone
 from pathlib import Path
-
-REPO = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(REPO / "src"))
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from cve_prioritizer_serve import api, store  # noqa: E402
-from cve_prioritizer_serve.config import Settings  # noqa: E402
+from cve_prioritizer_serve import app as api  # noqa: E402
+from cve_prioritizer_serve.settings import Settings as ApiSettings  # noqa: E402
+from cve_prioritizer_lib import store  # noqa: E402
+from cve_prioritizer_lib.config import Settings as LibSettings  # noqa: E402
 
+REPO = Path(__file__).resolve().parent.parent
 FIXTURE = REPO / "api" / "tests" / "fixtures" / "recorded_responses.json"
 
 BUILT_AT = "2020-01-01T00:00:00Z"  # fixed and in the past: meta.stale is true
@@ -288,10 +286,12 @@ def _headers_of(response):
 def main():
     tmp = Path(tempfile.mkdtemp())
     build_snapshot(store, tmp, SNAPSHOT)
-    settings = Settings(
-        data_dir=tmp, host="127.0.0.1", port=0, auto_refresh=False,
-        cors_origins=(), max_cves=10000, cvss_threshold=6.0,
-        epss_threshold=0.2, cvss_version=3,
+    settings = ApiSettings(
+        lib=LibSettings(
+            data_dir=tmp, max_cves=10000, cvss_threshold=6.0,
+            epss_threshold=0.2, cvss_version=3,
+        ),
+        host="127.0.0.1", port=0, cors_origins=(),
     )
     app = api.create_app(settings)
     recorded = []
@@ -332,8 +332,10 @@ def main():
             resolved_requests.append(spec)
 
     fixture = {
-        "note": "Recorded before the library/API split; replayed after it. "
-                "built_at is fixed in the past so meta.stale is always true.",
+        "note": "Recorded before the library/API split and re-recorded for "
+                "task 25 (GET /environment gained layouts and its ETag "
+                "changed with it). built_at is fixed in the past so "
+                "meta.stale is always true.",
         "snapshot": SNAPSHOT,
         "requests": resolved_requests,
         "recorded": recorded,

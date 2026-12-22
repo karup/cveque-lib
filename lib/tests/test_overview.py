@@ -1,0 +1,627 @@
+"""The overview: anchors, windows, priorities, first, dots, names, ways,
+kinds, descriptions, packages, the weakness fact and storage.
+
+The fixtures go through the real store API, the real environment data
+(places, does) and the real scoring rules, so a rule or data change shows
+up here. Nothing here names a plugin: the packages come from records of
+any source, the weakness from the fact "weakness" of any manifest.
+"""
+
+import json
+import sqlite3
+
+import pytest
+
+from cve_prioritizer_lib import (
+    Library,
+    LibraryError,
+    environment,
+    overview,
+    store,
+)
+from cve_prioritizer_lib.config import Settings
+
+# NVD 2.0 metrics, the shape select_cvss reads
+VECTOR_DIRECT = "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"
+
+
+def metrics(score, vector):
+    return json.dumps({
+        "cvssMetricV31": [{
+            "source": "nvd@nist.gov",
+            "type": "Primary",
+            "cvssData": {
+                "version": "3.1",
+                "vectorString": vector,
+                "baseScore": score,
+                "baseSeverity": "CRITICAL" if score >= 9 else "HIGH",
+            },
+        }],
+    })
+
+
+# The fixture rows. The anchor is 2026-12-20 (the newest published date),
+# so the week window starts 2026-12-13 (inclusive).
+ROWS = [
+    # id, published, kev added, kev vendor/project, kev product,
+    # vendor, product, description, score, vector, epss
+    ("CVE-2026-0001", "2026-12-10T10:00:00Z", "2026-12-14", "Apache",
+     "Tomcat", "apache", "tomcat",
+     "A remote code execution flaw in Apache Tomcat.",
+     9.8, VECTOR_DIRECT, 0.9),
+    ("CVE-2026-0002", "2026-12-20T10:00:00Z", None, None, None,
+     "microsoft", "windows_server_2019",
+     "An elevation of privilege in Windows Server.",
+     9.8, VECTOR_DIRECT, 0.7),
+    ("CVE-2026-0003", "2026-12-14T10:00:00Z", None, None, None,
+     "git", "git", "A path traversal issue in Git.",
+     7.0, "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:H/I:H/A:N", 0.1),
+    ("CVE-2026-0004", "2026-12-13T10:00:00Z", None, None, None,
+     None, None, "A documentation issue.", None, None, None),
+    ("CVE-2026-0005", "2026-12-16T10:00:00Z", None, None, None,
+     "rejected", "stuff", "REJECTED: not a vulnerability.",
+     9.8, VECTOR_DIRECT, 0.9),  # rejected: never counted
+    ("CVE-2026-0006", "2026-12-01T10:00:00Z", None, None, None,
+     "old", "stuff", "An old flaw, outside the week.",
+     9.8, VECTOR_DIRECT, 0.9),  # published before the week window
+    ("CVE-2026-0007", "2025-06-01T10:00:00Z", "2026-12-15", "Mitel",
+     "MiCollab", None, None,
+     "A command injection in Mitel MiCollab.",
+     9.6, VECTOR_DIRECT, 0.8),  # counted by its KEV date, not published
+    ("CVE-2026-0008", "2026-12-18T10:00:00Z", None, None, None,
+     None, None, "Another unscored issue.", None, None, None),
+    ("CVE-2026-0009", "2026-12-17T10:00:00Z", None, None, None,
+     "php", "php", "A minor issue in PHP.",
+     5.0, "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:L/I:L/A:N", 0.05),
+]
+
+
+@pytest.fixture
+def db(tmp_path):
+    """The fixture snapshot, built through the real store API. The file
+    name matches the pointer pattern, so the Library can find it."""
+    conn = store.connect_new(tmp_path / "threat-20261222T000000Z.db")
+    store.insert_cves(conn, [
+        {
+            "id": row[0],
+            "feed_year": 2026,
+            "status": "rejected" if row[0] == "CVE-2026-0005" else "ok",
+            "published": row[1],
+            "modified": row[1],
+            "vendor": row[5],
+            "product": row[6],
+            "description": row[7],
+            "metrics": metrics(row[8], row[9]) if row[8] is not None else None,
+            "kev_added": None,  # replace_kev syncs it
+        }
+        for row in ROWS
+    ])
+    store.replace_epss(conn, [
+        (row[0], row[10], row[10]) for row in ROWS if row[10] is not None
+    ])
+    store.replace_kev(conn, [
+        {
+            "id": row[0], "added": row[2], "due": "2027-01-01",
+            "ransomware": 0, "name": f"{row[3]} {row[4]}",
+            "vendor_project": row[3], "product": row[4],
+        }
+        for row in ROWS if row[2] is not None
+    ])
+    return conn
+
+
+@pytest.fixture
+def env():
+    """The (Places, does) of the shipped environment data."""
+    return overview.from_environment(environment.load_environment())
+
+
+def answer_for(conn, env, period="week"):
+    places, does = env
+    return overview.compute_period(
+        conn, period, places=places, does=does
+    )
+
+
+def by_id(answer):
+    return {entry["cve"]: entry for entry in answer["first"]}
+
+
+# ---------------------------------------------------------------- anchor
+
+
+def test_anchor_is_the_newest_date(db):
+    assert store.snapshot_anchor(db) == "2026-12-20"
+
+
+def test_anchor_from_the_kev_date_alone(tmp_path):
+    conn = store.connect_new(tmp_path / "kev-only.db")
+    store.insert_cves(conn, [{
+        "id": "CVE-2026-0001", "feed_year": 2026, "status": "ok",
+        "published": None, "modified": None, "vendor": None,
+        "product": None, "description": None, "metrics": None,
+    }])
+    store.replace_kev(conn, [{
+        "id": "CVE-2026-0001", "added": "2026-12-15", "due": None,
+        "ransomware": 0, "name": None,
+    }])
+    assert store.snapshot_anchor(conn) == "2026-12-15"
+
+
+def test_window_boundaries(db, env):
+    assert answer_for(db, env, "week")["since"] == "2026-12-13"
+    assert answer_for(db, env, "month")["since"] == "2026-11-20"
+    assert answer_for(db, env, "year")["since"] == "2025-12-20"
+
+
+def test_empty_snapshot_still_answers(tmp_path, env):
+    conn = store.connect_new(tmp_path / "empty.db")
+    answer = answer_for(conn, env)
+    assert answer == {
+        "period": "week", "since": None, "total": 0, "unscored": 0,
+        "counts": {"P1+": 0, "P1": 0, "P2": 0, "P3": 0, "P4": 0},
+        "first_total": 0, "first": [], "dots": [],
+    }
+
+
+def test_unknown_period_raises(db, env):
+    with pytest.raises(ValueError):
+        answer_for(db, env, "decade")
+
+
+# ---------------------------------------------------------------- window
+
+
+def test_week_counts_the_window_only(db, env):
+    answer = answer_for(db, env, "week")
+    # 0001 (KEV date), 0002, 0003, 0004 (published on the since day),
+    # 0007 (KEV date), 0008, 0009: seven; 0005 rejected, 0006 too old
+    assert answer["total"] == 7
+    assert answer["unscored"] == 2
+    assert answer["counts"] == {
+        "P1+": 2, "P1": 1, "P2": 1, "P3": 0, "P4": 1,
+    }
+    assert answer["counts"]["P1+"] + answer["counts"]["P1"] \
+        + answer["counts"]["P2"] + answer["counts"]["P3"] \
+        + answer["counts"]["P4"] + answer["unscored"] == answer["total"]
+
+
+def test_month_and_year_add_the_older_cve(db, env):
+    # 0006 (published 2026-12-01) joins from the month on
+    assert answer_for(db, env, "month")["total"] == 8
+    assert answer_for(db, env, "year")["total"] == 8
+
+
+def test_rejected_never_counts(db, env):
+    # the month total is 8 with 0006 in and 0005 (rejected) out
+    month = answer_for(db, env, "month")
+    assert month["total"] == 8
+    assert "CVE-2026-0005" not in [e["cve"] for e in month["first"]]
+
+
+def test_kev_date_counts_an_old_cve(db, env):
+    # 0007 was published in 2025 but added to KEV on 2026-12-15
+    answer = answer_for(db, env, "week")
+    assert "CVE-2026-0007" in [e["cve"] for e in answer["first"]]
+
+
+# ---------------------------------------------------------------- first
+
+
+def test_first_holds_p1_plus_then_p1_by_epss(db, env):
+    answer = answer_for(db, env, "week")
+    # P1+ first (0001 epss 0.9, then 0007 epss 0.8), then P1 (0002)
+    assert [e["cve"] for e in answer["first"]] == [
+        "CVE-2026-0001", "CVE-2026-0007", "CVE-2026-0002",
+    ]
+    assert [e["priority"] for e in answer["first"]] == ["P1+", "P1+", "P1"]
+    assert answer["first_total"] == 3
+
+
+def test_first_order_within_a_priority_is_epss_high_to_low(tmp_path, env):
+    conn = store.connect_new(tmp_path / "order.db")
+    store.insert_cves(conn, [
+        {
+            "id": cve_id, "feed_year": 2026, "status": "ok",
+            "published": "2026-12-15T10:00:00Z", "modified": None,
+            "vendor": None, "product": None, "description": None,
+            "metrics": metrics(9.0, VECTOR_DIRECT),
+        }
+        for cve_id in ("CVE-2026-1001", "CVE-2026-1002")
+    ])
+    store.replace_epss(conn, [
+        ("CVE-2026-1001", 0.4, 0.4), ("CVE-2026-1002", 0.8, 0.8),
+    ])
+    answer = answer_for(conn, env)
+    assert [e["cve"] for e in answer["first"]] == [
+        "CVE-2026-1002", "CVE-2026-1001",
+    ]
+
+
+def test_first_capped_and_first_total_kept(db, env, monkeypatch):
+    monkeypatch.setattr(overview, "FIRST_MAX", 2)
+    answer = answer_for(db, env, "week")
+    assert len(answer["first"]) == 2
+    assert answer["first_total"] == 3  # the full number, not the shown
+
+
+def test_first_entry_shape(db, env):
+    answer = answer_for(db, env, "week")
+    entry = by_id(answer)["CVE-2026-0001"]
+    assert set(entry) == {
+        "cve", "priority", "name", "kind", "way", "packages",
+        "packages_total", "can", "weakness", "cvss", "epss",
+        "kev_added", "description",
+    }
+    assert entry["cvss"] == 9.8
+    assert entry["epss"] == 0.9
+    assert entry["kev_added"] == "2026-12-14"
+    assert entry["weakness"] is None  # no weakness fact in the snapshot
+    assert entry["can"] is None  # never invented
+    assert entry["packages"] == []
+    assert entry["packages_total"] == 0
+
+
+# ---------------------------------------------------------------- dots
+
+
+def test_dots_shape_and_values(db, env):
+    answer = answer_for(db, env, "week")
+    # 0003 (P2, 7.0, epss 0.1) and 0009 (P4, 5.0, epss 0.05)
+    assert sorted(map(tuple, answer["dots"])) == [
+        (2, 70, 102, 1), (4, 50, 81, 1),
+    ]
+
+
+def test_dots_hold_the_rest_only(db, env):
+    answer = answer_for(db, env, "week")
+    dot_total = sum(entry[3] for entry in answer["dots"])
+    rest = (answer["counts"]["P2"] + answer["counts"]["P3"]
+            + answer["counts"]["P4"])
+    assert dot_total == rest
+    for entry in answer["dots"]:
+        assert len(entry) == 4
+        assert 2 <= entry[0] <= 4  # the priority index, P2 to P4
+
+
+# ---------------------------------------------------------------- ways
+
+
+def test_way_of_the_vectors():
+    base = "CVSS:3.1/AV:{av}/AC:L/PR:{pr}/UI:{ui}/S:U/C:H/I:H/A:H"
+    assert overview.way_of({"vector": base.format(av="N", pr="N", ui="N")}) \
+        == "direct"
+    assert overview.way_of({"vector": base.format(av="N", pr="L", ui="N")}) \
+        == "account"
+    assert overview.way_of({"vector": base.format(av="N", pr="N", ui="R")}) \
+        == "click"
+    assert overview.way_of({"vector": base.format(av="A", pr="N", ui="N")}) \
+        == "near"
+    assert overview.way_of({"vector": base.format(av="L", pr="N", ui="N")}) \
+        == "in"
+    assert overview.way_of({"vector": base.format(av="L", pr="N", ui="R")}) \
+        == "open"
+
+
+def test_way_of_no_vector():
+    assert overview.way_of(None) == "none"
+    assert overview.way_of({"vector": None}) == "none"
+    assert overview.way_of({"vector": "garbage"}) == "none"
+    assert overview.way_of({"vector": "CVSS:3.1/AC:L"}) == "none"
+
+
+def test_first_entries_ways(db, env):
+    entries = by_id(answer_for(db, env, "week"))
+    # all three first entries are network, no UI, no PR: direct
+    assert entries["CVE-2026-0001"]["way"] == "direct"
+    assert entries["CVE-2026-0007"]["way"] == "direct"
+    assert entries["CVE-2026-0002"]["way"] == "direct"
+
+
+# ---------------------------------------------------------------- can
+
+
+def test_can_of_reads_the_does_table(env):
+    _places, does = env
+    assert overview.can_of("CWE-89", does) == "read or change the database"
+    assert overview.can_of("CWE-285", does) \
+        == "do things they have no right to"
+    assert overview.can_of("CWE-94", does) == "run their own code"
+
+
+def test_can_of_unknown_is_null(env):
+    _places, does = env
+    assert overview.can_of("CWE-9999", does) is None
+    assert overview.can_of(None, does) is None
+    assert overview.can_of("", does) is None
+    assert overview.can_of("no number here", does) is None
+
+
+def test_weakness_fact_reaches_the_first_entry(db, env):
+    # a manifest written before the fact field: the legacy table in
+    # plugins/loader.py keeps answering it
+    manifest = json.dumps({
+        "id": "nvd_extra", "name": "NVD extra", "description": "",
+        "url": None, "licence": "", "version": 1,
+        "metrics": [{"id": "weakness", "label": "Weakness",
+                     "type": "text", "help": ""}],  # no "fact" key
+        "records": [],
+    })
+    store.set_source_row(db, "nvd_extra", manifest, 1, "ok",
+                         "2026-12-22T00:00:00Z", 0, None)
+    nums = store.register_source_metrics(db, "nvd_extra", {"weakness": None})
+    db.execute(
+        "INSERT INTO source_values (cve, metric, value) VALUES (?,?,?)",
+        ("CVE-2026-0001", nums["weakness"], "CWE-89"),
+    )
+    db.commit()
+    entry = by_id(answer_for(db, env, "week"))["CVE-2026-0001"]
+    assert entry["weakness"] == "CWE-89"
+    assert entry["can"] == "read or change the database"
+
+
+# ---------------------------------------------------------------- names
+
+
+def test_name_from_the_kev_fields(env):
+    places, _ = env
+    assert places.product_name("Apache", "Tomcat", None, None) \
+        == "Apache Tomcat"
+    assert places.product_name("Mitel", "MiCollab", None, None) \
+        == "Mitel MiCollab"
+
+
+def test_name_multiple_products_is_the_vendor(env):
+    places, _ = env
+    assert places.product_name("Apple", "Multiple Products", None, None) \
+        == "Apple"
+
+
+def test_name_empty_product_is_the_vendor(env):
+    places, _ = env
+    assert places.product_name("Apache", None, None, None) == "Apache"
+    assert places.product_name("Apache", "", None, None) == "Apache"
+
+
+def test_name_prefix_overlap_is_not_doubled(env):
+    places, _ = env
+    assert places.product_name("PHP Group", "PHP", None, None) == "PHP"
+    assert places.product_name("Acronis", "Acronis Backup", None, None) \
+        == "Acronis Backup"
+
+
+def test_name_exception_table(env):
+    places, _ = env
+    assert places.product_name("Vercel", "Next.js", None, None) == "Next.js"
+
+
+def test_name_from_the_cpe_pair_when_no_kev(env):
+    places, _ = env
+    assert places.product_name(None, None, "apache", "tomcat") == "Tomcat"
+    assert places.product_name(
+        None, None, "microsoft", "windows_server_2019"
+    ) == "Windows Server 2019"
+
+
+def test_name_when_nothing_is_named(env):
+    places, _ = env
+    assert places.product_name(None, None, None, None) == "No product named"
+    assert places.product_name("", "", None, None) == "No product named"
+
+
+def test_first_entry_names(db, env):
+    entries = by_id(answer_for(db, env, "week"))
+    assert entries["CVE-2026-0001"]["name"] == "Apache Tomcat"
+    assert entries["CVE-2026-0007"]["name"] == "Mitel MiCollab"
+    assert entries["CVE-2026-0002"]["name"] == "Windows Server 2019"
+
+
+# ---------------------------------------------------------------- kinds
+
+
+def test_kind_from_the_entities_and_patterns(env):
+    places, _ = env
+    assert places.place(
+        "Apache Tomcat", [], "", cpe="apache:tomcat"
+    ) == ("web", "Tomcat")
+    assert places.place("Mitel MiCollab", [], "") == ("calls", "MiCollab")
+
+
+def test_kind_from_packages(env):
+    places, _ = env
+    assert places.place("", ["log4j"], "") == ("lib-log", "log4j")
+    assert places.place("", ["next.js"], "") == ("lib-frame", "next.js")
+
+
+def test_kind_from_the_description_is_a_kind_never_a_job(env):
+    places, _ = env
+    # a description naming a library never makes it a library with a job
+    assert places.place("", [], "a log4j flaw in the description") \
+        == (None, None)
+    assert places.place("", [], "WordPress plugin for stuff") == (
+        "cms", "WordPress",
+    )
+
+
+def test_kind_none_is_honest(env):
+    places, _ = env
+    assert places.place("nonexistent-product-xyz", [], "") == (None, None)
+
+
+def test_first_entry_kinds(db, env):
+    entries = by_id(answer_for(db, env, "week"))
+    assert entries["CVE-2026-0001"]["kind"] == "web"
+    assert entries["CVE-2026-0007"]["kind"] == "calls"
+    assert entries["CVE-2026-0002"]["kind"] == "laptop"
+
+
+# ---------------------------------------------------------------- description
+
+
+def test_description_is_the_cves_description(db, env):
+    entries = by_id(answer_for(db, env, "week"))
+    assert entries["CVE-2026-0001"]["description"] \
+        == "A remote code execution flaw in Apache Tomcat."
+
+
+def test_description_capped_at_330(env):
+    places, does = env
+    entry = overview._first_entry(
+        {
+            "id": "CVE-2026-9999", "kev_vendor": None, "kev_product": None,
+            "cve_vendor": None, "cve_product": None,
+            "description": "x" * 500, "kev_added": None,
+        },
+        1, 9.0, 0.5, {"vector": None}, places, does, {}, {},
+    )
+    assert len(entry["description"]) == 330
+
+
+def test_description_utf8_safe(env):
+    places, does = env
+    entry = overview._first_entry(
+        {
+            "id": "CVE-2026-9998", "kev_vendor": None, "kev_product": None,
+            "cve_vendor": None, "cve_product": None,
+            "description": "bad \ud800 surrogate", "kev_added": None,
+        },
+        1, 9.0, 0.5, {"vector": None}, places, does, {}, {},
+    )
+    assert "\ud800" not in entry["description"]
+    entry["description"].encode("utf-8")  # does not raise
+
+
+# ---------------------------------------------------------------- packages
+
+
+def test_packages_from_records_of_any_source(db, env):
+    # an invented source: the overview must not know or care which one
+    store.insert_records(db, [
+        ("madeup", "packages", "CVE-2026-0001", "pypi", "django"),
+        ("madeup", "packages", "CVE-2026-0001", "npm", "express"),
+        ("madeup", "packages", "CVE-2026-0001", "npm", "zod"),
+        ("madeup", "packages", "CVE-2026-0001", "go", "module/x"),
+        ("madeup", "packages", "CVE-2026-0001", "go", "module/y"),
+    ])
+    db.commit()
+    entry = by_id(answer_for(db, env, "week"))["CVE-2026-0001"]
+    # sorted by (ecosystem, name), at most four shown, total counts all
+    assert entry["packages"] == [
+        {"ecosystem": "go", "name": "module/x"},
+        {"ecosystem": "go", "name": "module/y"},
+        {"ecosystem": "npm", "name": "express"},
+        {"ecosystem": "npm", "name": "zod"},
+    ]
+    assert entry["packages_total"] == 5
+
+
+def test_packages_absent_is_empty(db, env):
+    entry = by_id(answer_for(db, env, "week"))["CVE-2026-0002"]
+    assert entry["packages"] == []
+    assert entry["packages_total"] == 0
+
+
+# ---------------------------------------------------------------- storage
+
+
+def test_build_and_load_round_trip(db, env):
+    answers = overview.build_overviews(db, places=env[0], does=env[1])
+    assert set(answers) == {"week", "month", "year"}
+    for period in ("week", "month", "year"):
+        loaded = store.load_overview(db, period)
+        assert loaded is not None
+        assert loaded == answers[period]
+        assert loaded["period"] == period
+
+
+def test_load_overview_without_the_table(tmp_path):
+    # a snapshot from before the overview: None, not an error
+    conn = sqlite3.connect(tmp_path / "old.db")
+    conn.execute("CREATE TABLE cves (id TEXT PRIMARY KEY)")
+    conn.execute("CREATE TABLE kev (id TEXT PRIMARY KEY)")
+    conn.commit()
+    assert store.load_overview(conn, "week") is None
+    conn.close()
+
+
+def test_compute_period_works_without_the_table(db, env):
+    db.execute("DROP TABLE overview")
+    db.commit()
+    answer = answer_for(db, env, "week")
+    assert answer["period"] == "week"
+    assert answer["total"] == 7
+
+
+# ---------------------------------------------------------------- the library
+
+
+def write_pointer(tmp_path, db_file):
+    (tmp_path / "current.txt").write_text(db_file.name, encoding="utf-8")
+
+
+def test_library_overview_served_from_the_snapshot(tmp_path, db, env):
+    overview.build_overviews(db, places=env[0], does=env[1])
+    db.close()
+    db_file = tmp_path / "threat-20261222T000000Z.db"
+    write_pointer(tmp_path, db_file)
+    lib = Library(Settings(data_dir=tmp_path, auto_refresh=False))
+    answer = lib.overview("week")
+    assert answer["period"] == "week"
+    assert answer["total"] == 7
+    assert [e["cve"] for e in answer["first"]][0] == "CVE-2026-0001"
+
+
+def test_library_overview_computes_for_an_old_snapshot(tmp_path, db, env):
+    db.execute("DROP TABLE overview")
+    db.commit()
+    db.close()
+    write_pointer(tmp_path, tmp_path / "threat-20261222T000000Z.db")
+    lib = Library(Settings(data_dir=tmp_path, auto_refresh=False))
+    answer = lib.overview("week")
+    assert answer["period"] == "week"
+    assert answer["total"] == 7
+    # computed once and kept: the second call answers from the cache
+    assert lib.overview("week") == answer
+
+
+def test_library_overview_default_period(tmp_path, db):
+    db.close()
+    write_pointer(tmp_path, tmp_path / "threat-20261222T000000Z.db")
+    lib = Library(Settings(data_dir=tmp_path, auto_refresh=False))
+    assert lib.overview()["period"] == "week"
+
+
+def test_library_overview_period_validated(tmp_path, db):
+    db.close()
+    write_pointer(tmp_path, tmp_path / "threat-20261222T000000Z.db")
+    lib = Library(Settings(data_dir=tmp_path, auto_refresh=False))
+    with pytest.raises(LibraryError) as excinfo:
+        lib.overview("decade")
+    assert excinfo.value.code == "validation"
+
+
+def test_library_overview_without_a_snapshot(tmp_path):
+    lib = Library(Settings(data_dir=tmp_path, auto_refresh=False))
+    with pytest.raises(LibraryError) as excinfo:
+        lib.overview("week")
+    assert excinfo.value.code == "no_data"
+
+
+# ---------------------------------------------------------------- operations
+
+
+def test_operations_knows_the_overview():
+    from cve_prioritizer_lib import operations
+    op = operations.operation("overview")
+    assert op is not None
+    assert op.method == "overview"
+    assert operations.overview_period(None) == "week"
+    assert operations.overview_period("month") == "month"
+    assert operations.overview_period("year") == "year"
+    with pytest.raises(LibraryError):
+        operations.overview_period("decade")
+
+
+def test_a_cvss_2_vector_gives_no_way():
+    """CVSS 2 does not say whether someone has to click: no guess."""
+    assert overview.way_of({"vector": "AV:N/AC:L/Au:N/C:P/I:P/A:P"}) == "none"

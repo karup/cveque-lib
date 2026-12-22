@@ -3,6 +3,112 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: the first page's data (task 25), 2026-12-22
+
+The first page's data: `GET /overview` (week, month, year), the `layouts`
+of `GET /environment`, the `osv` plugin, and the plugin-framework
+extensions it uses (records, `refresh_hours`, the download options, the
+facts by question). Self-review by the developer who wrote the code, from
+the three seats; every finding below was checked against the code or
+measured on the real data.
+
+### Product (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| Medium | The mock counted a CVE without an EPSS score as scored (it passed 0.0 to the rules); the overview now passes the missing score through, so such a CVE is `Unscored`, exactly as `POST /score` answers it. The year window holds 507 such CVEs, so the unscored count is higher than the mock's | Accepted: the task says the priorities come from the core "exactly as POST /score works them out", and a first page that contradicted `/score` would be worse. The difference is measured and explained in the report (year 6,411 = 5,904 without a CVSS and without KEV + 507 without an EPSS) |
+| Low | The anchor is the newest date of the snapshot, not today: an old snapshot still shows something, and the window shifts as the feeds move (2026-12-22 on the day of the run) | By design, per the task ("Not before today: an old snapshot still shows something"); the mock hardcoded its own dates, the difference is reported |
+| Low | `first` is capped at 1,000 but `first_total` keeps the full number; the year list holds 538 | Per the contract; tested with a lowered cap |
+| Low | `can` and `weakness` come only from the weakness fact (the first candidate with a value, in the `THREAT_PLUGINS` order); they are never invented. The contract's example shows CWE-285 for CVE-2025-29927; the real data answers CWE-863, and both map to the same words | Correct: the contract example is illustrative; the answer comes from the snapshot's own weakness fact |
+| Low | `kind` is null when nothing names it, and counted: 13 of the 538 year entries with `osv`, 18 without (the mock had about 10 of 536) | Honest nulls, per the task; the difference comes from the window shift and the feed updates of the day |
+| Info | A description never makes something a library with a job (the mock's `place` let a description hit a job); the description path checks kinds only | Per the task's wording; tested |
+| Info | The mock's per-CVE `names` table was not carried over; only the `names` exceptions in `places.json` (`"vercel next.js": "Next.js"`) | Per the task ("A table `names` in `places.json` for exceptions") |
+| Info | The answer is stored per period at the end of a refresh; a snapshot without it computes once and keeps the answer in memory (the best-effort store fails on the read-only request connection, by design) | The year answer serves in 2.8 ms cold from storage, 0.15 ms from the cache; computing from scratch (old snapshots only) takes 1.75 s |
+
+### Security (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| Low | The OSV zips are public downloads: a corrupt or hostile entry could stop the refresh or exhaust memory | One entry over 20 MB (zip header and the bytes actually read, both checked) or more than 1,000,000 entries stops the plugin with a safe error; one unreadable entry is skipped and counted; the download itself is https-only and capped at 500 MB; tested with small zips (a `MAL-` entry, a withdrawn one, two ecosystems, a broken one, an oversized entry) |
+| Low | Package names and ecosystems come from the download and reach the answer | `RecordKind.clean` bounds them (ecosystem up to 64, name up to 214 characters); a bad pair is skipped and counted like a bad value |
+| Info | The only request input is `period`: validated against the closed list, anything else 422; no request data reaches the answer, a log line or an error text (the overview log lines hold counts only) | Checked; the API never calls outside while answering (the refresh downloads, tested) |
+| Info | SQL built from input | None: `window_rows` binds the `since` date; every store function is parameterised |
+| Info | The served overview JSON is built by our own code from the snapshot and the shipped, checked environment data; NVD descriptions pass `utf8_safe` and the 330-character cap; the answer is `application/json` and gzipped | Checked; `check-environment` reports the shipped data fine |
+| Info | An old snapshot has no `overview` table; a damaged row must not 500 | `load_overview` returns None for no table, no row or unreadable JSON; the compute-once path answers instead |
+
+Tried without a finding: `HEAD /overview` (200, no body), a bad period
+(422), no snapshot (503 `no_data`), an empty snapshot (a zeroed answer),
+a snapshot without the plugin tables (no weakness, no packages, the route
+still answers), the year answer under 500 KB (327,458 bytes before
+compression, 76,019 gzipped).
+
+### Code (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| Medium | An earlier decision passed a missing EPSS as 0.0 to `prioritize`, which made such CVEs P2/P4 instead of `Unscored` and diverged from `POST /score` | Fixed before the real run: the raw value (None) goes to the rules, the shown value stays 0.0. The change is what the product table above reports |
+| Low | `build_overviews` must commit its own unit: the plugin phase commits before it, and a failure halfway must leave nothing | The three answers commit together at the end; a failure propagates, the refresh refuses the build and the old snapshot keeps serving. Tested |
+| Low | `_weakness_map` asks the manifests again for each period (three times per refresh) | Accepted: the `sources` table holds a few rows; the window pass dominates |
+| Info | Ordering must be stable for a stored answer and for the recorded fixtures | `window_rows` orders by id; `scored` sorts by (priority index, -EPSS, id); dots bucket in insertion order |
+| Info | The Library's overview cache is keyed by the build path, so a pointer swap invalidates it | Tested (the old-snapshot test computes once, the second call answers from the cache) |
+| Info | The guard test keeps the shipped plugin ids out of every library file outside `plugins/`, including the new `overview.py`, `places.py` and the environment JSON | Passed; the default list lives in `plugins/loader.py` only |
+
+### Checks
+
+- 750 tests pass on Windows with Python 3.13 (582 before this feature:
+  168 new. The framework and `osv` part added 78: `test_plugins_records.py`
+  48, `test_facts_questions.py` 14, `test_plugins_osv.py` 14 and the
+  guard test; the first page added 90: `test_overview.py` 48 library and
+  9 API, `test_places.py` 17, and 16 checker tests for places, does and
+  layouts in `test_environment.py`). Library alone 484 in 11.5 s, API
+  alone 266 in 8.9 s, both together 750 in 18.5 s to 20.7 s across six
+  runs (median 19.5 s; two runs at 20.1 s and 20.7 s were machine-load
+  noise, no test added here is among the slowest). The limit is 20 s per
+  run. No network in any test.
+- The facts of all 450,712 CVEs of the snapshot at the time were captured
+  before and after the facts change: 0 differing, 0 missing (the legacy
+  manifest path keeps the old answers; `nvd_extra` stays version 1).
+- The recorded requests were re-recorded for this feature: only the four
+  environment-derived entries changed (`environment`,
+  `environment_head`, `environment_304`, `environment_bad_etag`), with
+  the new `layouts` key and its ETag; the snapshot recipe and the request
+  list are unchanged, and every other answer is byte-identical.
+- `check-environment`: 39 entities, 51 products, 16 table rows and
+  4 parsers are fine (0 problems; the checker also checks places, does
+  and layouts now).
+- Real refresh with the default plugins (`nvd_extra,osv`): 103.9 s, build
+  622,788,608 bytes, 451,456 CVEs; `osv` named 35,668 CVEs and wrote
+  47,402 package records; the OSV cache holds 312,796,464 bytes (eight
+  ecosystem zips, 298,489 entries read, each downloaded once, each with
+  its ETag sidecar). Without `osv` (`THREAT_PLUGINS=nvd_extra`): 17.9 s,
+  the same build size, the `osv` source removed, the overview still
+  stored. The first run also re-imported the 2021-2026 feeds, because
+  NVD changed them that morning (+744 CVEs over the snapshot of the
+  morning), so its 103.9 s is not the `osv` cost alone.
+- Overview numbers of the run, against the mock (week 4,904 / 37 P1+ /
+  0 P1 / 445 unscored; month 20,408 / 71 / 4 / 2,374; year 124,060 /
+  379 / 157 / 6,011): week 4,818 / [37, 0, 2,664, 0, 1,331] / 786;
+  month 20,797 / [71, 4, 11,971, 0, 5,977] / 2,774; year 124,803 /
+  [379, 159, 83,342, 2, 34,510] / 6,411. Every difference is explained
+  in the report: the anchor (2026-12-22, the feeds of the day), the
+  missing-EPSS rule (year 6,411 = 5,904 + 507 exactly), the CVSS
+  selection (`select_cvss` prefers NVD, then Primary, then the highest
+  score, across version lists; the mock took the first entry: year P1
+  159 against 157, P3 2 against 4, week and month P1 identical), and no
+  V2-only selection occurs in the year window (0 of 124,803), so the
+  mock's "none" way for them never arises.
+- The year answer: 327,458 bytes before compression (under the 500 KB),
+  76,019 gzipped, served with `Content-Encoding: gzip`; 2.8 ms cold from
+  storage and 0.15 ms from the cache through the library, under the
+  50 ms; 62.3 ms through the test client including the app stack.
+- The contract's example CVE-2025-29927 answers as the contract shows:
+  name "Next.js", kind "lib-frame", way "direct", packages
+  `[{npm, next}]` with `osv`, `can` "do things they have no right to".
+
+### Maintainer check
+
+Both suites run again, the code of the plugin framework, `osv` and the overview read, the answers for all periods looked at on the real snapshot. One finding, Low: a CVSS 2 vector would have read as "click" because it has no `UI`; it now gives "none", with a test. An independent second review (not by the author) is still due before the release.
+
 ## Unreleased: library and API apart, 2026-12-22
 
 The code split into `lib/` (package `cve_prioritizer_lib`: snapshot, refresh, scoring, facts, decision table, plugins and the operations table; no web framework, every answer a plain dict) and `api/` (package `cve_prioritizer_serve`: route table, one dispatcher, the error map, the HTTP middleware). The answers did not change: the 61 requests recorded before the split (`api/tests/fixtures/recorded_responses.json`) are byte-identical after it. Kept by tests: no library file imports a web name, and the library imports and answers in an interpreter where those names are blocked; only `rules.py` imports the core; the API imports only the public library names and names no table or CVE field; a test operation added to the operations table is served by the API with one line in the route table and its schema is valid JSON Schema. The library wheel installs with no web framework and the README example ran from it in a venv outside the repo: a full refresh (451,456 CVEs) and a scored row (`CVE-2021-44228 P1+`). 582 tests pass (341 library, 241 API), each suite alone and both together under 20 s; no network in any test.

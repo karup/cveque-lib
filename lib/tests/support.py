@@ -5,6 +5,7 @@ import gzip
 import hashlib
 import io
 import json
+import zipfile
 from datetime import datetime, timezone
 
 
@@ -14,6 +15,7 @@ class FakeResponse:
             chunks = [bytes(chunks)]
         self.chunks = list(chunks)
         self.status_code = status_code
+        self.headers = {}  # the ETag download option reads this
         self.closed = False
 
     def raise_for_status(self):
@@ -42,7 +44,7 @@ class FakeSession:
     def url_calls(self, suffix):
         return [c for c in self.calls if c[0].endswith(suffix)]
 
-    def get(self, url, stream=False, timeout=None):
+    def get(self, url, stream=False, timeout=None, headers=None):
         self.calls.append((url, stream, timeout))
         item = self.routes.get(url)
         if item is None:
@@ -150,3 +152,51 @@ class FakeFeeds:
         routes[sources.EPSS_URL] = epss_buf.getvalue()
         routes[sources.KEV_URL] = kev_bytes()
         return FakeSession(routes)
+
+
+class EtagResponse:
+    """A response with headers, for the ETag download options."""
+
+    def __init__(self, body=b"", status_code=200, etag=None):
+        self.body = body
+        self.status_code = status_code
+        self.headers = {"ETag": etag} if etag is not None else {}
+        self.closed = False
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise RuntimeError(f"HTTP {self.status_code}")
+
+    def iter_content(self, chunk_size=None):
+        yield self.body
+
+    def close(self):
+        self.closed = True
+
+
+class EtagSession:
+    """One response per call, in order; records the request headers."""
+
+    def __init__(self, routes):
+        self.routes = {
+            url: list(responses) for url, responses in routes.items()
+        }
+        self.calls = []
+
+    def get(self, url, stream=True, timeout=None, headers=None):
+        self.calls.append(dict(headers or {}))
+        return self.routes[url].pop(0)
+
+
+def osv_zip(*entries) -> bytes:
+    """A small OSV-style zip: each entry is (filename, json text)."""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as archive:
+        for name, text in entries:
+            archive.writestr(name, text)
+    return buf.getvalue()
+
+
+def empty_zip() -> bytes:
+    """A valid zip with no entries."""
+    return osv_zip()

@@ -25,12 +25,14 @@ Where the data comes from and which metrics each source adds. Built-in sources f
       "skipped": {"values": 2, "ids": 0} | null,
       "metrics": [{"id": "nvd_extra.exploitation", "label": "Exploitation", "help": "…",
         "type": "category", "scale": null, "field": "extra",
-        "values": [{"value": "none", "label": "None known"}, …]}]}],
+        "values": [{"value": "none", "label": "None known"}, …]}],
+      "records": []}],
      "not_loaded": 0}
 
 `type` is `number`, `percent` (0 to 1), `date`, `flag` (true or false), `category` or `text`. `values` is only there for
 `category`, ordered from low to high. `scale` is `linear` or `log` for `number`, else null.
 `field` says where a Result holds the value: `extra` for plugins, a path such as `cvss.score` for built-in ones.
+`records` lists the record kinds a source declares, each `{"id", "label"}`, empty when it declares none; built-in sources have no `records` field.
 `skipped` counts what the last good update left out: values that do not fit their type and rows without a valid CVE id.
 null for built-in sources, for plugins that read the NVD feeds, and before the first good update.
 `not_loaded` is the number of configured plugins that could not be loaded; the server log says which and why.

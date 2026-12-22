@@ -226,13 +226,14 @@ def extra_for_metrics(conn, ids, metrics):
 
 
 def score_ids(conn, ids, *, cvss_threshold, epss_threshold, cvss_version,
-              metrics=None, facts=False):
+              metrics=None, facts=False, plugins=None):
     """One Result per id, in order. Lookups are chunked by the store.
 
     metrics names plugin metrics ("<source>.<metric>") to add as "extra";
     None means the answers carry no "extra" at all. Plugin values never
     change a priority. facts adds the CISA table facts to each Result, from
-    one query for all of them.
+    one query for all of them; `plugins` is the THREAT_PLUGINS specs in
+    order (the facts' decision order).
     """
     ids = list(ids)
     cves = store.lookup_cves(conn, ids)
@@ -254,7 +255,7 @@ def score_ids(conn, ids, *, cvss_threshold, epss_threshold, cvss_version,
             result["extra"] = extra[cve_id]
         results.append(result)
     if facts:
-        fmap = facts_module.facts_map(conn, ids, results)
+        fmap = facts_module.facts_map(conn, ids, results, plugins)
         for result in results:
             result["facts"] = fmap[result["cve"]]
     return results
@@ -363,7 +364,7 @@ def _update_entry(affected):
 
 
 def lookup(conn, systems, *, cvss_threshold, epss_threshold, cvss_version,
-           metrics=None, facts=False):
+           metrics=None, facts=False, plugins=None):
     """The whole POST /lookup answer; `systems` is validated already.
 
     Each system is a dict with ref, products and a version (None when the
@@ -371,7 +372,9 @@ def lookup(conn, systems, *, cvss_threshold, epss_threshold, cvss_version,
     it; only those CVEs get a Result, built by `score_ids` exactly as
     POST /score builds it, so nothing is scored that is not returned.
     Rejected CVEs are left out everywhere; a CVE the data cannot decide is
-    a maybe, never dropped. facts adds the CISA table facts to each Result.
+    a maybe, never dropped. facts adds the CISA table facts to each Result;
+    `plugins` is the THREAT_PLUGINS specs in order (the facts' decision
+    order).
     """
     wanted = []
     seen = set()
@@ -444,6 +447,7 @@ def lookup(conn, systems, *, cvss_threshold, epss_threshold, cvss_version,
         cvss_version=cvss_version,
         metrics=metrics,
         facts=facts,
+        plugins=plugins,
     )
     results.sort(key=_result_key)
     by_cve = {result["cve"]: result for result in results}
@@ -497,9 +501,11 @@ def lookup(conn, systems, *, cvss_threshold, epss_threshold, cvss_version,
     }
 
 
-def cve_detail(conn, cve_id, *, cvss_threshold, epss_threshold, cvss_version):
+def cve_detail(conn, cve_id, *, cvss_threshold, epss_threshold, cvss_version,
+               plugins=None):
     """Result plus description/modified and every plugin metric known for
-    this CVE, or None when unknown."""
+    this CVE, or None when unknown. `plugins` is the THREAT_PLUGINS specs
+    in order (the facts' decision order)."""
     cve_row = store.fetch_cve(conn, cve_id)
     if cve_row is None:
         return None
@@ -523,13 +529,11 @@ def cve_detail(conn, cve_id, *, cvss_threshold, epss_threshold, cvss_version):
         for full, value in all_extra.items()
     }
     # the facts are always here, from the same stored values as extra
-    stored = {
-        full: all_extra[full]
-        for full in facts_module.STORED_IDS
-        if full in all_extra
-    }
+    candidates = facts_module.fact_candidates(conn, plugins)
     result["facts"] = facts_module.build_facts(
-        result["status"], stored, result["kev"] is not None, result["cvss"],
+        result["status"],
+        facts_module.winners(candidates, all_extra),
+        result["kev"] is not None, result["cvss"],
     )
     return result
 
@@ -595,6 +599,13 @@ def _plugin_source_entry(row, skipped=None):
                 if isinstance(pair, (list, tuple)) and len(pair) == 2
             ]
         metrics.append(entry)
+    records = []
+    for record in manifest.get("records") or []:
+        if isinstance(record, dict) and record.get("id"):
+            records.append({
+                "id": record["id"],
+                "label": record.get("label") or record["id"],
+            })
     return {
         "id": row["id"],
         "name": manifest.get("name") or row["id"],
@@ -608,6 +619,7 @@ def _plugin_source_entry(row, skipped=None):
         "error": row["error"],
         "skipped": skipped,
         "metrics": metrics,
+        "records": records,
     }
 
 
