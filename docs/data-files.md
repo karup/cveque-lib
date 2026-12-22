@@ -1,0 +1,597 @@
+# The data files
+
+The export is the whole snapshot and the environment data as plain static
+files, so a web page can rank a list of CVEs and look up products with no
+server. It is the same data the API serves, in another form:
+
+    lib.export("out")                          # from Python
+    python -m cve_prioritizer_lib export out   # from the command line
+
+This document describes every file of the set. It is complete on its own:
+the priority rules and the version comparison rules are here in full, and
+`cases.json` carries 4,000 test cases with their expected answers, so the
+rules can be implemented and checked without reading any Python.
+
+Guarantees the export keeps:
+
+- Every binary file starts with a format number and is written little
+  endian, without compression of our own; the web server compresses.
+- File names carry a hash of the content (the first 16 hex characters of
+  the sha256); `index.json` does not, and lists every other file.
+- The files always hold the default thresholds (`cvss_threshold` 6.0,
+  `epss_threshold` 0.2, `cvss_version` 3), whatever the operator's
+  `THREAT_*` settings are. A page works out other thresholds itself, with
+  the rules and the cases below.
+- Only public data: no path, no setting, no name of the machine in any
+  file, and never anything a user asked. The records and the values come
+  from the snapshot by kind and by metric id; nothing names a plugin.
+- The set is written to a temporary folder beside the target and swapped
+  in; an old set is kept for one day, so open pages go on working.
+
+## The files
+
+    out/index.json                  the map of the set: format, dates, counts,
+                                    the fixed defaults, and every file with
+                                    its size and sha256
+    out/scores.<hash>.bin           every CVE, one row each, by columns
+    out/weakness.<hash>.bin         the CWE number per CVE, in the same order
+    out/products.<hash>.txt         product id and number of CVEs, one per line
+    out/p/<00 to ff>.<hash>.json    version ranges by product, in buckets
+    out/c/<000 to nnn>.<hash>.json  details of about 1,000 CVEs each
+    out/overview-week.<hash>.json   the answers of the three operations,
+    out/overview-month.<hash>.json  unchanged (see "The operation files")
+    out/overview-year.<hash>.json
+    out/environment.<hash>.json
+    out/sources.<hash>.json
+    out/cases.json                  test cases for other implementations
+
+`<hash>` is the first 16 hex characters of the sha256 of the file's exact
+bytes. `index.json` and `cases.json` keep their plain names, by the task's
+file list; every other file carries its hash. The JSON files are written
+with compact separators (`,` and `:`, no spaces), as UTF-8, with no
+trailing newline. Hashes are over the exact bytes on disk: do not compare
+them against re-serialised JSON.
+
+A page reads `index.json` first. It gives the names of the other files
+(their hashes change with the data), so a page never hard-codes a name.
+
+## index.json
+
+    {"format": 1,
+     "built_at": "2026-12-22T09:31:45Z",
+     "epss_date": "2026-12-21",
+     "kev_version": "2026.12.18",
+     "counts": {"cves": 451456, "epss": 449000, "kev": 1500, "products": 112897},
+     "defaults": {"cvss_threshold": 6.0, "epss_threshold": 0.2, "cvss_version": 3},
+     "limits": {"max_cves": 10000},
+     "notice": "This product uses data from the NVD API but is not endorsed or certified by the NVD.",
+     "files": {"scores.ac095655de70470f.bin": {"bytes": 6771908,
+                 "sha256": "ac0956...64 hex..."}, ...}}
+
+| key | meaning |
+| --- | --- |
+| `format` | the format number of the set; 1 today. A reader that meets another number must stop. |
+| `built_at` | when the snapshot was built, UTC. |
+| `epss_date` | the date of the EPSS file, `null` when the snapshot has none. |
+| `kev_version` | the version of the KEV catalogue, `null` when there is none. |
+| `counts` | how many CVEs, EPSS scores, KEV entries and products the set holds. |
+| `defaults` | the thresholds the files hold. Always the defaults, never the operator's settings. |
+| `limits` | `max_cves`: the most CVEs one answer may name (10000), as the API's limit. |
+| `notice` | the NVD notice, shown with the data. |
+| `files` | every file of the set except `index.json`, by name, with its size in bytes and its full sha256. Sorted by name. |
+
+## The columnar binary format
+
+`scores.bin` and `weakness.bin` are columnar: every column is one array of
+the same type, stored one after another. Little endian throughout.
+
+The header, from byte 0:
+
+| offset | size | type | meaning |
+| --- | --- | --- | --- |
+| 0 | 4 | uint32 | the format number (1) |
+| 4 | 4 | uint32 | the row count |
+| 8 | 4 | uint32 | the header size in bytes: 12 + 8 per column |
+| 12 | 8 per column | two uint32 | the offset table: for every column, its offset from the start of the file and its length in bytes |
+
+The columns start at `header_size` and follow the order of the offset
+table. Column *i* holds `length / width` values of its type, where `width`
+is the size of the type below.
+
+## scores.bin
+
+One row per CVE of the snapshot, in ascending CVE id order. Seven columns:
+
+| # | column | type | width | meaning |
+| --- | --- | --- | --- | --- |
+| 0 | year_delta | int32 | 4 | the year minus the previous row's year; row 0 holds the year itself |
+| 1 | number_delta | int32 | 4 | the number minus the previous row's number; row 0 holds the number itself |
+| 2 | priority | uint8 | 1 | the priority code, at the default thresholds |
+| 3 | cvss10 | uint16 | 2 | round(CVSS base score * 10); 0 when there is no score |
+| 4 | cvss_version | uint8 | 1 | the version code, 0 when there is no score |
+| 5 | epss10000 | uint16 | 2 | round(EPSS * 10000); `0xFFFF` when there is no EPSS score |
+| 6 | flags | uint8 | 1 | the flag bits below |
+
+The deltas can be negative (a new year can carry a smaller number). Row 0
+holds absolute values; every other row holds the difference from the row
+before it. To rebuild one row, add its deltas to the previous row's:
+
+    year += year_delta
+    number += number_delta
+
+### The CVE id
+
+The id is rebuilt from the year and the number:
+
+    text = number >= 10000 ? String(number)
+                           : String(number).padStart(4, "0")
+    id   = "CVE-" + String(year).padStart(4, "0") + "-" + text
+
+The number part is written with its natural width, except below 10000,
+where it is padded to four digits (the contract allows no shorter number
+text). The export checks that every id of the snapshot round-trips this
+way and stops with an error rather than emit a wrong id; on the real
+snapshot (451,456 CVEs, 2026) every id does round-trip. Both the year and
+the number are below 2^31.
+
+### The priority codes
+
+| code | priority |
+| --- | --- |
+| 0 | P1+ |
+| 1 | P1 |
+| 2 | P2 |
+| 3 | P3 |
+| 4 | P4 |
+| 255 | Unscored |
+
+The codes are in rank order: the smaller the code, the better the CVE.
+
+### The CVSS version codes
+
+| code | version |
+| --- | --- |
+| 0 | no CVSS score |
+| 2 | 2.0 |
+| 30 | 3.0 |
+| 31 | 3.1 |
+| 40 | 4.0 |
+
+The selected CVSS is the one the library picks at the default version (3):
+the first metric list in the order V31, V30, V40, V2 that holds a numeric
+base score; within a list the NVD source first, then the `Primary` type,
+then the highest score. A CVE that only carries a CVSS 2 score keeps
+version code 2.
+
+`cvss10` is the score times ten, rounded (halves to even, Python's
+`round`). It is 0 both for "no score" and for a real score of 0.0; the
+version code and the `NO_SCORE` flag tell the two apart: no score has
+version code 0 and the flag set, a score of 0.0 has its version code and
+no flag.
+
+### The EPSS value
+
+`epss10000` is the EPSS probability times 10,000, rounded (halves to
+even). `0xFFFF` (65535) means "no EPSS score"; a real probability of 1.0
+is 10000, so the two never mix. JavaScript's `Math.round` rounds halves
+up, so for exact halves it can differ by one from the files
+(`Math.round(0.5)` is 1, the files hold 0); a page that wants the exact
+value rounds halves to even. The ranking below is unaffected in practice:
+two CVEs can only tie on the rounded value when their raw probabilities
+differ by less than 0.0001.
+
+### The flag bits
+
+| bit | name | meaning |
+| --- | --- | --- |
+| 1 | KEV | the CVE is in the CISA KEV catalogue |
+| 2 | automatable | the fact "can the attack be automated" is true |
+| 4 | impact total | the fact "how bad is the impact" is `total` |
+| 8 | network | the fact "is the attack on the network" is true |
+| 16 | estimated automatable | the automatable fact was estimated, not stored |
+| 32 | estimated impact | the impact fact was estimated, not stored |
+| 64 | rejected | the CVE status is rejected |
+| 128 | no score | no CVSS score was selected |
+
+The four facts come from the CISA decision table: a stored plugin value
+wins, and `automatable` and `impact` are estimated from the CVSS vector
+when no plugin has a value (that is what the two `estimated` bits say).
+`automatable` is AV:N with AC:L, PR:N and UI:N for CVSS 3 and 4 (and not
+AT:P for version 4), AV:N with AC:L and Au:N for CVSS 2; `impact` is
+`total` when C and I are both the highest band. With no usable vector the
+CISA defaults stand in: not automatable, total impact. A rejected CVE gets
+no facts at all: its flags hold `rejected` (and `no_score` when it has no
+CVSS), nothing else.
+
+A page that shows the flags as "estimated" must say so in the UI: the bit
+is there for exactly that.
+
+## Ranking a list from the files
+
+The API ranks a scored list by priority, then the highest EPSS, then the
+id. From the files the same order is:
+
+    sort by (priority code ascending,
+             epss10000 == 0xFFFF last,
+             epss10000 descending,
+             id ascending)
+
+Two CVEs whose rounded EPSS are equal tie on EPSS and fall to the id; the
+API ranks those by the raw probability, so it can place them one step
+differently when the raw values differ by less than 0.0001.
+
+To rank with other thresholds, the page works the priority out itself
+from the row's inputs: `kev` is the KEV bit, `attacked` is always false
+in the export (see "The priority rules"), `cvss` is `cvss10 / 10` or
+`null` when the version code is 0, and `epss` is `epss10000 / 10000` or
+`null` when it is `0xFFFF`. The rules are under "The priority rules".
+
+## weakness.bin
+
+The same columnar format, one uint32 column: the CWE number of each CVE,
+0 when the CVE names none. The rows are in the same order as `scores.bin`
+(row *i* of both files is the same CVE), so the two files are read
+together. The environment view is the only reader; a ranking page does
+not need it.
+
+The number is the first run of digits in the weakness fact (`CWE-502`
+gives 502); it is 0 when there is no such run or the number does not fit
+in 32 bits.
+
+## products.txt
+
+One line per product, sorted by product id:
+
+    <product id>\t<number of CVEs>\n
+
+The product id is `vendor:product` (for example `apache:log4j`). The
+count is the number of CVEs the product names; it is for the search box
+and the product list, not for a lookup. A product id holding a tab or a
+newline is skipped (real ids never hold one).
+
+## The p/ buckets: version ranges
+
+A product's version ranges live in `p/<bucket>.<hash>.json`, where the
+bucket is the first two hex characters of the sha1 of the product id
+(UTF-8 bytes), lower case:
+
+    bucket = sha1(product_id).hexdigest()[:2]
+
+Every product is in exactly one bucket; a bucket file holds every product
+whose sha1 starts with those two characters. The file is one JSON object,
+the product id as key, the rows as value:
+
+    {"apache:log4j": [row, row, ...], "f5:nginx": [row, ...], ...}
+
+A row is one `affects` entry, with the columns a lookup judges with:
+
+| field | type | meaning |
+| --- | --- | --- |
+| `cve` | string | the CVE the row is about |
+| `version` | string | the exact version text, or `""`/`"*"` for every version, or `"-"` for none; only used when the row has no range |
+| `version_update` | string | the update the version belongs to, `""` when there is none |
+| `start` | string | the range's lower limit text, `""` when there is none |
+| `start_incl` | bool | whether the lower limit belongs to the range |
+| `end` | string | the range's upper limit text, `""` when there is none |
+| `end_incl` | bool | whether the upper limit belongs to the range |
+| `platform` | bool | whether the row is a platform condition |
+
+Rows of one product are ordered by CVE; rows of the same CVE are in no
+guaranteed order, so a lookup must merge them, never pick the first.
+Rejected CVEs keep their rows here; a lookup leaves them out through the
+`rejected` flag of `scores.bin`.
+
+## Version comparison
+
+`compare_versions(a, b)` gives -1, 0 or 1, or `null` when the two texts
+cannot be compared safely. It never raises. Every rule, in order:
+
+1. When either text is not a string: `null`.
+2. Trim both texts.
+3. When either is `""`, `"*"` or `"-"`: `null` (these name "every
+   version" or "none", not a version).
+4. When the trimmed texts are equal: `0`.
+5. Split each text on the separators `[._+\-~()]` (one or more of them)
+   and on stray backslashes; drop empty tokens.
+6. When either text has no tokens left: `null`.
+7. Pad the shorter token list with `"0"` tokens to the length of the
+   longer one.
+8. Walk the tokens in order. When the two tokens are the same text, go on.
+   Otherwise classify each token:
+
+   | kind | pattern | example |
+   | --- | --- | --- |
+   | `n` | digits only | `12` |
+   | `nl` | digits then letters | `1rc`, `2a` |
+   | `ln` | letters then digits | `rc1`, `x64` |
+   | `l` | letters only | `rc`, `beta` |
+   | `x` | anything else | `1a2`, `1!` |
+
+   A digit token too long to fit an integer (more than 4300 digits, the
+   limit of Python's `int()`) is `x`, not comparable. In JavaScript such
+   a token must be treated as `x` too, even though `BigInt` could read
+   it.
+
+   Then, for the two kinds:
+
+   - `n` or `nl` on both sides: compare the numbers; the first that
+     differs decides. When the numbers are equal, compare the letter
+     parts: an empty letter part (a plain number) is smaller than any
+     letters, otherwise the letter parts compare as lower-cased text.
+     `1` < `1a`, `1a` < `1b`.
+   - `ln` on both sides: the letter parts must be equal, else `null`
+     (`rc1` and `beta1` are not comparable); then the numbers decide,
+     so `x86` > `x64` (both letter `x`, 86 over 64).
+   - anything else: `null`.
+
+9. When every token pair matched: `0`.
+
+So `9` < `10` (a number, not a text), `01` = `1`, `1.0` = `1.0.0`
+(padding with `0`), `1.0` < `1.0.1`, `1.0-rc1` < `1.0-rc2`, `v1.0` =
+`1.0` only after normalisation (below), and `1a` vs `1b` compares the
+letters.
+
+### The version the user gave
+
+`normalize_version(value)` gives the text a user typed, or `null`:
+
+- not text: `null`;
+- trimmed; empty after trimming: `null`;
+- a leading `v` or `V` before a digit is removed (`v1.25.3` is `1.25.3`);
+  a lone `v` stays `v`.
+
+## The verdict of one row
+
+`judge(row, version)` answers what one `affects` row says about one
+version the user gave (`version` already normalised, `null` when there is
+none). The answer is one of three verdicts: `affected`, `maybe` (with a
+reason) or `no`. `maybe` never means "drop it": the data cannot decide,
+and the page shows it as a maybe.
+
+The rules, in order:
+
+1. `text` is the version trimmed, `null` when empty.
+2. `platform` is the row's `platform` as a bool.
+3. `update` is the row's `version_update` trimmed; `null` when empty,
+   `*` or `-` (those name no update).
+4. `start` and `end` are the row's range limits: the text and the
+   inclusive bool, or `null` when the text is empty.
+5. When the row has a range (`start` or `end`), the range decides and
+   the row's `version` field names nothing:
+   - no version: the range cannot be checked, so the inside is unknown;
+   - otherwise check each limit that exists:
+     - the lower limit: the version is at or above it (`>=` when
+       inclusive, `>` when exclusive);
+     - the upper limit: the version is at or below it (`<=` when
+       inclusive, `<` when exclusive);
+     - a limit whose text cannot be compared with the version makes that
+       limit unknown.
+   - one limit already false: outside (`no`);
+   - no limit false and one unknown: inside unknown;
+   - all limits true: inside.
+6. When the row has no range, the `version` field decides:
+   - `""` or `"*"`: every version, so inside;
+   - `"-"`: no version information at all, so inside unknown;
+   - no version from the user: inside unknown;
+   - otherwise compare the version with the field: equal means inside,
+     different means outside, not comparable means inside unknown.
+7. The fix candidate (`fixed_in`) of the row: the row's upper limit when
+   it exists, is exclusive, and compares greater than the version
+   (`compare_versions(version, end) == -1`); else `null`.
+8. The verdict, in this order:
+   - outside: `no` (no reason, no fix);
+   - platform: `maybe`, reason `platform`;
+   - an update that the version does not end with: `maybe`, reason
+     `update` (the version `1.2.3u2` ends with the update `u2`);
+   - inside unknown: `maybe`, reason `version`;
+   - inside: `affected`.
+
+The reason is set for a maybe only. The fix candidate comes along with
+`maybe` and `affected`.
+
+### Merging the rows of one CVE
+
+`better(a, b)` picks the better judgement of two for one CVE:
+
+- `affected` beats `maybe`, `maybe` beats `no`;
+- of two maybes, when one reason is earlier in the order `platform`,
+  `update`, `version`, that judgement wins outright, reason and fix;
+- otherwise, when both hold a fix candidate and one compares smaller
+  with `compare_versions`, the smaller candidate takes the place of the
+  other while the verdict and the reason stay; texts that cannot be
+  compared keep the candidate they already have.
+
+`best_of` folds all rows of one CVE with `better`. No rows at all means
+`no`, which is what a CVE with nothing to say about the version is.
+
+## The product lookup from the files
+
+One lookup answers for one system: a list of product ids and one version
+text (or none). The whole algorithm:
+
+1. Normalise the version (above).
+2. For every product id: the bucket is `sha1(id)[:2]`; load
+   `p/<bucket>.<hash>.json` (names from `index.json`) and take the rows
+   of that product. A product id the snapshot does not know is reported
+   back as unknown.
+3. Judge every row of every product with the version; merge the rows of
+   one CVE with `better`; `best_of` over the merged rows.
+4. Leave the CVEs with the `rejected` flag out everywhere.
+5. A CVE is named by the system when its verdict is `affected` or
+   `maybe`; every other judged CVE counts as `not_affected`.
+6. For each named CVE, take its row from `scores.bin`:
+   - `affected`: `{cve, fixed_in}` (`fixed_in` may be `null`);
+   - `maybe`: `{cve, why, fixed_in}`.
+7. Sort both lists by the ranking key (priority, then EPSS, then id), as
+   the API does.
+8. The `update` of the system: the highest `fixed_in` of its affected
+   CVEs (a fold over `compare_versions`; a text that cannot be compared
+   with the running highest is left out), with how many affected CVEs
+   that version repairs (`fixed_in` at or below it) and how many
+   affected CVEs there are in all:
+   `{"version": best, "repairs": n, "of": m}`, or `null` when no
+   affected CVE has a fix. It says "repairs these", never "is safe": a
+   newer version can have CVEs of its own.
+
+The API answers one system as
+`{"ref", "unknown_products", "not_affected", "update", "affected", "maybe"}`
+and the whole answer also carries the scored results of every named CVE
+(the same shape as POST /score, `docs/api-contract.md`). The API bounds
+the work of a request: at most 10,000 named CVEs and 2,000,000 judged
+rows; a page may bound itself the same way.
+
+## The c/ parts: the details of every CVE
+
+`c/<part>.<hash>.json` holds the details of about 1,000 CVEs each, the
+parts in ascending CVE id order, `c/000` first. Each part is
+`{"cves": [entry, ...]}`. An entry:
+
+| field | meaning |
+| --- | --- |
+| `cve` | the CVE id |
+| `description` | the NVD description, with characters UTF-8 cannot encode replaced |
+| `cvss` | the selected CVSS: `{"score", "version", "severity", "vector", "source"}`, or `null` |
+| `reason` | the priority reason at the default thresholds (the text below) |
+| `kev` | the KEV entry or `null`: `{"added", "due", "ransomware", "name", "vendor_project", "product"}` |
+| `extra` | the plugin values of the CVE: `{"<source>.<metric>": value}`, only the metrics that have a value; a flag metric holds a bool, the others their stored value, `null` when unknown |
+| `records` | the CVE's records by kind: `{"packages": [[key, value], ...], ...}` |
+
+The records are every kind the snapshot holds, today `packages`, for any
+kind, from any source: the export reads them by kind and never names a
+plugin. The pairs of one kind have no guaranteed order (the API's answer
+is the same); treat them as a set.
+
+`cvss.score` is a number, `cvss.version` is `"2.0"`, `"3.0"`, `"3.1"` or
+`"4.0"`, `cvss.severity` the band (`"LOW"`, `"MEDIUM"`, `"HIGH"`,
+`"CRITICAL"`, `"NONE"`, or `""`), `cvss.vector` the vector string (may be
+`""`), `cvss.source` the rating source (may be `""`).
+
+The KEV entry: `added` and `due` are `YYYY-MM-DD` dates (`due` may be
+`null`), `ransomware` a bool, the rest strings.
+
+## The operation files
+
+`overview-week.<hash>.json`, `overview-month.<hash>.json`,
+`overview-year.<hash>.json`, `environment.<hash>.json` and
+`sources.<hash>.json` hold the answers of those operations, unchanged:
+the same bytes the API serves for `GET /overview/week`,
+`GET /overview/month`, `GET /overview/year`, `GET /environment` and
+`GET /sources` (`docs/api-contract.md` describes their shapes).
+
+The top-level keys, for orientation:
+
+- an overview: `period`, `since`, `total`, `unscored`, `counts`,
+  `first_total`, `first`, `dots`;
+- the environment: `decision`, `weakness_groups`, `entities`, `products`,
+  `parsers`, `layouts`;
+- the sources: `sources` (built-in first, then plugins by id) and
+  `not_loaded`.
+
+## The priority rules
+
+`prioritize(kev, attacked, cvss, epss, cvss_threshold, epss_threshold)`
+gives `(priority, reason)`. The rules, in order:
+
+1. `kev` or `attacked` true: **P1+**, even with no scores at all.
+   - both: "Listed in CISA KEV: attackers are known to use it, and the
+     CVSS vector shows active exploitation"
+   - KEV only: "Listed in CISA KEV: attackers are known to use it"
+   - attacked only: "CVSS vector shows active exploitation (E:A)"
+2. `cvss` or `epss` missing (`null`): **Unscored**, the reason naming
+   what is missing: "CVSS score missing", "EPSS score missing" or
+   "CVSS and EPSS score missing".
+3. Otherwise the ladder, with the two thresholds (a score exactly equal
+   to its threshold counts as meeting it; 0.0 is a real score):
+
+   | CVSS | EPSS | priority | reason |
+   | --- | --- | --- | --- |
+   | meets | meets | P1 | "CVSS {score} meets {threshold} and EPSS {epss%} meets {threshold%}" |
+   | meets | below | P2 | "CVSS {score} meets {threshold}, but EPSS {epss%} is below {threshold%}" |
+   | below | meets | P3 | "CVSS {score} is below {threshold}, but EPSS {epss%} meets {threshold%}" |
+   | below | below | P4 | "CVSS {score} is below {threshold} and EPSS {epss%} is below {threshold%}" |
+
+`attacked` is true only for a CVSS 4.0 vector whose components include
+exactly `E:A`. In the export it is always false: the files hold the
+default CVSS version 3, and only version-4 vectors count. So a P1+ in
+`scores.bin` comes from the KEV bit alone. `cases.json` carries
+`attacked: true` cases anyway, for an implementation of the full rule.
+
+The score and the thresholds in a reason are written as Python writes a
+float (`str(9.8)` is "9.8"); JavaScript's `String(9.8)` agrees for the
+values the data holds.
+
+### The percentage
+
+The EPSS and the EPSS threshold appear as a percentage:
+
+1. below 0.0001: "<0.01%";
+2. otherwise the value times 100, formatted to two decimals, trailing
+   zeros and a trailing dot stripped, then "%": 0.19 is "19%", 0.1234 is
+   "12.34%";
+3. a value below 1 whose formatting would be "100" shows ">99.99%", so
+   the output never claims certainty.
+
+The two-decimal formatting rounds halves to even on the exact binary
+value (Python's `f"{x:.2f}"`). JavaScript's `toFixed` rounds halves up,
+so on an exact tie (a value like 0.15625, whose 15.625 sits exactly
+between two answers) the two differ by one in the last place. The cases
+of `cases.json` are the authority: an implementation that agrees with
+every case is right.
+
+## cases.json
+
+Test cases for other implementations: 2,000 priorities and 2,000 version
+cases, each with its input and its expected answer. The expected answers
+come from the library that works today, so a correct implementation
+agrees with every case.
+
+    {"format": 1, "seed": 27,
+     "priorities": {"cvss_threshold": 6.0, "epss_threshold": 0.2,
+                    "cases": [...]},
+     "versions": {"comparisons": [...], "judgements": [...]}}
+
+- `priorities.cases` (2,000): every case is
+  `{"kev", "attacked", "cvss", "epss", "priority", "reason"}`; the
+  expected answer is `prioritize(kev, attacked, cvss, epss, 6.0, 0.2)`.
+  The first cases are every edge of the thresholds, missing scores and
+  KEV (the CVSS around 6.0, the EPSS around 0.2 and around the two
+  percent edges of the reason text, with and without KEV, with and
+  without an exploited vector); then real values of the snapshot and
+  random constructed ones, chosen with the fixed seed.
+- `versions.comparisons` (1,000): every case is
+  `{"a", "b", "result"}`, the expected answer
+  `compare_versions(a, b)`. The odd ones come first (the texts that must
+  not raise and must not answer 0 or 1 by accident), then pairs that
+  walk every rule of the comparison, then real version texts of the
+  snapshot and random ones.
+- `versions.judgements` (1,000): every case is
+  `{"version", "row", "verdict", "why", "fixed_in"}`, where `row` is a
+  p/ row and `version` the text the user gave (or `null`); the expected
+  answer is `judge(row, normalize_version(version))`. The structural
+  cases come first (every rule of `judge` and their order), then real
+  rows and versions of the snapshot and random ones.
+
+The file is deterministic: the same snapshot always gives the same
+bytes (the fixed seed, the real values in their stored order).
+
+## How the export is written
+
+For the operator, not the page:
+
+- The set is built in a temporary folder beside the target
+  (`<folder>.tmp-<stamp>-<pid>`), then the old `<folder>` is renamed to
+  `<folder>.old-<stamp>` and the temporary one renamed in. A page that
+  holds the old set open goes on working.
+- An old set is kept for one day; the next export deletes the `.old-*`
+  and `.tmp-*` siblings older than a day. A folder that cannot be
+  deleted (a file in it is open) keeps its place; the next export tries
+  again.
+- When the swap cannot happen (a file in place is open), the files are
+  written into the old folder one by one, `index.json` last, so a page
+  never sees an index without its files.
+- The export fails with a safe message (no path, no data) when the
+  snapshot is missing or a CVE id does not fit the format; it stops
+  rather than emit a wrong file.
+- On the real snapshot (451,456 CVEs, 112,897 products, 2026): about 30
+  seconds and 140 MB of memory, 693 MB of files (63 MB gzipped), 718
+  files. The task's limits are 60 seconds and 1 GB.

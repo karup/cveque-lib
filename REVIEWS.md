@@ -3,6 +3,96 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: the data as plain files (task 27), 2026-12-22
+
+`lib.export(folder)`, also `python -m cve_prioritizer_lib export out`: the
+whole snapshot and the environment as plain static files, so a web page can
+rank a list and look up products with no server. The set is `index.json`
+(the map: format, dates, counts, the fixed defaults, every file with its
+size and sha256), `scores.<hash>.bin` and `weakness.<hash>.bin` (columnar
+binary, one row per CVE), `products.<hash>.txt` and the `p/` sha1 buckets
+(the product search and the version ranges), the `c/` parts (the details of
+every CVE, records by kind, no plugin named), the overview, environment and
+sources answers unchanged, and `cases.json` (2,000 priorities and 2,000
+version cases with their expected answers). `docs/data-files.md` describes
+every file and rule, complete on its own. Self-review by the developer who
+wrote the code, from the three seats; every finding below was checked
+against the code or measured on the real snapshot.
+
+### Product (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| Low | The task words the version cases as "2,000 version comparisons and range decisions"; implemented as 2,000 in all, split 1,000 comparisons and 1,000 judgements | Accepted reading: the split walks every rule of `compare_versions` (odd and rule pairs first) and every rule and order of `judge` (structural cases first), and 2,000 of each would double a file that is already 504 KB; a one-line change if the lead reads it otherwise |
+| Low | `attacked` is always false in the export: the default CVSS version is 3 and the core counts `E:A` only for version 4, so a P1+ in `scores.bin` comes from the KEV bit alone | Correct and tested: the API at the default settings answers the same way (never `attacked` at version 3). The full rule, with `attacked: true` cases, is in the document and `cases.json` for an implementation that serves version 4 itself |
+| Low | Two CVEs can tie on the rounded EPSS (`epss10000`) where the API orders them by the raw probability | Documented: the tie falls to the id; the raw values can differ by less than 0.0001, so at most one place can differ. A page that needs the raw order would need the raw float, which the task's integer format does not carry |
+| Info | A product id holding a tab or a newline is skipped in `products.txt` (counted in the log) but still reaches the `p/` files, where JSON escapes it | Cannot happen with real CPE-derived ids; the skip exists so a bad id can never break a line of the search file |
+| Info | The page cannot recompute a version-4 priority for a CVE whose selected metric is version 3 (its V40 metrics are not in the export) | By design: the files hold what the library picks at the default version, "the same data in another form"; the document says what the export holds |
+
+### Security (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| Info | The export must hold only public data: no path, no setting, no machine name, never anything a user asked | Checked: the export reads the snapshot tables and the shipped environment only, and no request data exists at export time. Tested: the data folder path, the export folder path and the build file name appear in no file of a small set. No hostname or setting is written anywhere (the code holds no such call) |
+| Info | Error texts could leak a path or an id | `ExportError` and `LibraryError` messages are fixed sentences with no id, path or data; the CLI prints them to the operator's stderr only. Tested: a failed run's stderr holds no path |
+| Info | A lone surrogate in any written text would break the UTF-8 of a file | Checked: descriptions and KEV names pass `utf8_safe`; every other text (versions, product ids, plugin values, record keys and values) is stored in SQLite, whose text encoding rejects surrogates at insert, and plugin values are cleaned when they come in. The files are always valid UTF-8 |
+| Info | A reader could be handed a tampered file | `index.json` gives every file's size and sha256; the document tells the page to verify. Tested: the map matches the disk byte for byte |
+| Info | A page could read a half-written set | The swap replaces `index.json` last, in both the folder swap and the in-place fallback; an old set is kept for one day beside it. The `.old-*`/`.tmp-*` siblings hold a full copy for up to a day: same public data, no leak, and the sweep deletes them after a day |
+| Info | SQL built from data | None: the export's queries are fixed column lists with bound placeholders (`IN (?,...)`), including the new record read |
+
+### Code (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| Low | `store.py` grew a second `count_products` while the file already had one | Fixed during review: the duplicate is removed, the export uses the existing function |
+| Low | `_write_columnar` wrote whatever width the platform's array typecodes have; the format pins 4/4/1/2/1/2/1 and 4 | Fixed during review: every column's width is checked against the pinned one, with a safe `ExportError` |
+| Low | The summary's `bytes` left `index.json` out while `files` counted it | Fixed during review: the total includes it |
+| Info | A redundant `from . import export_cases` inside `run()` (the module imports it at the top) | Removed during review |
+| Info | The fixture ids written during development (`CVE-2026-00002`, five digits) failed the round-trip guard | Evidence the guard works: the export stops rather than emit a wrong id. The fixture now uses realistic ids, and the rule was verified against all 451,456 ids of the real snapshot: numbers below 10000 are always exactly four digits there |
+| Info | The export tests re-built a snapshot and re-exported per test, the suite near the 20 s limit | Trimmed: one module-scoped export, the mutating tests keep their own snapshot, the CLI failure path runs in process. The export file alone is 0.93 s for 27 tests |
+
+### Checks
+
+- 516 library tests pass (484 at task 25, plus the lead's CVSS 2 `way_of`
+  test, plus 31 here: `test_export.py` 27 and
+  `test_operations_types.py` 4); the API suite is unchanged at 266; 782
+  together. Library alone 11.2 s to 11.8 s, API alone 8.8 s, both together
+  19.2 s to 22.3 s across the seven runs of this session (the 22.3 s was a
+  machine-load spike; the same session measured the suite without the two
+  new files at 18.4 s and 19.4 s, and task 25 recorded 20.1 s and 20.7 s
+  runs as noise too). No network in any test.
+- The task's three small-snapshot checks are tests: every CVE of the
+  snapshot is in the files once and in order (`test_every_cve_once_in_order`);
+  a list ranked from `scores.bin` equals `lib.score`
+  (`test_ranking_from_files_equals_lib_score`); a lookup worked out from the
+  files with the library's own functions (`versions.judge`, `versions.better`)
+  equals `lib.lookup`, the rejected CVE out and the platform row a maybe
+  (`test_lookup_from_files_equals_lib_lookup`).
+- The real export (snapshot of 2026-12-22, 451,456 CVEs, 112,897 products):
+  29.6 s and 26.8 s in two runs, peak working set 138 MB; the task's limits
+  are 60 s and 1 GB. 718 files, 693,141,652 bytes, 63,388,457 gzipped
+  (level 6, 9.1%): `index.json` 88,442/37,129; `scores` 6,771,908/1,335,973;
+  `weakness` 1,805,844/400,428; `products.txt` 3,556,526/863,661;
+  `cases.json` 504,195/32,963; `overview-week` 34,894/9,157;
+  `overview-month` 64,427/16,273; `overview-year` 327,458/76,019;
+  `environment` 25,135/7,032; `sources` 3,593/1,142; the 452 `c/` parts
+  326,202,806/48,246,245; the 256 `p/` buckets 353,756,424/12,362,435.
+- The two real runs wrote the same file names (the same content hashes):
+  the export is byte-identical across runs for the same snapshot.
+- Real-data spot checks after the run: all 717 file hashes and sizes match
+  `index.json`; `scores.bin` holds 451,456 rows, the count of the index; a
+  60-CVE sample ranked from the files equals `lib.score` on every priority
+  and EPSS value.
+- The CVE id rule was verified against every id of the snapshot before the
+  run (the width histogram: 167,782 numbers below 10000, all exactly four
+  digits), and the export itself re-checks the round trip of every id.
+- The trial folders were deleted after the numbers were read; nothing is
+  left running.
+
+### Maintainer check
+
+Both suites run again (782 pass), a full export of the real snapshot (26 s, 718 files), the files searched for paths, settings and user names: none. The independent check is the JavaScript reader of the page, written from `docs/data-files.md` and `cases.json` alone.
+
 ## Unreleased: the first page's data (task 25), 2026-12-22
 
 The first page's data: `GET /overview` (week, month, year), the `layouts`

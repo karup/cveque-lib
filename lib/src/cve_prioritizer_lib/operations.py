@@ -243,9 +243,16 @@ def coerce_limit(raw, *, lo, hi, default):
     """One small integer query parameter; LibraryError for anything else."""
     if raw is None:
         return default
-    try:
-        value = int(raw.strip())
-    except ValueError:
+    if isinstance(raw, bool):
+        raise LibraryError("validation", "'limit' must be an integer")
+    if isinstance(raw, int):
+        value = raw
+    elif isinstance(raw, str):
+        try:
+            value = int(raw.strip())
+        except ValueError:
+            raise LibraryError("validation", "'limit' must be an integer")
+    else:
         raise LibraryError("validation", "'limit' must be an integer")
     if value < lo or value > hi:
         raise LibraryError("validation", f"'limit' must be between {lo} and {hi}")

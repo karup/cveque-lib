@@ -214,6 +214,32 @@ variable; only `Settings.from_env()` does.
 The example above is also a test file (`lib/tests/test_readme_library.py`
 runs it against a small snapshot), so it keeps working.
 
+## Export the data as files
+
+A web page can rank a list of CVEs and look up products with no server:
+the library writes the whole snapshot and the environment as plain
+static files.
+
+```
+python -m cve_prioritizer_lib export out
+```
+
+or `lib.export("out")` from Python. The set is `index.json`, the map of
+everything (every file with its size and sha256, the dates, the counts,
+the fixed defaults and the NVD notice); `scores.<hash>.bin` and
+`weakness.<hash>.bin`, columnar binary files with one row per CVE;
+`products.<hash>.txt` and the `p/` buckets, the product search and the
+version ranges; the `c/` parts, the details of every CVE (description,
+CVSS, priority reason, KEV entry, plugin values, records by kind); the
+answers of the overview, environment and sources operations, unchanged;
+and `cases.json`, 4,000 test cases for another implementation of the
+priority and the version rules. The files always hold the default
+thresholds, whatever the operator's `THREAT_*` settings are; only public
+data goes in, never anything a user asked; the set is built in a
+temporary folder beside the target and swapped in, and an old set is kept
+for one day so open pages go on working. `docs/data-files.md` describes
+every file, the binary layouts and the rules, complete on its own.
+
 ## Which CVEs affect what I run
 
 "I run nginx 1.25.3" answered from the NVD feeds every refresh already

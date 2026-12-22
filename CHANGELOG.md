@@ -9,6 +9,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The data as plain files: `lib.export(folder)`, also
+  `python -m cve_prioritizer_lib export out`, writes the whole snapshot
+  and the environment as static files, so a web page can rank a list and
+  look up products with no server. `index.json` maps the set (every file
+  with its size and sha256, the dates, the counts, the fixed defaults);
+  `scores.<hash>.bin` and `weakness.<hash>.bin` are columnar binary files
+  with one row per CVE (priority at the default thresholds, CVSS and EPSS
+  as integers, flag bits); `products.<hash>.txt` and the `p/` buckets
+  hold the product search and the version ranges; the `c/` parts hold the
+  details of every CVE, records by kind without naming a plugin; the
+  overview, environment and sources answers come along, unchanged; and
+  `cases.json` carries 2,000 priorities and 2,000 version cases with
+  their expected answers, for another implementation of the rules. The
+  files always hold the default thresholds, only public data goes in, and
+  the set is swapped in through a temporary folder with an old set kept
+  for one day. `docs/data-files.md` describes every file and rule,
+  complete on its own.
 - The first page's data: `GET /api/v1/overview?period=week|month|year`
   counts the CVEs published, or added to CISA's list, in the 7, 30 or 365
   days before the newest date of the snapshot (not before today, so an old
@@ -104,3 +121,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `python -m cve_prioritizer_lib check-environment`, and the plugins
   import from `cve_prioritizer_lib.plugins`. The library can be used
   without a server: `from cve_prioritizer_lib import Library, Settings`.
+
+### Fixed
+
+- Wrong types no longer raise `AttributeError` when the library is used
+  directly: `lib.cve(5)` and a `limit` that is not a number answer
+  `LibraryError("validation", ...)`, like every operation field already
+  did through `lib.run`.

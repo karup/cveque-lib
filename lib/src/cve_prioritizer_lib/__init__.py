@@ -21,12 +21,15 @@ import sqlite3
 import threading
 from contextlib import suppress
 from datetime import datetime, timezone
+from pathlib import Path
 
 from . import environment as environment_module
+from . import export as export_module
 from . import facts as facts_module
 from . import operations, overview, service, store, versions
 from .config import Settings
 from .errors import LibraryError
+from .service import NVD_NOTICE
 from .refresh import (
     REFRESH_CHECK_SECONDS,
     REFRESH_RETRY_SECONDS,
@@ -43,10 +46,6 @@ __all__ = ["Library", "Settings", "LibraryError"]
 
 logger = logging.getLogger(__name__)
 
-NVD_NOTICE = (
-    "This product uses data from the NVD API but is not endorsed or certified "
-    "by the NVD."
-)
 STALE_SECONDS = 48 * 3600
 
 # A value that was not given, so a default can tell "absent" from "null".
@@ -313,7 +312,7 @@ class Library:
 
     def cve(self, cve_id=_MISSING, *, cvss_threshold=_MISSING,
             epss_threshold=_MISSING, cvss_version=_MISSING):
-        if cve_id is _MISSING:
+        if cve_id is _MISSING or not isinstance(cve_id, str):
             raise LibraryError("validation", "malformed CVE id")
         candidate = cve_id.strip().upper()
         if not service.CVE_ID_RE.fullmatch(candidate):
@@ -356,6 +355,32 @@ class Library:
     def refresh(self, log=None):
         """Build or refresh the snapshot; returns the summary dict."""
         return refresh_snapshot(self.settings.data_dir, log=log)
+
+    def export(self, folder, *, log=None):
+        """Write the snapshot and the environment as plain static files
+        into `folder` (task 27): the scores of every CVE, the product
+        data a lookup needs, the details of every CVE, the answers of the
+        three operations and the test cases for other implementations.
+        The files always hold the default thresholds, whatever the
+        settings are; nothing a user asked is ever in them. Returns the
+        summary dict; the folder is built in a temporary folder beside it
+        and swapped in, an old set kept for one day."""
+        if not isinstance(folder, (str, Path)) or not str(folder).strip():
+            raise LibraryError(
+                "validation", "the export folder must be a path"
+            )
+        path = self._db_file()
+        if path is None:
+            raise LibraryError("no_data", "no snapshot data available")
+        conn = store.open_read(path)
+        try:
+            return export_module.run(
+                conn, folder,
+                plugins=self.settings.plugins,
+                log=log,
+            )
+        finally:
+            conn.close()
 
     def start_auto_refresh(self, *, sleep=None,
                            check=needs_refresh, do_refresh=refresh_snapshot,

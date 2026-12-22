@@ -1,0 +1,366 @@
+"""The test cases of the export: cases.json (task 27).
+
+2,000 priorities and 2,000 version cases (comparisons and range
+decisions), each with its input and its expected answer. Another
+developer implements the priority and the version comparison in
+JavaScript from cases.json and docs/data-files.md alone; the expected
+answers come from the library that works today (the core scoring rules
+and versions.judge), so a correct implementation agrees with every case.
+
+The cases are chosen with a fixed seed (SEED) from real values of the
+snapshot and from constructed edges; the same snapshot always gives the
+same file. The odd ones come first: the structural edges of the rules,
+then the real values.
+"""
+
+import json
+import random
+
+from . import store, versions
+from .config import DEFAULT_CVSS_THRESHOLD, DEFAULT_CVSS_VERSION, DEFAULT_EPSS_THRESHOLD
+from .rules import prioritize, select_cvss
+
+SEED = 27
+PRIORITY_COUNT = 2000
+COMPARISON_COUNT = 1000
+JUDGEMENT_COUNT = 1000
+
+# Every edge of the thresholds, missing scores and KEV, for the priority
+# cases: the CVSS around 6.0, the EPSS around 0.2 and around the two
+# percent edges of the reason text, with and without KEV, with and
+# without an exploited vector.
+_CVSS_VALUES = [None, 0.0, 0.1, 5.9, 6.0, 6.1, 9.9, 10.0]
+_EPSS_VALUES = [
+    None, 0.0, 0.00009, 0.0001, 0.00999, 0.01, 0.19, 0.19999,
+    0.2, 0.20001, 0.21, 0.99999, 0.999999, 1.0,
+]
+
+# Comparison pairs that are odd on purpose: the ones that must not raise
+# and must not answer 0 or 1 by accident.
+_ODD_COMPARISONS = [
+    ("", "1.0"), ("1.0", ""), ("", ""), ("*", "1.0"), ("1.0", "*"),
+    ("*", "*"), ("-", "1.0"), ("1.0", "-"), ("-", "-"), ("0", ""),
+    ("1.0", "1.0"), (" 1.0 ", "1.0"), ("1.0", "1.0 "),
+    ("v1.0", "1.0"), ("1.0", "v1.0"), ("v", "1"), ("1", "v1"),
+    ("9", "10"), ("10", "9"),          # a number, not a text
+    ("01", "1"), ("1", "01"),          # leading zeros
+    ("1.0", "1.0.0"), ("1.0.0.1", "1.0"), ("1", "1.0.0"),
+    ("1a", "1b"), ("1b", "1a"), ("1", "1a"), ("1a", "1"),
+    ("a1", "b1"), ("b1", "a1"), ("a1", "a2"), ("a2", "a1"),
+    ("a", "1"), ("1", "a"),
+    ("1!", "1.0"), ("1.0", "1!"),
+    ("1..0", "1.0"), ("1_0", "1.0"), ("1-0", "1.0"), ("1+0", "1.0"),
+    ("1~0", "1.0"), ("(1)", "1.0"), ("1\\0", "1.0"), ("1.0\\", "1.0"),
+    ("9" * 4301, "1"), ("1", "9" * 4301),   # more digits than int() takes
+    ("9" * 4300, "1"),                      # exactly the limit
+    ("1.0", "1.٠"),                         # a digit that is not ASCII
+    ("1.0", "1.0!"), ("1!0", "1.0"),
+]
+
+# Comparison pairs that walk every rule of the comparison, in order.
+_RULE_COMPARISONS = [
+    ("1.1", "1.2"), ("1.2", "1.1"),
+    ("2.0", "10.0"), ("10.0", "2.0"),      # numbers, not texts
+    ("1.0.0", "1.0.0.0.0"),                # padding with 0
+    ("1.0.1", "1.0"), ("1.0", "1.0.1"),
+    ("0.1", "0.2"), ("10.0", "9.9"),
+    ("1b", "1a"), ("a2", "a1"), ("rc1", "rc2"), ("rc2", "rc1"),
+    ("1.0-rc1", "1.0-rc2"),
+    ("x86", "x64"),                        # same letters: the numbers decide
+    ("1.0", "1.0.0.0.1"),
+    ("0", "0"), ("0.0", "0"),
+    ("1.2.3.4.5", "1.2.3"),
+    ("1.0", "2"), ("2", "1.0"),
+    ("1.0", "1.0-a"),                      # a letter token vs a number
+]
+
+
+def build(conn):
+    """The cases dict; the same snapshot always gives the same file."""
+    rng = random.Random(SEED)
+    return {
+        "format": 1,
+        "seed": SEED,
+        "priorities": {
+            "cvss_threshold": DEFAULT_CVSS_THRESHOLD,
+            "epss_threshold": DEFAULT_EPSS_THRESHOLD,
+            "cases": _priority_cases(conn, rng),
+        },
+        "versions": {
+            "comparisons": _comparison_cases(conn, rng),
+            "judgements": _judgement_cases(conn, rng),
+        },
+    }
+
+
+# ---------------------------------------------------------------- priorities
+
+def _priority_case(kev, attacked, cvss, epss):
+    priority, reason = prioritize(
+        kev, attacked, cvss, epss,
+        cvss_threshold=DEFAULT_CVSS_THRESHOLD,
+        epss_threshold=DEFAULT_EPSS_THRESHOLD,
+    )
+    return {
+        "kev": kev, "attacked": attacked, "cvss": cvss, "epss": epss,
+        "priority": priority, "reason": reason,
+    }
+
+
+def _real_priority_pool(conn, rng):
+    """(in KEV, CVSS score, EPSS score) of real CVEs, chosen with the
+    fixed seed; empty when the snapshot names no EPSS score."""
+    rows = conn.execute("SELECT id, score FROM epss ORDER BY id").fetchall()
+    if not rows:
+        return []
+    picked = rng.sample(rows, min(300, len(rows)))
+    cves = store.lookup_cves(conn, [row[0] for row in picked])
+    kev_ids = {row[0] for row in conn.execute("SELECT id FROM kev")}
+    pool = []
+    for cve_id, epss_score in picked:
+        cve_row = cves.get(cve_id)
+        cvss = None
+        if cve_row is not None and cve_row.get("metrics"):
+            try:
+                cvss = select_cvss(
+                    json.loads(cve_row["metrics"]), DEFAULT_CVSS_VERSION
+                )
+            except (ValueError, TypeError, AttributeError, KeyError):
+                cvss = None
+        pool.append((
+            cve_id in kev_ids,
+            cvss.get("score") if cvss else None,
+            epss_score,
+        ))
+    return pool
+
+
+def _priority_cases(conn, rng):
+    cases = []
+    # every edge of the thresholds, missing scores and KEV first
+    for cvss in _CVSS_VALUES:
+        for epss in _EPSS_VALUES:
+            for kev in (False, True):
+                for attacked in (False, True):
+                    cases.append(_priority_case(kev, attacked, cvss, epss))
+    # then real values and random ones, with the fixed seed
+    real = _real_priority_pool(conn, rng)
+    while len(cases) < PRIORITY_COUNT:
+        if real and rng.random() < 0.5:
+            kev, cvss, epss = rng.choice(real)
+            cases.append(_priority_case(kev, False, cvss, epss))
+        else:
+            cvss = (
+                None if rng.random() < 0.1
+                else round(rng.uniform(0.0, 10.0), 1)
+            )
+            epss = (
+                None if rng.random() < 0.1
+                else round(rng.uniform(0.0, 1.0), 5)
+            )
+            cases.append(_priority_case(
+                rng.random() < 0.15, rng.random() < 0.05, cvss, epss,
+            ))
+    return cases[:PRIORITY_COUNT]
+
+
+# ---------------------------------------------------------------- versions
+
+def _comparison_cases(conn, rng):
+    cases = [
+        {"a": a, "b": b, "result": versions.compare_versions(a, b)}
+        for a, b in _ODD_COMPARISONS + _RULE_COMPARISONS
+    ]
+    pool = _real_version_pool(conn, rng)
+    while len(cases) < COMPARISON_COUNT:
+        if pool and rng.random() < 0.7:
+            a, b = rng.choice(pool), rng.choice(pool)
+        else:
+            a, b = _random_version(rng), _random_version(rng)
+        cases.append({"a": a, "b": b, "result": versions.compare_versions(a, b)})
+    return cases[:COMPARISON_COUNT]
+
+
+def _real_version_pool(conn, rng):
+    """Real version texts of the snapshot, sorted, chosen with the fixed
+    seed; empty when the snapshot has no product rows."""
+    nums = [num for num, _pid, _cves in store.iter_products(conn)]
+    if not nums:
+        return []
+    picked = rng.sample(nums, min(150, len(nums)))
+    pool = set()
+    for row in store.iter_affects(conn, picked):
+        for field in ("version", "version_update", "start", "end"):
+            value = row[field]
+            if isinstance(value, str):
+                text = value.strip()
+                if text and text != "-":
+                    pool.add(text)
+    return sorted(pool)
+
+
+_ROW_FIELDS = ("version", "version_update", "start", "end")
+
+
+def _row(version="-", update="", start="", start_incl=0, end="", end_incl=0,
+         platform=0):
+    """One affects row as the p/ files hold it."""
+    return {
+        "version": version, "version_update": update, "start": start,
+        "start_incl": start_incl, "end": end, "end_incl": end_incl,
+        "platform": platform,
+    }
+
+
+# The structural cases of judge(): every rule and its order, the odd ones
+# first. (row, the version text the user gave, or None for none).
+_STRUCTURAL_JUDGEMENTS = [
+    # no version information, every version, an exact version
+    (_row(version="-"), "1.0"),
+    (_row(version="-"), None),
+    (_row(version=""), "9.9"),
+    (_row(version=""), None),
+    (_row(version=""), "abc"),           # every version wins over odd texts
+    (_row(version="1.2.3"), "1.2.3"),
+    (_row(version="1.2.3"), None),
+    (_row(version="1.2.3"), "abc"),      # not comparable: maybe-version
+    (_row(version="1.2.3"), " v1.2.3 "),  # normalised to the exact text
+    # platform, update, and the order between them
+    (_row(version="1.2.3", platform=1), "1.2.3"),   # maybe-platform
+    (_row(version="9.9", platform=1), "1.2.3"),     # outside wins: no
+    (_row(version="1.2.3", update="u2"), "1.2.3"),  # maybe-update
+    (_row(version="1.2.3", update="u2"), "1.2.3u2"),  # ends with: affected
+    (_row(version="1.2.3", update="u2"), None),     # maybe-update
+    (_row(version="1.2.3", update="u2", platform=1), "1.2.3"),  # platform first
+    (_row(version="-", platform=1), "1.0"),         # platform before inside
+    (_row(version="", platform=1), "1.0"),          # platform before affected
+    # ranges: inside, on a limit, outside, and the limits that do not compare
+    (_row(version="1.0", start="1.0", start_incl=1, end="2.0", end_incl=1),
+     "1.5"),
+    (_row(version="1.0", start="1.0", start_incl=1, end="2.0", end_incl=1),
+     "1.0"),
+    (_row(version="1.0", start="1.0", start_incl=1, end="2.0", end_incl=1),
+     "2.0"),
+    (_row(version="1.0", start="1.0", start_incl=1, end="2.0", end_incl=0),
+     "2.0"),                                    # exclusive end: outside
+    (_row(version="1.0", start="1.0", start_incl=1, end="2.0", end_incl=0),
+     "1.5"),                                    # fixed_in 2.0
+    (_row(version="1.0", start="1.0", start_incl=0, end=""), "1.0"),
+    (_row(version="1.0", start="", end="2.0", end_incl=1), "1.0"),
+    (_row(version="1.0", start="", end="2.0", end_incl=0), "1.0"),  # fixed_in
+    (_row(version="1.0", start="", end="0.5", end_incl=0), "1.0"),  # outside
+    (_row(version="1.0", start="2.0", start_incl=1), "1.0"),        # above
+    (_row(version="1.0", start="abc", start_incl=1), "1.0"),        # maybe
+    (_row(version="1.0", start="1.0", start_incl=1), "xyz"),        # maybe
+    (_row(version="1.0", start="", end="2.0", end_incl=0), "xyz"),  # maybe, no fix
+    (_row(version="1.0", start="", end="2.0", end_incl=0, platform=1),
+     "1.0"),                                             # maybe, fixed_in
+    # the range decides; the version field of the row names nothing here
+    (_row(version="1.2.3", start="1.0", start_incl=1, end="2.0", end_incl=1),
+     "1.5"),
+    # no version and a range: the range decides, so maybe-version
+    (_row(version="", start="1.0", start_incl=1, end="2.0", end_incl=1), None),
+    (_row(version="-", start="1.0", start_incl=1), None),
+]
+
+
+def _judgement_case(row, version):
+    judgement = versions.judge(row, versions.normalize_version(version))
+    return {
+        "version": version,
+        "row": {
+            "version": row["version"],
+            "version_update": row["version_update"],
+            "start": row["start"],
+            "start_incl": bool(row["start_incl"]),
+            "end": row["end"],
+            "end_incl": bool(row["end_incl"]),
+            "platform": bool(row["platform"]),
+        },
+        "verdict": judgement.verdict,
+        "why": judgement.why,
+        "fixed_in": judgement.fixed_in,
+    }
+
+
+def _random_version(rng):
+    """A version-like text, built with the fixed seed."""
+    parts = [str(rng.randint(0, 30)) for _ in range(rng.randint(1, 4))]
+    text = ".".join(parts)
+    roll = rng.random()
+    if roll < 0.1:
+        text += "rc" + str(rng.randint(1, 3))
+    elif roll < 0.15:
+        text = "v" + text
+    elif roll < 0.2:
+        text = rng.choice(["", "*", "-", " ", text + "!"])
+    return text
+
+
+def _random_row(rng):
+    """An affects row of odd shapes, built with the fixed seed."""
+    return _row(
+        version=rng.choice(["", "-", "1.0", "2.3.4", "1.0.1",
+                            _random_version(rng)]),
+        update=rng.choice(["", "", "u1", "2"]),
+        start=rng.choice(["", "", "1.0", "2.0", _random_version(rng)]),
+        start_incl=rng.randint(0, 1),
+        end=rng.choice(["", "", "2.0", "5.0", _random_version(rng)]),
+        end_incl=rng.randint(0, 1),
+        platform=rng.randint(0, 1),
+    )
+
+
+def _random_user_version(rng):
+    roll = rng.random()
+    if roll < 0.1:
+        return None
+    if roll < 0.15:
+        return rng.choice(["abc", "", " ", "v", "1!"])
+    return rng.choice(["1.0", "2.0", "1.5", "1.2.3", "0.9", "3.0",
+                       _random_version(rng)])
+
+
+def _real_rows(conn, rng):
+    """Real affects rows (without the product), chosen with the fixed
+    seed; empty when the snapshot has no product rows."""
+    nums = [num for num, _pid, _cves in store.iter_products(conn)]
+    if not nums:
+        return []
+    picked = rng.sample(nums, min(120, len(nums)))
+    rows = []
+    for row in store.iter_affects(conn, picked):
+        rows.append({
+            field: row[field] for field in _ROW_FIELDS
+        } | {
+            "start_incl": row["start_incl"],
+            "end_incl": row["end_incl"],
+            "platform": row["platform"],
+        })
+    return rows
+
+
+def _judgement_cases(conn, rng):
+    cases = [
+        _judgement_case(row, version)
+        for row, version in _STRUCTURAL_JUDGEMENTS
+    ]
+    real = _real_rows(conn, rng)
+    pool = _real_version_pool(conn, rng)
+    while len(cases) < JUDGEMENT_COUNT:
+        if real and rng.random() < 0.7:
+            row = rng.choice(real)
+            roll = rng.random()
+            if roll < 0.2:
+                version = None
+            elif roll < 0.6 and pool:
+                version = rng.choice(pool)
+            else:
+                field = row["version"]
+                version = field if isinstance(field, str) and field else None
+            cases.append(_judgement_case(row, version))
+        else:
+            cases.append(
+                _judgement_case(_random_row(rng), _random_user_version(rng))
+            )
+    return cases[:JUDGEMENT_COUNT]

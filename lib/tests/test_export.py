@@ -1,0 +1,865 @@
+"""The export: every file of the set, decoded and checked against the
+snapshot it came from.
+
+The fixture is a small snapshot built through the real store API: eight
+CVEs (a KEV one, a plain P1, a P2, two Unscored, a rejected one, a
+V2-only one and one with a padded number), two products with exact,
+range, platform and rejected rows, one plugin's weakness value and one
+record. The export runs once for the whole module (the cases take the
+most time); the tests that change things build their own snapshot.
+
+The tests are the page's view: they decode the binary files, rank a list
+from them and work a lookup out with the library's own functions, and
+check every answer against the library that serves the same data today.
+No network, no real data.
+"""
+
+import hashlib
+import json
+import os
+import struct
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from cve_prioritizer_lib import (
+    Library,
+    LibraryError,
+    Settings,
+    environment,
+    overview,
+    service,
+    store,
+    versions,
+)
+from cve_prioritizer_lib import export as export_module
+from cve_prioritizer_lib import export_cases
+from cve_prioritizer_lib.rules import prioritize
+
+# The priority codes and flag bits of scores.bin, as docs/data-files.md
+# defines them; the tests hold them independently of the module.
+PRIORITY_CODES = {"P1+": 0, "P1": 1, "P2": 2, "P3": 3, "P4": 4}
+UNSCORED = 255
+FLAG_KEV = 1
+FLAG_AUTOMATABLE = 2
+FLAG_IMPACT_TOTAL = 4
+FLAG_NETWORK = 8
+FLAG_EST_AUTOMATABLE = 16
+FLAG_EST_IMPACT = 32
+FLAG_REJECTED = 64
+FLAG_NO_SCORE = 128
+EPSS_MISSING = 0xFFFF
+
+VECTOR_DIRECT = "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"
+VECTOR_CLICK = "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:H/I:H/A:N"
+VECTOR_V2 = "AV:N/AC:L/Au:N/C:P/I:P/A:P"
+
+
+def metrics_v3(score, vector):
+    return json.dumps({
+        "cvssMetricV31": [{
+            "source": "nvd@nist.gov", "type": "Primary",
+            "cvssData": {
+                "version": "3.1", "vectorString": vector,
+                "baseScore": score,
+                "baseSeverity": "CRITICAL" if score >= 9 else "HIGH",
+            },
+        }],
+    })
+
+
+def metrics_v2(score, vector):
+    return json.dumps({
+        "cvssMetricV2": [{
+            "source": "nvd@nist.gov", "type": "Primary",
+            "cvssData": {
+                "version": "2.0", "vectorString": vector,
+                "baseScore": score,
+            },
+        }],
+    })
+
+
+# id, metrics, epss, kev (added, vendor, product), status, description,
+# vendor, product
+CVE_ROWS = [
+    ("CVE-2021-44228", metrics_v3(9.8, VECTOR_DIRECT), 0.97322,
+     ("2021-11-30", "Apache", "Log4j"), "ok",
+     "Apache Log4j2 JNDI features do not validate...", "apache", "log4j"),
+    ("CVE-2026-0002", metrics_v3(9.8, VECTOR_DIRECT), 0.5,
+     None, "ok", "An elevation of privilege.", "microsoft",
+     "windows_server_2019"),
+    ("CVE-2026-0003", metrics_v3(7.0, VECTOR_CLICK), 0.1,
+     None, "ok", "A path traversal issue.", "git", "git"),
+    ("CVE-2026-0004", None, None, None, "ok",
+     "No scores at all.", None, None),
+    ("CVE-2026-0005", metrics_v3(9.8, VECTOR_DIRECT), 0.9,
+     None, "rejected", "REJECTED: not a vulnerability.",
+     "rejected", "stuff"),
+    ("CVE-2026-0006", metrics_v2(5.0, VECTOR_V2), 0.05,
+     None, "ok", "A minor issue.", "php", "php"),
+    ("CVE-2026-0007", metrics_v3(8.0, VECTOR_DIRECT), None,
+     None, "ok", "A flaw without an EPSS score.", "f5", "nginx"),
+    ("CVE-2026-12345", metrics_v3(9.8, VECTOR_DIRECT), 0.5,
+     None, "ok", "A number above ten thousand.", "old", "thing"),
+]
+
+
+def build_snapshot(data_dir):
+    """The fixture snapshot; returns the database file path."""
+    data_dir = Path(data_dir)
+    data_dir.mkdir(parents=True, exist_ok=True)
+    db_file = data_dir / "threat-20261222T000000Z.db"
+    conn = store.connect_new(db_file)
+    store.insert_cves(conn, [
+        {
+            "id": row[0], "feed_year": int(row[0][4:8]),
+            "status": row[4], "published": "2026-12-20T10:00:00Z",
+            "modified": None, "vendor": row[6], "product": row[7],
+            "description": row[5], "metrics": row[1], "kev_added": None,
+        }
+        for row in CVE_ROWS
+    ])
+    store.replace_epss(conn, [
+        (row[0], row[2], row[2]) for row in CVE_ROWS if row[2] is not None
+    ])
+    store.replace_kev(conn, [
+        {
+            "id": row[0], "added": row[3][0], "due": "2022-01-01",
+            "ransomware": 0, "name": "Log4Shell",
+            "vendor_project": row[3][1], "product": row[3][2],
+        }
+        for row in CVE_ROWS if row[3] is not None
+    ])
+    store.set_meta_many(conn, {
+        "built_at": "2026-12-22T00:00:00Z", "epss_date": "2026-12-21",
+        "kev_version": "2026.12.18", "cve_count": str(len(CVE_ROWS)),
+        "schema_version": store.SCHEMA_VERSION, "partial": "false",
+    })
+
+    # two products with rows the lookup tests judge with
+    numbers = {}
+    log4j = store.product_number(conn, numbers, "apache", "log4j")
+    nginx = store.product_number(conn, numbers, "f5", "nginx")
+    store.insert_affects(conn, [
+        # log4j: an exact version and a range with an excluding end
+        (log4j, "CVE-2021-44228", "2.14.1", "", "", 0, "", 0, 0),
+        (log4j, "CVE-2021-44228", "", "", "", 0, "2.15.0", 0, 0),
+        # a rejected CVE names a product too; a lookup leaves it out
+        (log4j, "CVE-2026-0005", "", "", "", 0, "", 0, 0),
+        # nginx: every version, and a platform condition
+        (nginx, "CVE-2026-0007", "", "", "", 0, "", 0, 0),
+        (nginx, "CVE-2026-0003", "", "", "", 0, "", 0, 1),
+    ])
+    store.finish_products(conn)
+
+    # one plugin's weakness value and one record, through the store's
+    # own functions; the overview and the export read them by kind and
+    # by fact, never by name
+    manifest = json.dumps({
+        "id": "custom", "name": "Custom", "description": "", "url": None,
+        "licence": "", "version": 1,
+        "metrics": [
+            {"id": "weakness", "label": "Weakness", "type": "text",
+             "help": "", "fact": "weakness"},
+            {"id": "note", "label": "Note", "type": "text", "help": ""},
+        ],
+        "records": [{"id": "packages", "label": "Packages"}],
+    })
+    store.set_source_row(conn, "custom", manifest, 1, "ok",
+                         "2026-12-22T00:00:00Z", 1, None)
+    nums = store.register_source_metrics(
+        conn, "custom", {"weakness": "text", "note": "text"}
+    )
+    conn.execute(
+        "INSERT INTO source_values (cve, metric, value) VALUES (?,?,?)",
+        ("CVE-2021-44228", nums["weakness"], "CWE-502"),
+    )
+    conn.execute(
+        "INSERT INTO source_values (cve, metric, value) VALUES (?,?,?)",
+        ("CVE-2021-44228", nums["note"], "a note"),
+    )
+    store.insert_records(conn, [
+        ("custom", "packages", "CVE-2021-44228", "maven",
+         "org.apache.logging.log4j:log4j-core"),
+    ])
+    conn.commit()
+    (data_dir / "current.txt").write_text(db_file.name, encoding="utf-8")
+    return db_file
+
+
+# ---------------------------------------------------------------- decoders
+
+def decode_scores(path):
+    """scores.bin as rows of dicts, the ids rebuilt from the deltas."""
+    blob = Path(path).read_bytes()
+    fmt, row_count, header_size = struct.unpack_from("<III", blob, 0)
+    assert fmt == export_module.FORMAT
+    ncols = (header_size - 12) // 8
+    cols = [
+        struct.unpack_from("<II", blob, 12 + 8 * i) for i in range(ncols)
+    ]
+
+    def column(index, code):
+        offset, length = cols[index]
+        return struct.unpack_from(f"<{row_count}{code}", blob, offset)
+
+    years = column(0, "i")
+    numbers = column(1, "i")
+    priority = column(2, "B")
+    cvss10 = column(3, "H")
+    cvss_version = column(4, "B")
+    epss = column(5, "H")
+    flags = column(6, "B")
+
+    rows = []
+    year = number = 0
+    for i in range(row_count):
+        year += years[i]
+        number += numbers[i]
+        text = str(number) if number >= 10000 else str(number).zfill(4)
+        rows.append({
+            "cve": f"CVE-{year:04d}-{text}",
+            "priority": priority[i],
+            "cvss10": cvss10[i],
+            "cvss_version": cvss_version[i],
+            "epss": epss[i],
+            "flags": flags[i],
+        })
+    return rows, cols, header_size, row_count
+
+
+def decode_weakness(path):
+    blob = Path(path).read_bytes()
+    fmt, row_count, header_size = struct.unpack_from("<III", blob, 0)
+    assert fmt == export_module.FORMAT
+    offset, length = struct.unpack_from("<II", blob, 12)
+    assert header_size == 20 and length == 4 * row_count
+    return struct.unpack_from(f"<{row_count}I", blob, offset)
+
+
+def load_index(out):
+    return json.loads((Path(out) / "index.json").read_text(encoding="utf-8"))
+
+
+def read_text(out, name):
+    return (Path(out) / name).read_text(encoding="utf-8")
+
+
+def read_json(out, name):
+    return json.loads(read_text(out, name))
+
+
+def find(index, stem):
+    for name in index["files"]:
+        if name.startswith(stem + "."):
+            return name
+    raise AssertionError(f"no {stem} file in {sorted(index['files'])}")
+
+
+def split_hash_name(name):
+    """("scores.<hash>.bin" -> ("scores", <hash>, ".bin")); cases.json
+    and index.json have no hash and are not passed here."""
+    stem, dot, ext = name.rpartition(".")
+    assert dot, name
+    hash_stem, dot, hash_part = stem.rpartition(".")
+    assert dot, name
+    return hash_stem, hash_part, dot + ext
+
+
+# ---------------------------------------------------------------- fixtures
+
+@pytest.fixture(scope="module")
+def snapshot(tmp_path_factory):
+    data = tmp_path_factory.mktemp("data")
+    build_snapshot(data)
+    return data
+
+
+@pytest.fixture(scope="module")
+def exported(snapshot):
+    """The shared export: built once, read by most tests."""
+    out = snapshot / "out"
+    lib = Library(Settings(data_dir=snapshot, auto_refresh=False))
+    lib.export(out)
+    return out
+
+
+# ---------------------------------------------------------------- the index
+
+def test_index_shape(exported):
+    index = load_index(exported)
+    assert set(index) == {
+        "format", "built_at", "epss_date", "kev_version", "counts",
+        "defaults", "limits", "notice", "files",
+    }
+    assert index["format"] == 1
+    assert index["built_at"] == "2026-12-22T00:00:00Z"
+    assert index["epss_date"] == "2026-12-21"
+    assert index["kev_version"] == "2026.12.18"
+    assert index["counts"] == {"cves": 8, "epss": 6, "kev": 1, "products": 2}
+    assert index["defaults"] == {
+        "cvss_threshold": 6.0, "epss_threshold": 0.2, "cvss_version": 3,
+    }
+    assert index["limits"] == {"max_cves": 10000}
+    assert index["notice"] == service.NVD_NOTICE
+
+
+def test_defaults_are_the_defaults_whatever_the_settings(snapshot, tmp_path):
+    # the operator's THREAT_* thresholds do not change the files
+    lib = Library(Settings(
+        data_dir=snapshot, auto_refresh=False,
+        cvss_threshold=9.0, epss_threshold=0.9, cvss_version=4,
+    ))
+    out = tmp_path / "out"
+    lib.export(out)
+    index = load_index(out)
+    assert index["defaults"] == {
+        "cvss_threshold": 6.0, "epss_threshold": 0.2, "cvss_version": 3,
+    }
+    rows, _cols, _header, _count = decode_scores(out / find(index, "scores"))
+    by_id = {row["cve"]: row for row in rows}
+    # 7.0 with 0.1: P2 at the defaults, and it stays P2 in the file
+    assert by_id["CVE-2026-0003"]["priority"] == PRIORITY_CODES["P2"]
+
+
+def test_files_map_matches_the_disk(exported):
+    index = load_index(exported)
+    on_disk = sorted(
+        path.relative_to(exported).as_posix()
+        for path in Path(exported).rglob("*")
+        if path.is_file() and path.name != "index.json"
+    )
+    assert sorted(index["files"]) == on_disk
+    for name, entry in index["files"].items():
+        data = (Path(exported) / name).read_bytes()
+        assert entry["bytes"] == len(data)
+        assert entry["sha256"] == hashlib.sha256(data).hexdigest()
+
+
+def test_every_file_name_carries_its_hash(exported):
+    index = load_index(exported)
+    checked = 0
+    for name, entry in index["files"].items():
+        if name == "cases.json":
+            continue  # cases.json keeps its plain name, by the task
+        _stem, hash_part, _ext = split_hash_name(name)
+        assert len(hash_part) == 16, name
+        int(hash_part, 16)  # it is hex
+        assert hash_part == entry["sha256"][:16], name
+        checked += 1
+    assert checked == len(index["files"]) - 1
+    # the two plain names are exactly those two
+    assert "index.json" not in index["files"]
+
+
+# ---------------------------------------------------------------- scores.bin
+
+def test_scores_header_and_offsets(exported):
+    index = load_index(exported)
+    path = Path(exported) / find(index, "scores")
+    rows, cols, header_size, row_count = decode_scores(path)
+    assert header_size == 68  # three numbers, then 7 columns of two
+    widths = [4, 4, 1, 2, 1, 2, 1]
+    offset = header_size
+    for i, (col_offset, length) in enumerate(cols):
+        assert col_offset == offset
+        assert length == row_count * widths[i]
+        offset += length
+    assert path.stat().st_size == offset  # nothing after the last column
+
+
+def test_every_cve_once_in_order(exported):
+    index = load_index(exported)
+    rows, _cols, _header, row_count = decode_scores(
+        Path(exported) / find(index, "scores")
+    )
+    assert row_count == 8
+    ids = [row["cve"] for row in rows]
+    assert ids == sorted(row[0] for row in CVE_ROWS)
+    assert len(set(ids)) == len(ids)  # each once
+    # the padded number and the plain one both come back right
+    assert "CVE-2026-0002" in ids
+    assert "CVE-2026-12345" in ids
+
+
+def test_scores_columns(exported):
+    index = load_index(exported)
+    rows, _cols, _header, _count = decode_scores(
+        Path(exported) / find(index, "scores")
+    )
+    by_id = {row["cve"]: row for row in rows}
+
+    kev = by_id["CVE-2021-44228"]
+    assert kev["priority"] == PRIORITY_CODES["P1+"]
+    assert kev["cvss10"] == 98
+    assert kev["cvss_version"] == 31
+    assert kev["epss"] == round(0.97322 * 10000)
+    assert kev["flags"] & FLAG_KEV
+
+    p1 = by_id["CVE-2026-0002"]
+    assert p1["priority"] == PRIORITY_CODES["P1"]
+    assert p1["epss"] == 5000
+
+    p2 = by_id["CVE-2026-0003"]
+    assert p2["priority"] == PRIORITY_CODES["P2"]
+    assert p2["cvss10"] == 70
+
+    unscored = by_id["CVE-2026-0004"]
+    assert unscored["priority"] == UNSCORED
+    assert unscored["cvss10"] == 0 and unscored["cvss_version"] == 0
+    assert unscored["epss"] == EPSS_MISSING
+    assert unscored["flags"] & FLAG_NO_SCORE
+    # the CISA defaults stand in for the missing vector, and say so
+    assert unscored["flags"] & FLAG_EST_AUTOMATABLE
+    assert unscored["flags"] & FLAG_EST_IMPACT
+    assert not unscored["flags"] & FLAG_AUTOMATABLE  # the default: no
+    assert unscored["flags"] & FLAG_IMPACT_TOTAL    # the default: total
+
+    rejected = by_id["CVE-2026-0005"]
+    assert rejected["flags"] & FLAG_REJECTED
+    assert rejected["priority"] == PRIORITY_CODES["P1"]  # scored as it is
+
+    v2 = by_id["CVE-2026-0006"]
+    assert v2["priority"] == PRIORITY_CODES["P4"]
+    assert v2["cvss_version"] == 2  # a V2-only CVE keeps its version
+    assert v2["cvss10"] == 50
+
+    no_epss = by_id["CVE-2026-0007"]
+    assert no_epss["priority"] == UNSCORED  # missing EPSS is Unscored
+    assert no_epss["epss"] == EPSS_MISSING
+    assert no_epss["cvss10"] == 80
+    assert no_epss["cvss_version"] == 31
+    assert not no_epss["flags"] & FLAG_NO_SCORE  # it has a CVSS
+
+
+def test_ranking_from_files_equals_lib_score(exported, snapshot):
+    index = load_index(exported)
+    rows, _cols, _header, _count = decode_scores(
+        Path(exported) / find(index, "scores")
+    )
+    by_id = {row["cve"]: row for row in rows}
+    lib = Library(Settings(data_dir=snapshot, auto_refresh=False))
+    ids = [row[0] for row in CVE_ROWS]
+    answer = lib.score(cves=ids)
+    for result in answer["results"]:
+        row = by_id[result["cve"]]
+        code = PRIORITY_CODES.get(result["priority"], UNSCORED)
+        assert row["priority"] == code, result["cve"]
+        epss = result["epss"]["score"] if result["epss"] else None
+        assert row["epss"] == (
+            EPSS_MISSING if epss is None else round(epss * 10000)
+        )
+
+    # the page's own ranking: priority, then EPSS high to low, then id
+    def page_key(row):
+        missing = row["epss"] == EPSS_MISSING
+        value = 0.0 if missing else row["epss"] / 10000.0
+        return (row["priority"], missing, -value, row["cve"])
+
+    def api_key(result):
+        order = service.PRIORITY_ORDER.index(result["priority"])
+        epss = result["epss"]["score"] if result["epss"] else None
+        return (
+            order, epss is None,
+            -(epss if epss is not None else 0.0), result["cve"],
+        )
+
+    from_files = sorted(rows, key=page_key)
+    from_api = sorted(answer["results"], key=api_key)
+    assert [row["cve"] for row in from_files] == [
+        result["cve"] for result in from_api
+    ]
+
+
+# ---------------------------------------------------------------- weakness.bin
+
+def test_weakness_matches_the_facts(exported):
+    index = load_index(exported)
+    scores, _cols, _header, _count = decode_scores(
+        Path(exported) / find(index, "scores")
+    )
+    cwes = decode_weakness(Path(exported) / find(index, "weakness"))
+    assert len(cwes) == len(scores)
+    by_id = {row["cve"]: cwe for row, cwe in zip(scores, cwes)}
+    assert by_id["CVE-2021-44228"] == 502  # the weakness fact
+    for cve_id, cwe in by_id.items():
+        if cve_id != "CVE-2021-44228":
+            assert cwe == 0
+
+
+# ---------------------------------------------------------------- products
+
+def test_products_txt(exported, snapshot):
+    index = load_index(exported)
+    text = read_text(exported, find(index, "products"))
+    lines = text.splitlines()
+    conn = store.open_read(snapshot / "threat-20261222T000000Z.db")
+    table = {
+        row[0]: row[1]
+        for row in conn.execute("SELECT id, cves FROM products ORDER BY id")
+    }
+    conn.close()
+    assert [line.split("\t")[0] for line in lines] == sorted(table)
+    for line in lines:
+        product_id, count = line.split("\t")
+        assert int(count) == table[product_id]
+
+
+def test_p_buckets_hold_every_product_once(exported):
+    index = load_index(exported)
+    seen = {}
+    row_shape = {"cve", "version", "version_update", "start", "start_incl",
+                 "end", "end_incl", "platform"}
+    for name in index["files"]:
+        if not name.startswith("p/"):
+            continue
+        bucket = name.split("/")[1].split(".")[0]
+        content = read_json(exported, name)
+        for product_id, rows in content.items():
+            assert product_id not in seen  # one place only
+            seen[product_id] = bucket
+            # the bucket is the first two hex of the product's sha1
+            assert bucket == hashlib.sha1(
+                product_id.encode("utf-8")
+            ).hexdigest()[:2]
+            assert rows
+            for row in rows:
+                assert set(row) == row_shape
+                assert isinstance(row["start_incl"], bool)
+                assert isinstance(row["end_incl"], bool)
+                assert isinstance(row["platform"], bool)
+    assert sorted(seen) == ["apache:log4j", "f5:nginx"]
+
+
+def test_lookup_from_files_equals_lib_lookup(exported, snapshot):
+    index = load_index(exported)
+    lib = Library(Settings(data_dir=snapshot, auto_refresh=False))
+    systems = [{
+        "ref": "t1",
+        "products": ["f5:nginx", "apache:log4j"],
+        "version": "2.14.1",
+    }]
+    answer = lib.lookup(systems=systems)
+    system = answer["systems"][0]
+
+    # the same lookup worked out from the files, with the library's own
+    # functions: judge every row of the two products, merge per CVE, and
+    # leave the rejected ones out through the flag of scores.bin
+    scores, _cols, _header, _count = decode_scores(
+        Path(exported) / find(index, "scores")
+    )
+    rejected = {
+        row["cve"] for row in scores if row["flags"] & FLAG_REJECTED
+    }
+    best = {}
+    for product_id in systems[0]["products"]:
+        bucket = hashlib.sha1(
+            product_id.encode("utf-8")
+        ).hexdigest()[:2]
+        for row in read_json(exported, find(index, f"p/{bucket}"))[product_id]:
+            judgement = versions.judge(
+                row, versions.normalize_version("2.14.1")
+            )
+            cve_id = row["cve"]
+            current = best.get(cve_id)
+            best[cve_id] = (
+                judgement if current is None
+                else versions.better(current, judgement)
+            )
+
+    affected = sorted(
+        cve_id for cve_id, judgement in best.items()
+        if judgement.verdict == versions.AFFECTED and cve_id not in rejected
+    )
+    maybe = sorted(
+        cve_id for cve_id, judgement in best.items()
+        if judgement.verdict == versions.MAYBE and cve_id not in rejected
+    )
+    assert affected == sorted(entry["cve"] for entry in system["affected"])
+    assert maybe == sorted(entry["cve"] for entry in system["maybe"])
+    # the fixed_in of the range row comes out the same
+    fixes = {entry["cve"]: entry["fixed_in"] for entry in system["affected"]}
+    file_fixes = {cve_id: best[cve_id].fixed_in for cve_id in affected}
+    assert file_fixes == fixes
+    assert fixes["CVE-2021-44228"] == "2.15.0"
+    # the rejected CVE is out everywhere, the platform one a maybe
+    named = {entry["cve"] for entry in system["affected"] + system["maybe"]}
+    assert "CVE-2026-0005" not in named
+    assert system["maybe"][0]["cve"] == "CVE-2026-0003"
+    assert system["maybe"][0]["why"] == "platform"
+
+
+# ---------------------------------------------------------------- the c/ parts
+
+def test_c_parts_match_the_details(exported, snapshot):
+    index = load_index(exported)
+    parts = [name for name in index["files"] if name.startswith("c/")]
+    assert len(parts) == 1  # eight CVEs, one part
+    content = read_json(exported, parts[0])
+    assert set(content) == {"cves"}
+    entries = {entry["cve"]: entry for entry in content["cves"]}
+    assert sorted(entries) == sorted(row[0] for row in CVE_ROWS)
+
+    lib = Library(Settings(data_dir=snapshot, auto_refresh=False))
+    detail = lib.cve("CVE-2021-44228")
+    entry = entries["CVE-2021-44228"]
+    assert set(entry) == {
+        "cve", "description", "cvss", "reason", "kev", "extra", "records",
+    }
+    assert entry["description"] == detail["description"]
+    assert entry["cvss"] == detail["cvss"]  # the contract's shape
+    assert entry["reason"] == detail["reason"]
+    assert entry["kev"] == {
+        "added": detail["kev"]["added"], "due": detail["kev"]["due"],
+        "ransomware": detail["kev"]["ransomware"],
+        "name": detail["kev"]["name"],
+        "vendor_project": "Apache", "product": "Log4j",
+    }
+    assert entry["extra"]["custom.weakness"] == "CWE-502"
+    assert entry["extra"]["custom.note"] == "a note"
+    assert entry["records"] == {
+        "packages": [["maven", "org.apache.logging.log4j:log4j-core"]]
+    }
+
+    # the rejected one is there too, with its own data
+    rejected = entries["CVE-2026-0005"]
+    assert rejected["description"].startswith("REJECTED")
+    assert rejected["kev"] is None
+
+
+# ---------------------------------------------------------------- the answers
+
+def test_operation_files_are_the_answers(exported, snapshot):
+    index = load_index(exported)
+    lib = Library(Settings(data_dir=snapshot, auto_refresh=False))
+    for period in ("week", "month", "year"):
+        name = find(index, f"overview-{period}")
+        assert read_json(exported, name) == lib.overview(period)
+    assert read_json(exported, find(index, "environment")) == lib.environment()
+    assert read_json(exported, find(index, "sources")) == lib.sources()
+
+
+def test_overview_files_for_a_snapshot_without_the_table(tmp_path):
+    # a snapshot whose stored overviews are gone: the files are computed
+    # once, and they are the same answers the library computes
+    data = tmp_path / "data"
+    build_snapshot(data)
+    db_file = data / "threat-20261222T000000Z.db"
+    conn = store.connect_new(db_file)
+    try:
+        conn.execute("DROP TABLE overview")
+        conn.commit()
+    finally:
+        conn.close()
+    out = tmp_path / "out"
+    lib = Library(Settings(data_dir=data, auto_refresh=False))
+    lib.export(out)
+    index = load_index(out)
+    places, does = overview.from_environment(environment.load_environment())
+    conn = store.open_read(db_file)
+    try:
+        for period in ("week", "month", "year"):
+            answer = read_json(out, find(index, f"overview-{period}"))
+            assert answer == overview.compute_period(
+                conn, period, places=places, does=does
+            )
+    finally:
+        conn.close()
+
+
+# ---------------------------------------------------------------- cases.json
+
+def test_cases_counts_and_shape(exported):
+    cases = read_json(exported, "cases.json")
+    assert cases["format"] == 1
+    assert cases["seed"] == export_cases.SEED
+    priorities = cases["priorities"]
+    assert priorities["cvss_threshold"] == 6.0
+    assert priorities["epss_threshold"] == 0.2
+    assert len(priorities["cases"]) == 2000
+    versions_cases = cases["versions"]
+    assert len(versions_cases["comparisons"]) == 1000
+    assert len(versions_cases["judgements"]) == 1000
+    for case in priorities["cases"][:3]:
+        assert set(case) == {"kev", "attacked", "cvss", "epss",
+                             "priority", "reason"}
+    for case in versions_cases["comparisons"][:3]:
+        assert set(case) == {"a", "b", "result"}
+    for case in versions_cases["judgements"][:3]:
+        assert set(case) == {"version", "row", "verdict", "why", "fixed_in"}
+        assert set(case["row"]) == {
+            "version", "version_update", "start", "start_incl",
+            "end", "end_incl", "platform",
+        }
+
+
+def test_cases_expected_answers_hold(exported):
+    # every expected answer, worked out again with the library that
+    # serves the data today
+    cases = read_json(exported, "cases.json")
+    for case in cases["priorities"]["cases"]:
+        priority, reason = prioritize(
+            case["kev"], case["attacked"], case["cvss"], case["epss"],
+            cvss_threshold=6.0, epss_threshold=0.2,
+        )
+        assert (priority, reason) == (case["priority"], case["reason"])
+    for case in cases["versions"]["comparisons"]:
+        assert versions.compare_versions(case["a"], case["b"]) \
+            == case["result"]
+    for case in cases["versions"]["judgements"]:
+        judgement = versions.judge(
+            case["row"], versions.normalize_version(case["version"])
+        )
+        assert judgement.verdict == case["verdict"]
+        assert judgement.why == case["why"]
+        assert judgement.fixed_in == case["fixed_in"]
+
+
+def test_cases_are_deterministic(exported, snapshot, tmp_path):
+    # the same snapshot gives the same file
+    lib = Library(Settings(data_dir=snapshot, auto_refresh=False))
+    out = tmp_path / "out-again"
+    lib.export(out)
+    assert (out / "cases.json").read_bytes() \
+        == (Path(exported) / "cases.json").read_bytes()
+
+
+def test_the_odd_ones_come_first(exported):
+    cases = read_json(exported, "cases.json")
+    odd_pairs = set(export_cases._ODD_COMPARISONS)
+    first = cases["versions"]["comparisons"][0]
+    assert (first["a"], first["b"]) in odd_pairs
+    # the structural judgements come first too
+    structural_rows = {
+        json.dumps(export_cases._judgement_case(row, version)["row"],
+                   sort_keys=True)
+        for row, version in export_cases._STRUCTURAL_JUDGEMENTS
+    }
+    shown = cases["versions"]["judgements"][
+        :len(export_cases._STRUCTURAL_JUDGEMENTS)
+    ]
+    for case in shown:
+        assert json.dumps(case["row"], sort_keys=True) in structural_rows
+
+
+# ---------------------------------------------------------------- the swap
+
+def test_the_swap_keeps_an_old_set(snapshot, tmp_path):
+    lib = Library(Settings(data_dir=snapshot, auto_refresh=False))
+    out = tmp_path / "out"
+    lib.export(out)
+    first_index = read_json(out, "index.json")
+    lib.export(out)
+    siblings = sorted(
+        path.name for path in tmp_path.iterdir()
+        if path.name.startswith("out.old-")
+    )
+    assert len(siblings) == 1
+    old = tmp_path / siblings[0]
+    assert read_json(old, "index.json") == first_index
+    assert not any(
+        path.name.startswith("out.tmp-") for path in tmp_path.iterdir()
+    )
+    # the new set is complete
+    index = read_json(out, "index.json")
+    for name in index["files"]:
+        assert (out / name).is_file()
+
+
+def test_the_sweep_deletes_what_is_older_than_a_day(snapshot, tmp_path):
+    lib = Library(Settings(data_dir=snapshot, auto_refresh=False))
+    out = tmp_path / "out"
+    lib.export(out)
+    old_set = tmp_path / "out.old-20200101000000000000"
+    old_set.mkdir()
+    (old_set / "index.json").write_text("{}", encoding="utf-8")
+    past = 1_577_836_800  # 2020-01-01
+    os.utime(old_set, (past, past))
+    young = tmp_path / "out.old-20991231000000000000"
+    young.mkdir()
+    lib.export(out)
+    assert not old_set.exists()
+    assert young.exists()  # kept: younger than a day
+
+
+def test_the_fallback_writes_in_place(snapshot, tmp_path, monkeypatch):
+    lib = Library(Settings(data_dir=snapshot, auto_refresh=False))
+    out = tmp_path / "out"
+    lib.export(out)  # the folder exists now; the swap must fail
+    real_rename = Path.rename
+
+    def blocked_rename(self, target):
+        raise OSError("the file is open")
+
+    monkeypatch.setattr(Path, "rename", blocked_rename)
+    try:
+        summary = lib.export(out)
+    finally:
+        monkeypatch.setattr(Path, "rename", real_rename)
+    assert summary["files"] > 10
+    index = read_json(out, "index.json")
+    for name in index["files"]:
+        assert (out / name).is_file()
+    assert not any(
+        path.name.startswith("out.tmp-") for path in tmp_path.iterdir()
+    )
+
+
+# ---------------------------------------------------------------- the edges
+
+def test_export_wrong_type(snapshot):
+    lib = Library(Settings(data_dir=snapshot, auto_refresh=False))
+    for bad in (5, None, "", "   ", [], object()):
+        with pytest.raises(LibraryError) as excinfo:
+            lib.export(bad)
+        assert excinfo.value.code == "validation"
+
+
+def test_export_without_a_snapshot(tmp_path):
+    lib = Library(Settings(data_dir=tmp_path / "empty", auto_refresh=False))
+    with pytest.raises(LibraryError) as excinfo:
+        lib.export(tmp_path / "out")
+    assert excinfo.value.code == "no_data"
+
+
+def test_only_public_data_in_the_files(exported, snapshot):
+    # no path, no setting, no machine name: the data folder and the export
+    # folder appear in no file
+    forbidden = [str(snapshot), str(exported), snapshot.name,
+                 "threat-20261222T000000Z"]
+    for path in Path(exported).rglob("*"):
+        if not path.is_file():
+            continue
+        text = path.read_text(encoding="utf-8", errors="ignore")
+        for needle in forbidden:
+            assert needle not in text, (path.name, needle)
+
+
+def test_cli_export(snapshot, tmp_path, capsys):
+    # one run through the real command line: python -m ...
+    out = tmp_path / "cli-out"
+    result = subprocess.run(
+        [sys.executable, "-m", "cve_prioritizer_lib", "export", str(out),
+         "--data-dir", str(snapshot)],
+        capture_output=True, text=True,
+    )
+    assert result.returncode == 0, result.stderr
+    summary = json.loads(result.stdout.strip().splitlines()[-1])
+    assert summary["folder"] == str(out)
+    assert (out / "index.json").is_file()
+
+
+def test_cli_export_without_a_snapshot(tmp_path, capsys):
+    # the same wiring, in process: exit 1, one safe line, no paths
+    from cve_prioritizer_lib.__main__ import main
+
+    code = main(["export", str(tmp_path / "out2"),
+                 "--data-dir", str(tmp_path / "nothing")])
+    assert code == 1
+    captured = capsys.readouterr()
+    assert "export failed" in captured.err
+    assert str(tmp_path / "nothing") not in captured.err  # no path out
+    assert not (tmp_path / "out2" / "index.json").exists()

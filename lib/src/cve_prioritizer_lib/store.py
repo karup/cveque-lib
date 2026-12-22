@@ -566,6 +566,28 @@ def records(conn: sqlite3.Connection, kind: str, ids) -> dict:
     return out
 
 
+def records_for_cves(conn: sqlite3.Connection, ids) -> dict:
+    """{cve: {kind: [(key, value), ...]}} for these CVEs, every record
+    kind, from any source; {} when the table is absent. The export reads
+    all kinds without naming one. Chunked like the other lookups."""
+    if not records_present(conn):
+        return {}
+    ids = list(ids)
+    out = {}
+    for i in range(0, len(ids), LOOKUP_CHUNK):
+        chunk = ids[i:i + LOOKUP_CHUNK]
+        placeholders = ",".join("?" for _ in chunk)
+        sql = (
+            f"SELECT cve, kind, key, value FROM source_records "
+            f"WHERE cve IN ({placeholders})"
+        )
+        for row in conn.execute(sql, chunk):
+            out.setdefault(row[0], {}).setdefault(row[1], []).append(
+                (row[2], row[3])
+            )
+    return out
+
+
 # ---------------------------------------------------------------- overview
 # One row per period: the first page's data, computed at the end of a
 # refresh and stored. An older snapshot has no table (or no row); the
@@ -984,3 +1006,41 @@ def iter_affects(conn: sqlite3.Connection, nums):
                 yield dict(zip(_AFFECTS_COLUMNS, tuple(row)))
         finally:
             cursor.close()
+
+
+def iter_products(conn: sqlite3.Connection):
+    """Yield (number, id, CVE count) of every product this snapshot knows,
+    by id. The export needs every product once; a snapshot without the
+    product tables has none.
+    """
+    if not product_tables_present(conn):
+        return
+    cursor = conn.execute(
+        "SELECT num, id, cves FROM products ORDER BY id"
+    )
+    try:
+        for row in cursor:
+            yield row[0], row[1], row[2]
+    finally:
+        cursor.close()
+
+
+def iter_all_affects(conn: sqlite3.Connection):
+    """Yield every affects row one at a time, by product and then CVE.
+
+    The export writes the rows into per-bucket files in one pass; the key
+    order keeps the rows of one product together, so a product with many
+    rows costs one row of memory, not a list of them.
+    """
+    if not product_tables_present(conn):
+        return
+    columns = ",".join(_AFFECTS_COLUMNS)
+    cursor = conn.execute(
+        f"SELECT {columns} FROM affects ORDER BY product, cve"
+    )
+    try:
+        for row in cursor:
+            yield dict(zip(_AFFECTS_COLUMNS, tuple(row)))
+    finally:
+        cursor.close()
+

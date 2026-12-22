@@ -30,6 +30,13 @@ MAX_LOOKUP_CVES = 10000
 # is judged: the work of a request is bounded, whatever it names.
 MAX_LOOKUP_ROWS = 2_000_000
 
+# The notice the contract requires with the data, also in the export's
+# index.json.
+NVD_NOTICE = (
+    "This product uses data from the NVD API but is not endorsed or certified "
+    "by the NVD."
+)
+
 # The priorities from best to worst, for the order of an answer.
 PRIORITY_ORDER = ("P1+", "P1", "P2", "P3", "P4", "Unscored")
 
@@ -223,6 +230,30 @@ def extra_for_metrics(conn, ids, metrics):
         }
         for cve_id in ids
     }
+
+
+def extra_all(conn, ids):
+    """{cve: {full metric id: value or null}} for these CVEs: every plugin
+    value known for them, in one chunked read. The export reads it for
+    every CVE of the snapshot; `GET /cves/{id}` reads one CVE's the same
+    way through `lookup_all_extra_values`."""
+    ids = list(ids)
+    if not ids:
+        return {}
+    types = store.source_metric_types(conn)
+    numbers = store.resolve_metric_nums(conn, types)
+    if not numbers:
+        return {cve_id: {} for cve_id in ids}
+    raw = store.lookup_extra_values(conn, ids, numbers.values())
+    out = {}
+    for cve_id in ids:
+        values = raw.get(cve_id, {})
+        out[cve_id] = {
+            full: _extra_value(values.get(num), types.get(full))
+            for full, num in numbers.items()
+            if num in values
+        }
+    return out
 
 
 def score_ids(conn, ids, *, cvss_threshold, epss_threshold, cvss_version,
