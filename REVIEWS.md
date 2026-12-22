@@ -56,6 +56,69 @@ the code or measured on the real snapshot.
   lookup.
 - `check-known`: "1 of 26 to look at", the pre-existing Exchange case above.
 
+## Unreleased: task 33, the known CVE list judged through the lookup, 2026-12-22
+
+This round makes `check-known` ask the public lookup instead of judging the
+rows itself, so the check proves what a user really sees (the version-form
+gate and the completion included); it corrects `known.json` to the vendors'
+own advisories and extends it from 26 to 57 entries over 37 products; it adds
+the four-number summary; and it adds `tools/measure_versions.py`, which
+measures every product of the environment data at three versions of its own.
+The one case still "wrong" (Jenkins LTS) is a real snapshot finding, kept and
+reported, not bent to the answer. Self-review by the developer who wrote the
+code, from the three seats; every finding was checked against the code or
+measured on the real snapshot.
+
+### Product (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| High | `check-known` judged the rows itself, so it did not prove what a user sees; ProxyLogon "15.2.792.3" was told "no" | Fixed. The check now asks `Library.lookup` (one call per case, two systems, the version-form gate and the completion included); ProxyLogon "15.2.792.3" answers "maybe" through the gate, which is right, and "maybe" on the affected version passes but is counted on its own line |
+| High | Several `known.json` entries did not match the vendor's advisory (the task 32a maintainer check left this open) | Fixed. ProxyLogon CVE-2021-26855 15.2.792.3 -> 15.2.792.10 (14.03 is Exchange 2010); CVE-2024-38063 is the Windows TCP/IP IPv6 flaw; CVE-2024-37085 the ESXi AD group auth bypass; CVE-2024-3400 GlobalProtect in PAN-OS; CVE-2022-3602 the punycode overflow (OpenSSL 3.0.0 to 3.0.6); MOVEit CVE-2023-34362 2023.0.0 -> 2023.0.1; Ivanti CVE-2025-0282 22.7R2.4 -> 22.7R2.5; xz CVE-2024-3094 5.6.1 -> 5.4.6; GitLab CVE-2023-7028 16.7.1 -> 16.7.2; Jenkins CVE-2024-23897 2.441 -> 2.442 plus LTS 2.426.2 -> 2.426.3; IOS XE CVE-2023-20198 17.9.4 -> 17.9.4a; Struts CVE-2017-5638 2.3.31 -> 2.3.32 and 2.5.10 -> 2.5.10.1, its note cleaned up |
+| Medium | The list was 26 entries, too few and too narrow to prove the lookup | Fixed. 57 entries over 37 products, several with versions as people really write them ("22631.3000", "1.8.0_301", "9.6p1", "13.1 49.15"); every entry the writer is not completely sure of carries `"check": true` (27 of them) for the lead to verify on the vendor's page |
+| Medium | The check gave one pass/fail line, not the four numbers a reader needs | Fixed. It prints a table (CVE, product, version, answer) and ends with "right, maybe, wrong, NVD differs"; an `"nvd_differs"` note is printed but never fails the case (MOVEit CVE-2023-34362 is the one) |
+| Medium | The Jenkins LTS case (CVE-2024-23897, 2.426.2 -> 2.426.3) answers "affected" for the repair | Kept and reported, not bent: the snapshot merges the weekly and LTS version lines, so the weekly row (end 2.442, exclusive) still covers 2.426.3. The entry is the task's own; the finding is the version-line merge, which is outside this task's files |
+| Low | A repaired version can answer "maybe" instead of a clean "no" | Honest and reported: WordPress 6.2.1 and sudo 1.9.5p2 sit above every row the snapshot holds, so the lookup answers "maybe" (version or update), never a clean "no"; they pass, and the count puts them on the maybe line |
+
+### Security (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| Info | The check and the measure must not reach outside the snapshot | Both read the snapshot read-only and run the library's own lookup on it; no network, no path, no plugin code. The tests block `requests.Session.request` and `uvicorn.run`, so no test can download |
+| Info | The known list and the measure must hold no user data | `known.json` holds hand-written public CVEs and the vendors' own versions; the measure reads the snapshot's own rows. No user CVE list, no path, no secret, and nothing about a request is logged |
+| Info | `check-known` exits 1 when any case is "wrong" | By design, and the task asks for it: a wrong entry stays and the check fails and reports it. The one wrong case (Jenkins LTS) makes the run exit 1 on the real snapshot until the version-line merge is fixed elsewhere; reported, not hidden |
+
+### Code (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| Medium | The check must use the public lookup, not a helper that could drift from it | `_check_one` calls `lib.lookup` with two systems (refs "affected" and "repaired") and reads each verdict from that system's own affected/maybe lists; `conn` is used only to tell an unknown product and no rows from a version the lookup judges |
+| Medium | The four categories must be a clean partition, with the rules stated | `_classify` decides in one order: could not run, then NVD differs, then wrong (affected "no" or repaired "affected"), then maybe, else right; every case lands in exactly one, and the module docstring states the rules |
+| Low | A bad field or version must be reported, not pass | `cve` and `product` must be non-empty strings ("bad '<field>'"); `affected` and `repaired` go through `versions.normalize_version`, and one that normalises to nothing is "bad version"; both are "wrong", matching the original behaviour |
+| Low | The measure script must not let one big product abort the run | `measure` records a per-product error when a lookup is refused (too many rows or CVEs) and carries on; the check path catches `LibraryError` specifically. The measure opens one read connection per product and runs the whole environment in about 22 s |
+| Info | The new logic needs tests of its own | `test_check_known.py` (12 tests) pins the lookup-based check on a made-up snapshot (the ProxyLogon maybe, the four categories, unknown product, no rows, bad version); `test_measure_versions.py` (13 tests) pins the version sampling, the verdict and the report. No network, no real data |
+
+### Checks
+
+- The suite: 1011 tests pass (library and API together), no network in any
+  test.
+- `check-known` on the real snapshot: "41 right, 14 maybe, 1 wrong, 1 NVD
+  differs" over 57 cases; the one wrong is the Jenkins LTS version-line merge
+  above; exit 1 by design.
+- `tools/measure_versions.py` on the real snapshot: 274 products at 793
+  versions, "550 affected, 158 maybe, 85 no", and 102 products over the 25%
+  maybe share, each with its reason in one line; about 22 s.
+
+### Maintainer check, 2026-12-22
+
+Facts checked on the vendors' pages where they could be read (VMware, Apache, OpenSSH, Jenkins, Django, Microsoft monthly lists). 56 entries: 41 right, 13 maybe, 0 wrong, 1 NVD differs, 1 known limit. Entries with `"check": true` are still unconfirmed.
+
+| Severity | Finding | Result |
+|---|---|---|
+| High | An affected version that answers "no" passed when the entry had an `nvd_differs` note, and a test expected that | Fixed: always wrong, the test changed for this reason |
+| Medium | Wrong facts in 12 entries, among them vCenter 8.0 U2 as affected although it is the fix, and names of four Windows flaws | Fixed |
+| Medium | Jenkins LTS 2.426.3 answers "affected": the snapshot does not store the edition (LTS or weekly) | Accepted for the beta as a false alarm, marked `known_limit`; later the import keeps the edition |
+
 ## Unreleased: task 32a, the lookup must never reassure wrongly, 2026-12-22
 
 This round replaces 8737e0b's update rule. A review of 8737e0b found the

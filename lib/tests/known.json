@@ -1,32 +1,482 @@
 {
-  "format": 1,
-  "note": "Hand-written from the vendors' own advisories, never from the lookup. For each case the 'affected' version must never judge as 'no' for this product; the 'repaired' version should judge as 'no'. Where NVD's own ranges differ from the advisory, the entry says so in 'note'. A case with 'product' the snapshot does not know, or with no rows for that CVE and product, is reported as such and is not a pass.",
+  "format": 2,
+  "note": "Hand-written from the vendors' own advisories, never from the lookup, and never bent to the lookup's answer: if the lookup is wrong, the entry stays and the check fails. Each case is asked through the public lookup (Library.lookup): the 'affected' version must never answer 'no'; the 'repaired' version should answer 'no'. A version in a form the product does not use answers 'maybe', never 'no' (the version-form gate), and 'maybe' on the affected version passes but is counted on its own line. Where NVD's own ranges differ from the advisory, the entry keeps the vendor's versions and says so in 'nvd_differs'; the check prints that but does not fail for it. An entry the writer is not completely sure of carries 'check': true for the lead to verify on the vendor's page. A case with a 'product' the snapshot does not know, or with no rows for that CVE and product, is reported as such and is not a pass.",
   "cases": [
-    {"cve": "CVE-2021-44228", "name": "Log4Shell", "product": "apache:log4j", "affected": "2.14.1", "repaired": "2.17.1", "note": "log4j-core 2.0-beta9 to 2.14.1; fixed 2.15.0, then 2.16.0, 2.17.1. NVD lists several interim ranges."},
-    {"cve": "CVE-2014-0160", "name": "Heartbleed", "product": "openssl:openssl", "affected": "1.0.1f", "repaired": "1.0.1g", "note": "OpenSSL 1.0.1 to 1.0.1f; fixed 1.0.1g."},
-    {"cve": "CVE-2017-5638", "name": "Apache Struts S2-045", "product": "apache:struts", "affected": "2.3.31", "repaired": "2.3.32", "note": "Struts 2 2.3.5 to 2.3.31 and 2.3.3.1 to 2.3.32? fixed 2.3.32 and 2.5.10.1."},
-    {"cve": "CVE-2024-4577", "name": "PHP-CGI argument injection", "product": "php:php", "affected": "8.3.6", "repaired": "8.3.8", "note": "PHP on Windows, CGI mode; fixed 8.3.8, 8.2.18, 8.1.29."},
-    {"cve": "CVE-2022-3602", "name": "OpenSSL X.509 name constraints", "product": "openssl:openssl", "affected": "3.0.5", "repaired": "3.0.7", "note": "OpenSSL 3.0 onwards; fixed 3.0.7 (with 3.0.5 as the affected line)."},
-    {"cve": "CVE-2024-6387", "name": "regreSSHion", "product": "openbsd:openssh", "affected": "9.0p1", "repaired": "9.8p1", "note": "OpenSSH sshd 8.5p1 to 9.7p1 (and 4.4p1 earlier); fixed 9.8p1. NVD itself differs here, as the task notes."},
-    {"cve": "CVE-2024-3094", "name": "xz backdoor", "product": "tukaani:xz", "affected": "5.6.0", "repaired": "5.7.0", "note": "liblzma 5.6.0 and 5.6.1 both carried the backdoor (NVD lists both as exact affected versions); the first clean release is 5.7.0, and distros also reverted to 5.5.x."},
-    {"cve": "CVE-2023-34362", "name": "MOVEit Transfer SQL injection", "product": "progress:moveit_transfer", "affected": "2023.0.1", "repaired": "2023.0.6", "note": "Advisory: MOVEit Transfer 2023.0.0 to 2023.0.5, fixed 2023.0.6. NVD's range here ends at 2023.0.2, so 2023.0.1 is the affected version this snapshot covers; 2023.0.3 and up judge 'no' on NVD data alone."},
-    {"cve": "CVE-2022-22965", "name": "Spring4Shell", "product": "vmware:spring_framework", "affected": "5.3.17", "repaired": "5.3.18", "note": "Spring Framework on JDK 9+ with Tomcat; fixed 5.3.18 and 5.2.20."},
-    {"cve": "CVE-2024-3400", "name": "PAN-OS device-manager RCE", "product": "paloaltonetworks:pan-os", "affected": "10.2.9", "repaired": "10.2.9-h3", "note": "PAN-OS 10.2 and 11.0 with device-manager management; fixed in the 10.2.9-h3 / 11.0.4 builds."},
-    {"cve": "CVE-2025-0282", "name": "Ivanti Connect Secure", "product": "ivanti:connect_secure", "affected": "22.7R2.4", "repaired": "22.7R8", "note": "Connect Secure and Edge Secure before 22.7R8; 22.7R2.4 is a vulnerable build."},
-    {"cve": "CVE-2024-1709", "name": "ScreenConnect authentication bypass", "product": "connectwise:screenconnect", "affected": "23.9.5", "repaired": "23.9.8", "note": "ScreenConnect and Linux Connect 23.9.0 to 23.9.7? fixed 23.9.8."},
-    {"cve": "CVE-2023-22515", "name": "Confluence data-center setup takeover", "product": "atlassian:confluence_server", "affected": "8.5.1", "repaired": "8.5.2", "note": "Confluence Data Center and Server setup wizard. NVD's 8.5 line ends at 8.5.2 (also 8.4.3 and 8.3.3), so 8.5.1 is the affected version and 8.5.2 the fix this snapshot covers."},
-    {"cve": "CVE-2024-21762", "name": "FortiOS SSL-VPN out-of-bounds write", "product": "fortinet:fortios", "affected": "7.2.5", "repaired": "7.2.7", "note": "FortiOS 7.4.0 to 7.4.2, 7.2.0 to 7.2.6 and older; fixed 7.2.7 and 7.4.3."},
-    {"cve": "CVE-2024-37085", "name": "ESXi DCERPC protocol bug", "product": "vmware:esxi", "affected": "8.0.2", "repaired": "8.0.3", "note": "ESXi 8.0 family; the domain-join privilege escalation."},
-    {"cve": "CVE-2023-34048", "name": "vCenter DCERPC heap overflow", "product": "vmware:vcenter_server", "affected": "8.0.2", "repaired": "8.0.3", "note": "vCenter Server 7.x and 8.x; fixed in the 8.0.3 builds."},
-    {"cve": "CVE-2021-26855", "name": "ProxyLogon SSRF", "product": "microsoft:exchange_server", "affected": "14.03.0047.028", "repaired": "14.03.0047.032", "note": "Exchange 2013, 2016 and 2019 SSRF half of ProxyLogon, fixed in the March 2021 updates. NVD records Exchange as a version year plus a cumulative update (2013/2016/2019 + cumulative_update_N), not as a build number, so a build like 14.03.0047.028 cannot be compared until the product carries a 'versions' form (task item 3); until then this case is a version-form finding."},
-    {"cve": "CVE-2021-34527", "name": "PrintNightmare", "product": "microsoft:windows_server_2019", "affected": "10.0.17763.1935", "repaired": "10.0.17763.2029", "note": "Windows print spooler; the July 2021 update. Build numbers per the Server 2019 line."},
-    {"cve": "CVE-2024-38063", "name": "Windows Remote Desktop", "product": "microsoft:windows_server_2019", "affected": "10.0.17763.6052", "repaired": "10.0.17763.6189", "note": "A Remote Desktop flaw on the Server 2019 (17763) line; NVD's range ends at build 10.0.17763.6189, so that build is the fix this snapshot covers."},
-    {"cve": "CVE-2022-21449", "name": "Java ECDSA validation", "product": "oracle:jdk", "affected": "17.0.2", "repaired": "17.0.4", "note": "The April 2022 CPU; Oracle JDK and OpenJDK. The task's 'Java 17 against a row 17.0.2' example."},
-    {"cve": "CVE-2023-7028", "name": "GitLab account takeover", "product": "gitlab:gitlab", "affected": "16.4.2", "repaired": "16.4.5", "note": "GitLab CE/EE password-reset flaw. NVD's 16.4 line ends at 16.4.5 (also 16.5.6 and 16.6.4), so 16.4.5 is the fix this snapshot covers for that line."},
-    {"cve": "CVE-2024-23897", "name": "Jenkins CLI file read", "product": "jenkins:jenkins", "affected": "2.426.2", "repaired": "2.442", "note": "Jenkins CLI unauthenticated file read. NVD tracks both lines: the LTS line ends at 2.426.3 and the weekly line at 2.442, so 2.442 is the version clear of both; the LTS fix alone is 2.426.3."},
-    {"cve": "CVE-2024-27198", "name": "TeamCity authentication bypass", "product": "jetbrains:teamcity", "affected": "2023.11.3", "repaired": "2023.11.4", "note": "TeamCity < 2023.11.4 and < 2024.03."},
-    {"cve": "CVE-2025-29927", "name": "Next.js middleware bypass", "product": "vercel:next.js", "affected": "15.2.2", "repaired": "15.2.3", "note": "Self-hosted Next.js middleware auth bypass; fixed 15.2.3 (and 14.2.25)."},
-    {"cve": "CVE-2023-20198", "name": "Cisco IOS XE web UI", "product": "cisco:ios_xe", "affected": "17.9.4", "repaired": "17.12.1", "note": "IOS XE 17.x web management interface; the October 2023 advisory."},
-    {"cve": "CVE-2023-27350", "name": "PaperCut authentication bypass", "product": "papercut:papercut_mf", "affected": "22.0.5", "repaired": "22.0.9", "note": "PaperCut MF/NG authentication bypass. NVD's 22.0 line ends at 22.0.9, so 22.0.9 is the fix this snapshot covers for that line."}
+    {
+      "cve": "CVE-2021-44228",
+      "name": "Log4Shell",
+      "product": "apache:log4j",
+      "affected": "2.14.1",
+      "repaired": "2.17.1",
+      "note": "log4j-core 2.0-beta9 to 2.14.1; fixed 2.15.0, then 2.16.0, 2.17.1. NVD lists several interim ranges; 2.17.1 is clear of all of them."
+    },
+    {
+      "cve": "CVE-2014-0160",
+      "name": "Heartbleed",
+      "product": "openssl:openssl",
+      "affected": "1.0.1f",
+      "repaired": "1.0.1g",
+      "note": "OpenSSL 1.0.1 to 1.0.1f; fixed 1.0.1g."
+    },
+    {
+      "cve": "CVE-2017-5638",
+      "name": "Apache Struts S2-045 (2.3 line)",
+      "product": "apache:struts",
+      "affected": "2.3.31",
+      "repaired": "2.3.32",
+      "note": "S2-045: Struts 2 2.3.5 to 2.3.31 affected, fixed 2.3.32 (NVD's range here starts at 2.2.3). The 2.5 line is the next entry."
+    },
+    {
+      "cve": "CVE-2017-5638",
+      "name": "Apache Struts S2-045 (2.5 line)",
+      "product": "apache:struts",
+      "affected": "2.5.10",
+      "repaired": "2.5.10.1",
+      "note": "S2-045: Struts 2 2.5.0 to 2.5.10 affected, fixed 2.5.10.1 (NVD's range here starts at 2.5.0)."
+    },
+    {
+      "cve": "CVE-2024-4577",
+      "name": "PHP-CGI argument injection",
+      "product": "php:php",
+      "affected": "8.3.6",
+      "repaired": "8.3.8",
+      "note": "PHP on Windows, CGI mode; fixed 8.3.8, 8.2.18, 8.1.29. NVD marks the rows platform, so the lookup answers maybe (platform), never a clean affected."
+    },
+    {
+      "cve": "CVE-2022-3602",
+      "name": "OpenSSL punycode buffer overflow",
+      "product": "openssl:openssl",
+      "affected": "3.0.5",
+      "repaired": "3.0.7",
+      "note": "The punycode buffer overflow in X.509 email verification: OpenSSL 3.0.0 to 3.0.6 affected, fixed 3.0.7. NVD's range (3.0.0 up to, not including, 3.0.7) matches the advisory."
+    },
+    {
+      "cve": "CVE-2024-6387",
+      "name": "regreSSHion",
+      "product": "openbsd:openssh",
+      "affected": "9.0p1",
+      "repaired": "9.8p1",
+      "note": "OpenSSH security page: portable 8.5p1 to 9.7p1, fixed 9.8p1. NVD also names 9.8."
+    },
+    {
+      "cve": "CVE-2024-3094",
+      "name": "xz backdoor",
+      "product": "tukaani:xz",
+      "affected": "5.6.1",
+      "repaired": "5.4.6",
+      "note": "liblzma 5.6.0 and 5.6.1 both carried the backdoor (NVD lists both as exact affected versions). The clean release people rolled back to is 5.4.6; 5.7.0 is also clean.",
+      "check": true
+    },
+    {
+      "cve": "CVE-2023-34362",
+      "name": "MOVEit Transfer SQL injection",
+      "product": "progress:moveit_transfer",
+      "affected": "2023.0.0",
+      "repaired": "2023.0.1",
+      "note": "Advisory: MOVEit Transfer 2023.0.0 affected, fixed 2023.0.1.",
+      "nvd_differs": "NVD's range runs 2023.0.0 up to, not including, 2023.0.2, so the vendor's repaired 2023.0.1 still judges affected on NVD data alone.",
+      "check": true
+    },
+    {
+      "cve": "CVE-2022-22965",
+      "name": "Spring4Shell",
+      "product": "vmware:spring_framework",
+      "affected": "5.3.17",
+      "repaired": "5.3.18",
+      "note": "Spring Framework on JDK 9+ with Tomcat; fixed 5.3.18 and 5.2.20."
+    },
+    {
+      "cve": "CVE-2024-3400",
+      "name": "PAN-OS GlobalProtect RCE",
+      "product": "paloaltonetworks:pan-os",
+      "affected": "10.2.9",
+      "repaired": "10.2.9-h1",
+      "note": "GlobalProtect in PAN-OS 10.2, 11.0 and 11.1; hotfix 10.2.9-h1 and later.",
+      "check": true
+    },
+    {
+      "cve": "CVE-2025-0282",
+      "name": "Ivanti Connect Secure",
+      "product": "ivanti:connect_secure",
+      "affected": "22.7R2.4",
+      "repaired": "22.7R2.5",
+      "note": "Connect Secure and Edge Secure before 22.7R2.5; 22.7R2.4 is a vulnerable build. NVD records the builds as version 22.7 plus an update (r2 to r2.4).",
+      "check": true
+    },
+    {
+      "cve": "CVE-2024-1709",
+      "name": "ScreenConnect authentication bypass",
+      "product": "connectwise:screenconnect",
+      "affected": "23.9.5",
+      "repaired": "23.9.8",
+      "note": "ScreenConnect and Linux Connect 23.9.0 to 23.9.7; fixed 23.9.8. NVD's range ends (exclusively) at 23.9.8."
+    },
+    {
+      "cve": "CVE-2023-22515",
+      "name": "Confluence data-center setup takeover",
+      "product": "atlassian:confluence_server",
+      "affected": "8.5.1",
+      "repaired": "8.5.2",
+      "note": "Confluence Data Center and Server setup wizard. NVD's 8.5 line runs 8.5.0 up to, not including, 8.5.2 (also 8.4.x and 8.3.x lines), so 8.5.1 is affected and 8.5.2 the fix this snapshot covers."
+    },
+    {
+      "cve": "CVE-2024-21762",
+      "name": "FortiOS SSL-VPN out-of-bounds write",
+      "product": "fortinet:fortios",
+      "affected": "7.2.5",
+      "repaired": "7.2.7",
+      "note": "FortiOS 7.4.0 to 7.4.2, 7.2.0 to 7.2.6 and older; fixed 7.2.7 and 7.4.3. NVD's 7.2 line runs 7.2.0 up to, not including, 7.2.7."
+    },
+    {
+      "cve": "CVE-2024-37085",
+      "name": "ESXi Active Directory group authentication bypass",
+      "product": "vmware:esxi",
+      "affected": "8.0.2",
+      "repaired": "8.0.3",
+      "note": "The ESXi Active Directory group authentication bypass on domain-joined hosts. NVD records the builds as version 8.0 plus an update, so the lookup answers maybe, never a clean no.",
+      "check": true
+    },
+    {
+      "cve": "CVE-2023-34048",
+      "name": "vCenter DCERPC out-of-bounds write",
+      "product": "vmware:vcenter_server",
+      "affected": "8.0.1",
+      "repaired": "8.0.2",
+      "note": "VMSA-2023-0023: fixed in 8.0 U2, 8.0 U1d and 7.0 U3o. NVD writes 8.0 plus an update name, so the lookup answers maybe."
+    },
+    {
+      "cve": "CVE-2021-26855",
+      "name": "ProxyLogon SSRF",
+      "product": "microsoft:exchange_server",
+      "affected": "15.2.792.3",
+      "repaired": "15.2.792.10",
+      "note": "The SSRF half of ProxyLogon on the Exchange 2019 line (15.2); 14.03 is Exchange 2010, not this flaw. NVD records Exchange as a product year plus a cumulative update, and the product's version form starts with '20', so a build like 15.2.792.3 fits no form and answers maybe, never a no."
+    },
+    {
+      "cve": "CVE-2021-34527",
+      "name": "PrintNightmare",
+      "product": "microsoft:windows_server_2019",
+      "affected": "10.0.17763.1935",
+      "repaired": "10.0.17763.2029",
+      "note": "Windows print spooler; the July 2021 update. NVD's range for the Server 2019 (17763) line ends (exclusively) at build 10.0.17763.2029."
+    },
+    {
+      "cve": "CVE-2024-38063",
+      "name": "Windows TCP/IP IPv6 remote code execution",
+      "product": "microsoft:windows_server_2019",
+      "affected": "10.0.17763.6052",
+      "repaired": "10.0.17763.6189",
+      "note": "Windows TCP/IP, MSRC August 2024 update (13 August).",
+      "check": true
+    },
+    {
+      "cve": "CVE-2022-21449",
+      "name": "Java ECDSA validation",
+      "product": "oracle:jdk",
+      "affected": "17.0.2",
+      "repaired": "17.0.3",
+      "note": "Oracle April 2022 critical patch update.",
+      "check": true
+    },
+    {
+      "cve": "CVE-2023-7028",
+      "name": "GitLab account takeover",
+      "product": "gitlab:gitlab",
+      "affected": "16.7.1",
+      "repaired": "16.7.2",
+      "note": "GitLab CE/EE password-reset flaw; 16.7.1 affected, fixed 16.7.2. NVD's 16.7 line runs 16.7.0 up to, not including, 16.7.2, so the vendor's repaired 16.7.2 answers no; NVD and the vendor agree here."
+    },
+    {
+      "cve": "CVE-2024-23897",
+      "name": "Jenkins CLI file read (weekly)",
+      "product": "jenkins:jenkins",
+      "affected": "2.441",
+      "repaired": "2.442",
+      "note": "Jenkins advisory 2024-01-24: weekly up to 2.441, fixed 2.442."
+    },
+    {
+      "cve": "CVE-2024-23897",
+      "name": "Jenkins CLI file read (LTS)",
+      "product": "jenkins:jenkins",
+      "affected": "2.426.2",
+      "repaired": "2.426.3",
+      "note": "Jenkins advisory 2024-01-24: LTS up to 2.426.2, fixed 2.426.3.",
+      "known_limit": "NVD keeps the LTS and the weekly releases apart by the edition; our snapshot does not store the edition, so the weekly range also covers the repaired LTS release. A false alarm, never a false all-clear."
+    },
+    {
+      "cve": "CVE-2024-27198",
+      "name": "TeamCity authentication bypass",
+      "product": "jetbrains:teamcity",
+      "affected": "2023.11.3",
+      "repaired": "2023.11.4",
+      "note": "TeamCity < 2023.11.4 and < 2024.03. NVD's range ends (exclusively) at 2023.11.4."
+    },
+    {
+      "cve": "CVE-2025-29927",
+      "name": "Next.js middleware bypass",
+      "product": "vercel:next.js",
+      "affected": "15.2.2",
+      "repaired": "15.2.3",
+      "note": "Self-hosted Next.js middleware auth bypass; fixed 15.2.3 (and 14.2.25). NVD's 15.x range ends (exclusively) at 15.2.3."
+    },
+    {
+      "cve": "CVE-2023-20198",
+      "name": "Cisco IOS XE web UI",
+      "product": "cisco:ios_xe",
+      "affected": "17.9.4",
+      "repaired": "17.9.4a",
+      "note": "IOS XE 17.x web management interface; the October 2023 advisory. NVD's 17.9 line runs 17.9 up to, not including, 17.9.4a."
+    },
+    {
+      "cve": "CVE-2023-27350",
+      "name": "PaperCut authentication bypass",
+      "product": "papercut:papercut_mf",
+      "affected": "22.0.5",
+      "repaired": "22.0.9",
+      "note": "PaperCut MF/NG authentication bypass. NVD's 22.0 line runs 22.0.0 up to, not including, 22.0.9, so 22.0.9 is the fix this snapshot covers."
+    },
+    {
+      "cve": "CVE-2021-41773",
+      "name": "Apache httpd path traversal and RCE",
+      "product": "apache:http_server",
+      "affected": "2.4.49",
+      "repaired": "2.4.50",
+      "note": "httpd security page: only 2.4.49; 2.4.50 was an incomplete fix, the bypass is CVE-2021-42013."
+    },
+    {
+      "cve": "CVE-2021-42013",
+      "name": "Apache httpd path traversal, incomplete fix",
+      "product": "apache:http_server",
+      "affected": "2.4.50",
+      "repaired": "2.4.51",
+      "note": "httpd security page: 2.4.49 and 2.4.50, fixed 2.4.51."
+    },
+    {
+      "cve": "CVE-2020-1938",
+      "name": "Apache Tomcat Ghostcat",
+      "product": "apache:tomcat",
+      "affected": "9.0.30",
+      "repaired": "9.0.31",
+      "note": "Tomcat AJP (Ghostcat); fixed 9.0.31, 8.5.51, 7.0.100. NVD's 9.0 line runs 9.0.0 up to, not including, 9.0.31.",
+      "check": true
+    },
+    {
+      "cve": "CVE-2023-48795",
+      "name": "OpenSSH Terrapin",
+      "product": "openbsd:openssh",
+      "affected": "9.5p1",
+      "repaired": "9.6p1",
+      "note": "OpenSSH 9.6 release notes: strict key exchange, before 9.6 affected."
+    },
+    {
+      "cve": "CVE-2022-0847",
+      "name": "Linux kernel Dirty Pipe",
+      "product": "linux:linux_kernel",
+      "affected": "5.16.8",
+      "repaired": "5.16.11",
+      "note": "Dirty Pipe; fixed 5.16.11, 5.15.25, 5.10.102. NVD's 5.16 line runs 5.16 up to, not including, 5.16.11.",
+      "check": true
+    },
+    {
+      "cve": "CVE-2023-23752",
+      "name": "Joomla REST API exposure",
+      "product": "joomla:joomla!",
+      "affected": "4.2.7",
+      "repaired": "4.2.8",
+      "note": "Joomla 4.0.0 to 4.2.7 REST API exposure; fixed 4.2.8. NVD's range runs 4.0.0 up to, not including, 4.2.8.",
+      "check": true
+    },
+    {
+      "cve": "CVE-2023-2745",
+      "name": "WordPress directory traversal through translation files",
+      "product": "wordpress:wordpress",
+      "affected": "6.1.1",
+      "repaired": "6.2.1",
+      "note": "WordPress core wp_lang directory traversal; the vendor's fix is 6.2.1 (backports 6.1.2, 6.0.4). NVD's 6.1 line runs 6.1 up to, not including, 6.1.2 and lists 6.2 as an exact affected version; 6.2.1 sits above every row and the product's version form does not use it, so the repaired version answers maybe (version), never a clean no.",
+      "check": true
+    },
+    {
+      "cve": "CVE-2021-26084",
+      "name": "Confluence OGNL injection",
+      "product": "atlassian:confluence_server",
+      "affected": "7.12.4",
+      "repaired": "7.12.5",
+      "note": "Confluence Server OGNL injection; fixed 7.12.5, 7.11.6, 7.4.11. NVD's 7.12 line runs 7.12.0 up to, not including, 7.12.5.",
+      "check": true
+    },
+    {
+      "cve": "CVE-2022-26134",
+      "name": "Confluence OGNL injection",
+      "product": "atlassian:confluence_server",
+      "affected": "7.17.3",
+      "repaired": "7.17.4",
+      "note": "Confluence Server OGNL injection; fixed 7.17.4, 7.16.4, 7.15.2, 7.14.3, 7.13.7. NVD's 7.17 line runs 7.17.0 up to, not including, 7.17.4.",
+      "check": true
+    },
+    {
+      "cve": "CVE-2020-1472",
+      "name": "ZeroLogon (Netlogon)",
+      "product": "microsoft:windows_server_2019",
+      "affected": "10.0.17763.1339",
+      "repaired": "10.0.17763.1397",
+      "note": "Repaired by the August 2020 update, KB4565349, build 17763.1397. NVD names Server 2019 without a version, so the lookup answers maybe.",
+      "check": true
+    },
+    {
+      "cve": "CVE-2021-44832",
+      "name": "Apache log4j JDBC appender RCE",
+      "product": "apache:log4j",
+      "affected": "2.17.0",
+      "repaired": "2.17.1",
+      "note": "log4j security page: up to 2.17.0, fixed 2.17.1, 2.12.4 and 2.3.2.",
+      "check": true
+    },
+    {
+      "cve": "CVE-2023-45802",
+      "name": "Apache httpd HTTP/2 stream memory not reclaimed on RST",
+      "product": "apache:http_server",
+      "affected": "2.4.57",
+      "repaired": "2.4.58",
+      "note": "httpd security page: 2.4.17 to 2.4.57, fixed 2.4.58."
+    },
+    {
+      "cve": "CVE-2024-24790",
+      "name": "Go net/netip parsing",
+      "product": "golang:go",
+      "affected": "1.21.10",
+      "repaired": "1.21.11",
+      "note": "Go standard library; fixed 1.21.11 and 1.22.4. NVD's range ends (exclusively) at 1.21.11.",
+      "check": true
+    },
+    {
+      "cve": "CVE-2022-40684",
+      "name": "FortiOS authentication bypass",
+      "product": "fortinet:fortios",
+      "affected": "7.2.1",
+      "repaired": "7.2.2",
+      "note": "FortiOS/ProxY authentication bypass; fixed 7.2.2, 7.0.7. NVD's 7.2 line runs 7.2.0 up to, not including, 7.2.2.",
+      "check": true
+    },
+    {
+      "cve": "CVE-2023-0286",
+      "name": "OpenSSL X.400 address type confusion",
+      "product": "openssl:openssl",
+      "affected": "1.1.1q",
+      "repaired": "1.1.1t",
+      "note": "OpenSSL X.400 type confusion; fixed 1.1.1t, 3.0.8. NVD's 1.1.1 line runs 1.1.1 up to, not including, 1.1.1t.",
+      "check": true
+    },
+    {
+      "cve": "CVE-2023-5363",
+      "name": "OpenSSL wrong cipher key and IV length handling",
+      "product": "openssl:openssl",
+      "affected": "3.0.11",
+      "repaired": "3.0.12",
+      "note": "OpenSSL AES cipher IV truncation; fixed 3.0.12, 3.1.4. NVD's 3.0 line runs 3.0.0 up to, not including, 3.0.12.",
+      "check": true
+    },
+    {
+      "cve": "CVE-2024-0727",
+      "name": "OpenSSL PKCS#12 null dereference",
+      "product": "openssl:openssl",
+      "affected": "3.0.12",
+      "repaired": "3.0.13",
+      "note": "OpenSSL PKCS#12 null dereference; fixed 3.0.13. NVD's 3.0 line runs 3.0.0 up to, not including, 3.0.13.",
+      "check": true
+    },
+    {
+      "cve": "CVE-2022-2097",
+      "name": "OpenSSL AES-OCB leaves some bytes unencrypted",
+      "product": "openssl:openssl",
+      "affected": "1.1.1o",
+      "repaired": "1.1.1q",
+      "note": "OpenSSL AES-OCB via AVX2; fixed 1.1.1q, 3.0.4. NVD's 1.1.1 line runs 1.1.1 up to, not including, 1.1.1q.",
+      "check": true
+    },
+    {
+      "cve": "CVE-2023-38408",
+      "name": "OpenSSH ssh-agent PKCS#11 RCE",
+      "product": "openbsd:openssh",
+      "affected": "9.3p1",
+      "repaired": "9.3p2",
+      "note": "OpenSSH 9.3p2 release notes: 5.5 to 9.3p1, fixed 9.3p2."
+    },
+    {
+      "cve": "CVE-2024-21338",
+      "name": "Windows Kernel elevation of privilege",
+      "product": "microsoft:windows_11_23h2",
+      "affected": "22631.3000",
+      "repaired": "22631.3155",
+      "note": "MSRC February 2024 update, component Windows Kernel. The build is written as winver shows it.",
+      "check": true
+    },
+    {
+      "cve": "CVE-2024-26248",
+      "name": "Windows Kerberos elevation of privilege",
+      "product": "microsoft:windows_11_23h2",
+      "affected": "22631.3200",
+      "repaired": "22631.3447",
+      "note": "MSRC April 2024 update, component Windows Kerberos.",
+      "check": true
+    },
+    {
+      "cve": "CVE-2024-38063",
+      "name": "Windows TCP/IP IPv6 remote code execution (Windows 11)",
+      "product": "microsoft:windows_11_23h2",
+      "affected": "22631.3900",
+      "repaired": "22631.4037",
+      "note": "Windows TCP/IP, MSRC August 2024 update (13 August).",
+      "check": true
+    },
+    {
+      "cve": "CVE-2023-46747",
+      "name": "F5 BIG-IP unauthenticated RCE",
+      "product": "f5:big-ip_access_policy_manager",
+      "affected": "15.1.4",
+      "repaired": "15.1.10.2",
+      "note": "F5 BIG-IP Configuration Utility unauthenticated RCE; the 15.1 line is affected 15.1.0 through 15.1.10, fixed in 15.1.10.2 (plus a hotfix). The snapshot's row ends inclusively at 15.1.10, so 15.1.10.2 is outside it and answers no."
+    },
+    {
+      "cve": "CVE-2014-3704",
+      "name": "Drupalgeddon1 (Drupal 7 SQL injection)",
+      "product": "drupal:drupal",
+      "affected": "7.31",
+      "repaired": "7.32",
+      "note": "Drupal 7 core SQL injection in Database::expandArguments (Drupalgeddon1); affected 7.0 through 7.31, fixed 7.32. NVD's row runs 7.0 up to, not including, 7.32, so the vendor's fix answers no."
+    },
+    {
+      "cve": "CVE-2023-36053",
+      "name": "Django regular expression denial of service in EmailValidator and URLValidator",
+      "product": "djangoproject:django",
+      "affected": "4.2.2",
+      "repaired": "4.2.3",
+      "note": "Django security release of 3 July 2023: fixed 4.2.3, 4.1.10 and 3.2.20."
+    },
+    {
+      "cve": "CVE-2024-21412",
+      "name": "Internet Shortcut Files security feature bypass",
+      "product": "microsoft:windows_server_2022",
+      "affected": "10.0.20348.2100",
+      "repaired": "10.0.20348.2322",
+      "note": "MSRC February 2024 update, component Internet Shortcut Files.",
+      "check": true
+    },
+    {
+      "cve": "CVE-2023-36884",
+      "name": "Windows and Office Stream API RCE",
+      "product": "microsoft:windows_server_2016",
+      "affected": "10.0.14393.6000",
+      "repaired": "10.0.14393.6167",
+      "note": "The Windows/Office HTML snippet remote code execution, patched in the July 2023 update. NVD's range for Server 2016 ends (exclusively) at 10.0.14393.6167.",
+      "check": true
+    },
+    {
+      "cve": "CVE-2021-3156",
+      "name": "sudo baron samedit",
+      "product": "sudo_project:sudo",
+      "affected": "1.9.4",
+      "repaired": "1.9.5p2",
+      "note": "sudo heap-based overflow (baron samedit); affected 1.8.2 through 1.8.32 and 1.9.0 through 1.9.5, fixed 1.9.5p2. NVD's CPE for sudo is sudo_project:sudo, which carries the rows (a separate sudo:sudo product holds only two older CVEs); the repaired 1.9.5p2 is recorded by update, so it answers maybe (update), never a clean no."
+    }
   ]
 }

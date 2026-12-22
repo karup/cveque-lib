@@ -113,21 +113,25 @@ def _check_products(argv) -> int:
 
 
 def _check_known(argv) -> int:
-    """check-known: the hand-written known CVEs against the real snapshot.
-    Every case on its own line; the failures (an affected version that
-    judges "no", a repaired one still "affected", or a case the snapshot
-    cannot run) at the end, exit 1; or the "are fine" line, exit 0."""
+    """check-known: the hand-written known CVEs against the real snapshot,
+    asked through the public lookup. Every case on its own line (a table of
+    CVE, product, version, answer), then the four numbers - right, maybe,
+    wrong, NVD differs. Exit 1 when any case is "wrong" (an affected version
+    that answers "no", a repaired one still "affected", or a case the
+    snapshot cannot run); the "NVD differs" and "maybe" cases are printed
+    but never fail."""
     import argparse
 
-    from . import check_known, store
-    from .config import ConfigError, load_settings
+    from . import Library, check_known, store
+    from .config import ConfigError, Settings, load_settings
     from .refresh import read_pointer
 
     parser = argparse.ArgumentParser(
         prog="python -m cveque_lib check-known",
         description=(
-            "Run the hand-written known CVEs (tests/known.json) on the "
-            "snapshot; the affected version must never judge as 'no'."
+            "Run the hand-written known CVEs (tests/known.json) through the "
+            "public lookup on the snapshot; the affected version must never "
+            "answer 'no'."
         ),
     )
     parser.add_argument(
@@ -163,9 +167,10 @@ def _check_known(argv) -> int:
               flush=True)
         return 1
 
+    lib = Library(Settings(data_dir=data_dir, plugins=settings.plugins))
     conn = store.open_read(snapshot_path)
     try:
-        results = check_known.check(conn, cases)
+        results = check_known.check(lib, conn, cases)
     finally:
         conn.close()
 
@@ -173,7 +178,7 @@ def _check_known(argv) -> int:
         print(line, flush=True)
     bad = check_known.failures(results)
     if bad:
-        print(f"\n{len(bad)} of {len(results)} to look at", flush=True)
+        print(f"\n{len(bad)} of {len(results)} wrong", flush=True)
         for result in bad:
             detail = result["status"]
             if result["status"] == "ok":
@@ -183,13 +188,9 @@ def _check_known(argv) -> int:
                 )
             print(f"  {result['cve']} ({result['product']}): {detail}",
                   flush=True)
-        return 1
-    print(
-        f"\n{len(results)} known CVEs, every affected version is seen and "
-        "every repaired one is gone, are fine",
-        flush=True,
-    )
-    return 0
+    print("", flush=True)
+    print(check_known.summary_line(results), flush=True)
+    return 1 if bad else 0
 
 
 def _check_updates(argv) -> int:

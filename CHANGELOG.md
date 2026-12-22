@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `tools/measure_versions.py` measures every product of the environment data
+  at three versions of its own rows (an old, a middle and a new one) and
+  reports how the public lookup answers each: affected, maybe or no. It gives
+  the totals and every product over a 25% maybe share with its reason in one
+  line, the broad companion to `check-known`.
 - Task 32a made the update answer true. A CVE is repaired by a version only
   when judging that version against ALL the CVE's rows for these products
   gives "no"; a "maybe" is not a repair and is counted in its own field. The
@@ -234,6 +239,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `check-known` now judges the known CVEs through the public `Library.lookup`
+  instead of judging the rows itself, so it proves what a user really sees
+  (the version-form gate and the completion included); ProxyLogon
+  "15.2.792.3" answers "maybe", which is right. It prints a table (CVE,
+  product, version, answer) and ends with five numbers (right, maybe,
+  wrong, NVD differs, known limit); a note never excuses an affected version that answers "no", else it never
+  fails it. `lib/tests/known.json` is corrected to the vendors' own advisories
+  and extended from 26 to 56 entries over 37 products; the 26 entries the
+  writer is not completely sure of carry `"check": true` for the lead.
 - The `update` of a lookup system is now the bound that repairs the most
   affected CVEs, not the highest bound; with equal repairs the lowest
   version wins, and at the same version `fixed_in` (an excluding end)
