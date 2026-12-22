@@ -36,7 +36,7 @@ GROUPS = ("net", "guard", "run", "app", "data", "dev", "ops")
 
 ENTITY_KEYS = frozenset({
     "id", "name", "group", "aliases", "does", "value", "traits", "stops",
-    "examples", "goes_with", "products", "icon", "tags",
+    "examples", "goes_with", "products", "icon", "no_icon", "tags",
 })
 PRODUCT_KEYS = frozenset({
     "id", "name", "role", "image", "traits", "goes_with", "cpe", "tags",
@@ -488,7 +488,9 @@ def _check_entities(entities, products, weakness_groups, problems):
             problems.append(f"{entity_id}: unknown group")
         if entity.get("value") not in VALUES:
             problems.append(f"{entity_id}: value must be " + ", ".join(VALUES))
-        if entity_id != "linux" and not (
+        if "no_icon" in entity and not isinstance(entity.get("no_icon"), bool):
+            problems.append(f"{entity_id}: no_icon must be true or false")
+        if entity.get("no_icon") is not True and not (
             _text(entity.get("icon"), 400)
             and _ICON_RE.fullmatch(entity.get("icon", ""))
         ):
@@ -1077,11 +1079,29 @@ SERVED_KEYS = (
     "layouts", "does",
 )
 
+# The fields an entity carries for the checker alone: they are dropped
+# from the served body, so the answer (and with it the ETag and the
+# exported environment file) stays what it was before the field existed.
+_UNSERVED_ENTITY_FIELDS = ("no_icon",)
+
 
 def served(data):
     """The GET /environment body: the contract's keys, in order."""
     data = _dict_of(data)
-    return {key: data.get(key) for key in SERVED_KEYS}
+    body = {key: data.get(key) for key in SERVED_KEYS}
+    entities = body["entities"]
+    if isinstance(entities, list):
+        body["entities"] = [
+            {
+                key: value
+                for key, value in entity.items()
+                if key not in _UNSERVED_ENTITY_FIELDS
+            }
+            if isinstance(entity, dict)
+            else entity
+            for entity in entities
+        ]
+    return body
 
 
 def version_forms(data):

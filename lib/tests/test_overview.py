@@ -311,6 +311,22 @@ def test_way_of_no_vector():
     assert overview.way_of({"vector": "CVSS:3.1/AC:L"}) == "none"
 
 
+def test_way_of_reads_the_vector_through_the_one_reader(monkeypatch):
+    # The overview reads a CVSS vector through the one reader (task 37):
+    # facts.parse_vector; way_of holds no copy of the rule.
+    from cveque_lib import facts
+
+    seen = []
+
+    def fake(vector):
+        seen.append(vector)
+        return {"AV": "N", "UI": "N", "PR": "N"}
+
+    monkeypatch.setattr(facts, "parse_vector", fake)
+    assert overview.way_of({"vector": "CVSS:3.1/AV:N/PR:N/UI:N"}) == "direct"
+    assert seen == ["CVSS:3.1/AV:N/PR:N/UI:N"]
+
+
 def test_first_entries_ways(db, env):
     entries = by_id(answer_for(db, env, "week"))
     # all three first entries are network, no UI, no PR: direct

@@ -20,7 +20,6 @@ snapshot (``store.store_overview``); ``Library.overview`` answers from the
 stored data, and computes once for a snapshot that has none.
 """
 
-import json
 import re
 from datetime import datetime, timedelta, timezone
 
@@ -31,8 +30,8 @@ from .config import (
     DEFAULT_CVSS_VERSION,
 )
 from .places import Places
-from .rules import is_attacked, prioritize, select_cvss
-from .service import utf8_safe
+from .rules import is_attacked, prioritize
+from .service import selected_cvss, utf8_safe
 
 PERIODS = ("week", "month", "year")
 PERIOD_DAYS = {"week": 7, "month": 30, "year": 365}
@@ -67,16 +66,6 @@ def _anchor_date(day):
         return None
 
 
-def _select_cvss(metrics_json):
-    """The CVSS of one CVE the way the library selects it, or None."""
-    if not metrics_json:
-        return None
-    try:
-        return select_cvss(json.loads(metrics_json), DEFAULT_CVSS_VERSION)
-    except (ValueError, TypeError, AttributeError, KeyError):
-        return None
-
-
 def way_of(cvss):
     """The way in a CVSS vector describes: direct, account, click, open,
     near, in, or none when there is no usable vector. Local or physical:
@@ -84,14 +73,9 @@ def way_of(cvss):
     has to click, direct with no account, else account."""
     if not isinstance(cvss, dict):
         return "none"
-    vector = cvss.get("vector")
-    if not isinstance(vector, str):
+    metrics = facts.parse_vector(cvss.get("vector"))
+    if not metrics:
         return "none"
-    metrics = {}
-    for part in vector.split("/"):
-        key, sep, value = part.partition(":")
-        if sep and key and value:
-            metrics[key.strip().upper()] = value.strip().upper()
     if "UI" not in metrics or "PR" not in metrics:
         return "none"  # CVSS 2 says neither: no guess
     vector_av = metrics.get("AV")
@@ -216,7 +200,7 @@ def compute_period(conn, period, *, places, does, plugins=None):
     scored = []  # (priority index, -epss, row, score, epss, cvss)
     if since is not None:
         for row in store.window_rows(conn, since):
-            cvss = _select_cvss(row["metrics"])
+            cvss = selected_cvss(row["metrics"], DEFAULT_CVSS_VERSION)
             score = cvss.get("score") if cvss else None
             attacked = bool(cvss) and bool(
                 is_attacked(cvss, DEFAULT_CVSS_VERSION)

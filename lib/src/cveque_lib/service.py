@@ -137,6 +137,19 @@ def normalize_ids(values):
     return valid, invalid
 
 
+def selected_cvss(metrics_json, version):
+    """The CVSS of one CVE at `version`, from its stored metrics column, or
+    None: the one rule every reader of that column follows (a scored
+    Result, the overview, the export and its cases). Absent or unreadable
+    metrics give None."""
+    if not metrics_json:
+        return None
+    try:
+        return select_cvss(json.loads(metrics_json), version)
+    except (ValueError, TypeError, AttributeError, KeyError):
+        return None
+
+
 def build_result(cve_id, cve_row, epss_row, kev_row, *,
                  cvss_threshold, epss_threshold, cvss_version):
     """Build one contract Result. cve_row may be None (status "not found")."""
@@ -155,12 +168,7 @@ def build_result(cve_id, cve_row, epss_row, kev_row, *,
         vendor = kev_row.get("vendor_project") or vendor
         product = kev_row.get("product") or product
 
-    cvss = None
-    if metrics_json:
-        try:
-            cvss = select_cvss(json.loads(metrics_json), cvss_version)
-        except (ValueError, TypeError, AttributeError, KeyError):
-            cvss = None
+    cvss = selected_cvss(metrics_json, cvss_version)
 
     attacked = bool(cvss) and bool(is_attacked(cvss, cvss_version))
     cvss_score = cvss.get("score") if cvss else None

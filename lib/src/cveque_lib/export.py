@@ -68,8 +68,8 @@ from .config import (
     DEFAULT_EPSS_THRESHOLD,
     DEFAULT_MAX_CVES,
 )
-from .rules import is_attacked, prioritize, select_cvss
-from .service import NVD_NOTICE
+from .rules import is_attacked, prioritize
+from .service import NVD_NOTICE, selected_cvss
 
 FORMAT = 2          # the format number every binary file starts with
 HASH_CHARS = 16     # the hash in a file name: first 16 hex of the sha256
@@ -273,16 +273,6 @@ def _write_columnar(writer, row_count, columns, widths):
 
 # ---------------------------------------------------------------- scores.bin
 
-def _selected_cvss(metrics_json):
-    """The CVSS of one CVE at the default version, or None."""
-    if not metrics_json:
-        return None
-    try:
-        return select_cvss(json.loads(metrics_json), DEFAULT_CVSS_VERSION)
-    except (ValueError, TypeError, AttributeError, KeyError):
-        return None
-
-
 def _facts_of(facts):
     """The flag byte of one CVE from its facts (None when rejected)."""
     if not facts:
@@ -396,7 +386,7 @@ def _write_cve_files(conn, tmp_dir, files, plugins, log):
                 "cve": row[0],
                 "status": row[2],
                 "kev": kev.get(row[0]),
-                "cvss": _selected_cvss(row[1]),
+                "cvss": selected_cvss(row[1], DEFAULT_CVSS_VERSION),
             }
             for row in batch
         ]

@@ -32,10 +32,11 @@ DEFAULT_IMPACT = "total"
 _NO_FACTS = ("rejected", "not found")
 
 
-def _parse_vector(vector):
+def parse_vector(vector):
     """The metrics of a CVSS vector as {KEY: value}, both upper case, or None
     when there is no vector to read. The "CVSS:3.1" prefix of versions 3 and
-    4 is not a metric."""
+    4 is not a metric. The one reader of a vector: overview.way_of reads
+    through it too."""
     if not isinstance(vector, str):
         return None
     metrics = {}
@@ -90,20 +91,6 @@ def _estimate(metrics, major):
     return automatable, ("total" if total else "partial")
 
 
-def _manifest_spec(manifest_text):
-    """The THREAT_PLUGINS spec stored in a manifest, or None."""
-    if not manifest_text:
-        return None
-    try:
-        data = json.loads(manifest_text)
-    except (ValueError, TypeError):
-        return None
-    if not isinstance(data, dict):
-        return None
-    spec = data.get("spec")
-    return spec if isinstance(spec, str) else None
-
-
 def _decision_order(manifests, plugins):
     """Source ids in decision order: the sources THREAT_PLUGINS names come
     first in that order (a plain name is its own source id; a
@@ -119,7 +106,10 @@ def _decision_order(manifests, plugins):
             source_id = spec
         else:
             for candidate, manifest in manifests.items():
-                if candidate not in seen and _manifest_spec(manifest) == spec:
+                if (
+                    candidate not in seen
+                    and store.manifest_spec(manifest) == spec
+                ):
                     source_id = candidate
                     break
         if source_id is not None and source_id not in seen:
@@ -205,7 +195,7 @@ def build_facts(status, stored, kev, cvss):
     cvss = cvss if isinstance(cvss, dict) else None
     vector = cvss.get("vector") if cvss else None
     version = cvss.get("version") if cvss else None
-    metrics = _parse_vector(vector)
+    metrics = parse_vector(vector)
     major = _major(version)
 
     estimated = []

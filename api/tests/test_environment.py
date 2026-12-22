@@ -219,6 +219,35 @@ def test_entity_icon(valid):
     assert not any("icon" in p for p in check_one(broken))
 
 
+def test_entity_no_icon_is_a_field_any_entity_can_have(valid):
+    # The exemption from the icon rule is a data field (task 37), not the
+    # id "linux": any entity may carry it, and the shipped linux does.
+    assert entity(valid, "linux").get("no_icon") is True
+    broken = copy.deepcopy(valid)
+    item = entity(broken, "firewall")
+    del item["icon"]
+    item["no_icon"] = True
+    assert check_one(broken) == []
+    # the field must be a boolean
+    broken = copy.deepcopy(valid)
+    entity(broken, "firewall")["no_icon"] = "yes"
+    assert any("no_icon must be true or false" in p for p in check_one(broken))
+
+
+def test_served_body_drops_the_field(valid):
+    # The field is for the checker; the served body (and with it the ETag
+    # and the exported environment file) stays what it was before the
+    # field existed.
+    broken = copy.deepcopy(valid)
+    entity(broken, "firewall")["no_icon"] = True
+    assert environment.served(broken) == environment.served(valid)
+    firewall = [
+        item for item in environment.served(broken)["entities"]
+        if item["id"] == "firewall"
+    ][0]
+    assert "no_icon" not in firewall
+
+
 def test_entity_alias_belongs_to_one(valid):
     broken = copy.deepcopy(valid)
     entity(broken, "waf")["aliases"] = ["packet-filter"]  # firewall's alias

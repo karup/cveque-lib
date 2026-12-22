@@ -359,3 +359,44 @@ def test_score_ids_facts_carry_the_plugins_order(tmp_path):
         assert results[0]["facts"]["impact"] == "total"
     finally:
         conn.close()
+
+
+# ---------------------------------------------------------------- the vector
+
+
+def test_parse_vector_is_the_one_reader():
+    # The rule of reading a CVSS vector into its metrics lives once (task
+    # 37): facts.parse_vector, the function overview.way_of reads through
+    # (its test lives in test_overview.py). The private copy is gone.
+    assert callable(facts.parse_vector)
+    assert not hasattr(facts, "_parse_vector")
+    assert facts.parse_vector("CVSS:3.1/AV:N/AC:L") == {"AV": "N", "AC": "L"}
+    assert facts.parse_vector("AV:N/Au:N") == {"AV": "N", "AU": "N"}
+    assert facts.parse_vector("  CVSS:3.1/AV:N  ") == {"AV": "N"}
+    assert facts.parse_vector(None) is None
+    assert facts.parse_vector(5) is None
+    assert facts.parse_vector("garbage") is None
+    assert facts.parse_vector("") is None
+    assert facts.parse_vector("CVSS:3.1") is None  # the prefix alone
+
+
+# ------------------------------------------------------------- the manifest spec
+
+
+def test_manifest_spec_is_the_one_reader():
+    # The rule of the spec stored in a manifest lives once (task 37):
+    # store.manifest_spec. The copies in facts and in the plugin runner
+    # are gone; both read through the store.
+    from cveque_lib.plugins import runner
+
+    assert callable(store.manifest_spec)
+    assert not hasattr(facts, "_manifest_spec")
+    assert not hasattr(runner, "_manifest_spec")
+    assert store.manifest_spec('{"spec": "pkg.mod:Cls"}') == "pkg.mod:Cls"
+    assert store.manifest_spec('{"spec": "plain"}') == "plain"
+    assert store.manifest_spec('{"id": "x"}') is None
+    assert store.manifest_spec('{"spec": 5}') is None
+    assert store.manifest_spec("[1, 2]") is None
+    assert store.manifest_spec("not json") is None
+    assert store.manifest_spec(None) is None
+    assert store.manifest_spec("") is None

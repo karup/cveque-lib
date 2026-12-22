@@ -493,6 +493,22 @@ def manifest_is_public(manifest) -> bool:
     return isinstance(data, dict) and data.get("public") is True
 
 
+def manifest_spec(manifest):
+    """The THREAT_PLUGINS spec stored in a manifest, or None: the one
+    reader of that field, for the facts' decision order and the runner's
+    search of a source whose plugin cannot be imported."""
+    if not manifest:
+        return None
+    try:
+        data = json.loads(manifest)
+    except (ValueError, TypeError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    spec = data.get("spec")
+    return spec if isinstance(spec, str) else None
+
+
 def public_source_ids(conn: sqlite3.Connection) -> frozenset:
     """The ids of the sources whose manifest is public; the export takes
     only these, in every file it writes."""

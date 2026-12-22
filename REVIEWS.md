@@ -3,6 +3,70 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: task 37, rules that were written twice, 2026-12-22
+
+Four rules stood in two places each (one of them in four): choosing a
+CVE's CVSS from its stored metrics, reading a CVSS vector, the spec
+stored in a plugin manifest, and the marker that says a build is
+finished; and the environment checker hardcoded the id "linux" for its
+one icon exemption. This round gives each rule one function in the
+library (`service.selected_cvss`, `facts.parse_vector`,
+`store.manifest_spec`, `refresh.read_built_at`), deletes the copies,
+and turns the "linux" special case into a data field (`no_icon` in
+`entities.json`) that any entity may carry; the served environment
+drops the field, so no answer changes. Self-review by the developer who
+wrote the code, from the three seats; every finding was checked against
+the code or run.
+
+### Product (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| Info | The task changes no answer: does every reader still answer as before? | Checked: the 61 recorded requests replay byte-identical (`api/tests/fixtures/recorded_responses.json` untouched), the `GET /environment` ETag is unchanged because the served body drops the new field, the exported environment file keeps its hash, and the score, lookup, overview and export answers are pinned by the existing tests and the export's read-back check |
+| Low | The one vector reader is stricter than the overview's old inline copy: a vector with a whitespace-only metric value (say "UI: ") kept an empty value there and could answer "open" or "click", while the shared reader skips it and answers "none" | Accepted and reported: NVD writes no such vector (the stored vector is the core selector's own output over checked NVD data), so no real answer changes, and "none" is the more honest answer for a vector that says nothing |
+| Low | The icon exemption is now data: any entity may carry `no_icon: true` and skip the icon rule | The checker validates the field (present but not a boolean is a problem that stops the start), the exemption applies only to `true`, the environment README documents it and the served environment never shows it; the shipped Linux entity carries it, the hardcoded id is gone |
+
+### Security (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| Info | No new input, log or error path | Each shared function swallows exactly the exceptions its copies did: the four types around the core selector, `sqlite3.Error` and `OSError` around a build file read, `ValueError` and `TypeError` around a manifest parse; no request body, CVE list, path or setting is logged or answered anywhere new |
+| Info | A data field must not become a way to weaken the checker | `no_icon` is checked at start: present but not a boolean is a problem that stops the start; only `true` exempts; the field is dropped from the served body, so the page sees no new surface |
+| Info | The API must not change with this round | Both boundary tests pass, the recorded replay passes; the API package is untouched apart from its test file |
+
+### Code (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| Medium | The task's "this build is finished": where are the two copies? The rule stood twice in `refresh.py`: `_has_built_at` (the orphan cleanup, direct SQL on the marker) and `needs_refresh` (the same marker read through `store.get_meta` and parsed, "no parseable built_at" meaning "no finished build"). Both open the build read-only and ask the same question | One function now reads the marker: `read_built_at(path)` gives the text, or None when the build is not finished (no marker, an empty marker, half-built or unreadable); the cleanup asks "is it None?", `needs_refresh` parses it for the age. Reported as the reading of the task; the two reads behaved the same before and after |
+| Low | The export's call site has no direct delegation test of its own (the export cases one does) | The export's read-back check pins it: 2,000 random rows read from the written files must give the same fields as `service.build_result` answers for those ids, and `build_result` now goes through the shared function (its delegation is tested); a divergent choice in the export would fail the read-back |
+| Low | `served()` rebuilds the entity dicts on every call | The rebuild keeps the key order of the fields that stay, so the canonical JSON and the ETag are byte-identical (the recorded replay proves it); 51 small dicts per call is nothing next to the answer it serves |
+| Info | The working copies of `lib/tests/test_refresh.py` and `api/tests/test_environment.py` are CRLF (a state from before this round); the added lines follow the file | `.gitattributes` normalizes to LF at commit; one stray CRLF that crept into the last line of `test_service.py` was removed, that file is pure LF again |
+
+### Checks
+
+- The suite: `.venv\Scripts\python -m pytest -q` -> "1103 passed, 1 warning
+  in 24.34s". The suite collected 1092 at HEAD by derivation: the diff to
+  the test files is purely additive (11 new test functions, no existing
+  test line touched; task 36's review recorded 1091 at its last run). The
+  11 new tests are the CVSS choice in `test_service.py` (4), the vector
+  reader and the manifest spec in `test_facts_questions.py` (2), the
+  overview's vector read in `test_overview.py` (1), the finished-build
+  marker in `test_refresh.py` (2) and the `no_icon` field and its drop
+  from the served body in `api/tests/test_environment.py` (2). The
+  recorded-response replay and both boundary tests are in that run. No
+  network in any test; the `data/` folder was not written.
+- Every point went test-first: each failing test was run and seen to fail
+  before its fix (the CVSS choice with "service has no attribute
+  'selected_cvss'", the vector reader with "facts has no attribute
+  'parse_vector'", the manifest spec with "store has no attribute
+  'manifest_spec'", the finished-build marker with "refresh has no
+  attribute 'read_built_at'", the icon field with the two
+  `test_environment.py` tests failing on the missing field and the served
+  body), and the whole suite was run once after the last change.
+- `python -m cveque_lib check-environment` on the shipped data: "51
+  entities, 156 products, 16 table rows and 4 parsers are fine", exit 0.
+
 ## Unreleased: task 36, odd or damaged upstream data must not break anything, 2026-12-22
 
 One odd record in the NVD feeds (a wrong id, a NaN or out-of-range CVSS

@@ -117,9 +117,10 @@ def _cleanup_stale_parts(cache_dir, log=None) -> None:
             pass
 
 
-def _has_built_at(path) -> bool:
-    """True when the build's meta table carries built_at, the last thing a
-    successful build writes."""
+def read_built_at(path):
+    """The built_at marker of one build file, or None when the build is
+    not finished: the marker is the meta value a successful build writes
+    last, so a half-built, marker-less or unreadable file has none."""
     try:
         conn = store.open_read(path)
         try:
@@ -129,8 +130,11 @@ def _has_built_at(path) -> bool:
         finally:
             conn.close()
     except (sqlite3.Error, OSError):
-        return False
-    return row is not None and bool(row[0])
+        return None
+    if row is None:
+        return None
+    value = row[0]
+    return value if value else None  # an empty marker is no marker
 
 
 def _cleanup_orphan_builds(data_dir, log=None) -> None:
@@ -148,7 +152,7 @@ def _cleanup_orphan_builds(data_dir, log=None) -> None:
     for build in data_dir.glob("threat-*.db"):
         if named and build.name == named:
             continue
-        if not _has_built_at(build):
+        if read_built_at(build) is None:
             _remove_quietly(build)
             log(f"removed half-built {build.name}")
 
@@ -209,17 +213,9 @@ def needs_refresh(data_dir, max_age_seconds: int = REFRESH_INTERVAL_SECONDS) -> 
     path = read_pointer(data_dir)
     if path is None:
         return True
-    try:
-        conn = store.open_read(path)
-        try:
-            built_at = store.get_meta(conn).get("built_at")
-        finally:
-            conn.close()
-    except (sqlite3.Error, OSError):
-        return True
-    built = parse_built_at(built_at)
+    built = parse_built_at(read_built_at(path))
     if built is None:
-        return True
+        return True  # no finished build: no marker, half-built, unreadable
     age = (datetime.now(timezone.utc) - built).total_seconds()
     return age > max_age_seconds
 

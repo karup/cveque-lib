@@ -253,6 +253,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Each rule that was written twice is now written once (task 37): a
+  CVE's CVSS is chosen by `service.selected_cvss` (the score, the
+  overview, the export and its cases all read through it), a CVSS vector
+  is read by `facts.parse_vector` (the overview's way reads through it),
+  the spec stored in a plugin manifest by `store.manifest_spec` (the
+  facts and the plugin runner read through it), and the marker that a
+  build is finished by `refresh.read_built_at` (the orphan cleanup and
+  `needs_refresh` read through it). The environment checker's hardcoded
+  exemption for the id "linux" is now a data field, `no_icon`, that any
+  entity may carry (the Linux entity does), and the served environment
+  drops the field. No answer changes: the recorded requests in
+  `api/tests/fixtures/recorded_responses.json` are byte-identical.
 - The data files are format 2, so a ranked list from the files gives the
   same rows as `POST /score` without opening each CVE: `scores.bin` carries
   EPSS exact at five decimals (`epss100000`) and the percentile

@@ -108,24 +108,10 @@ def _plugin_manifest(plugin, spec) -> str:
     )
 
 
-def _manifest_spec(manifest):
-    """The THREAT_PLUGINS spec stored in a manifest, or None."""
-    if not manifest:
-        return None
-    try:
-        data = json.loads(manifest)
-    except (ValueError, TypeError):
-        return None
-    if not isinstance(data, dict):
-        return None
-    spec = data.get("spec")
-    return spec if isinstance(spec, str) else None
-
-
 def _find_source_by_spec(conn, spec):
     """The source id a spec last loaded as: its manifest carries the spec."""
     for row in conn.execute("SELECT id, manifest FROM sources").fetchall():
-        if _manifest_spec(row["manifest"]) == spec:
+        if store.manifest_spec(row["manifest"]) == spec:
             return row[0]
     return None
 
@@ -392,7 +378,7 @@ def _seed_previous(conn, prev_path, expected, failed_specs, log) -> None:
                 for row in prev.execute(
                     "SELECT id, manifest FROM sources"
                 ).fetchall():
-                    if _manifest_spec(row["manifest"]) in failed_specs:
+                    if store.manifest_spec(row["manifest"]) in failed_specs:
                         seed_ids.add(row[0])
             prev_meta = store.get_meta(prev)
             for source_id in seed_ids:

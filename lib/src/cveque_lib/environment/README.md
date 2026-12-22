@@ -37,7 +37,8 @@ everything with and without it.
 | `name` | yes | What people call it, up to 24 characters, no brand names |
 | `group` | yes | `net`, `guard`, `run`, `app`, `data`, `dev` or `ops`. Only sets the colour |
 | `value` | yes | What an attacker gains by taking it over: `low` (one device), `medium` (one ordinary system), `high` (many systems or important data), `very high` (all accounts, secrets or machines) |
-| `icon` | yes | One SVG path for a 24 by 24 grid, drawn as a line 1.7 wide, not filled |
+| `icon` | unless `no_icon` | One SVG path for a 24 by 24 grid, drawn as a line 1.7 wide, not filled |
+| `no_icon` | no | `true` when the entity needs no icon: the icon rule does not apply. Any entity may carry it (the Linux entity does). Only the checker reads it; the served environment never shows it |
 | `aliases` | no | Other names people search for or use in files. Each alias or id belongs to one entity only. If a name you need is taken, say so and let the owner of the file move it |
 | `tags` | no | What a person types or how a team groups things: at most 12, each 2 to 24 lower case letters, digits, space and `.` `+` `-`. A tag may repeat across entries; a tag that repeats this entry's own name or an alias is an error. No marketing words |
 | `does` | with `stops` | One or two short sentences, up to 140 characters. Welcome on every entity. Do not promise protection that `stops` does not have |

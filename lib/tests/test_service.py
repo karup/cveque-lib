@@ -800,3 +800,74 @@ def test_sources_response_builtin_skipped_ignores_a_broken_count(conn):
         answer = service.sources_response(conn, built_at=None, counts=(0, 0, 0))
         by_id = {s["id"]: s for s in answer["sources"]}
         assert by_id["nvd"]["skipped"] is None, broken
+
+
+# ------------------------------------------------------- the CVSS choice (task 37)
+
+
+def test_selected_cvss_is_the_one_choice():
+    # The rule of choosing a CVE's CVSS from its stored metrics lives once
+    # (task 37): service.selected_cvss. The copies in overview, export and
+    # export_cases are gone, and those modules no longer import the core
+    # selector at all.
+    from cveque_lib import export, export_cases, overview
+
+    assert callable(service.selected_cvss)
+    assert not hasattr(overview, "_select_cvss")
+    assert not hasattr(export, "_selected_cvss")
+    assert "select_cvss" not in vars(overview)
+    assert "select_cvss" not in vars(export)
+    assert "select_cvss" not in vars(export_cases)
+
+
+def test_selected_cvss_reads_the_stored_metrics():
+    metrics = json.dumps(METRICS_1472)
+    cvss = service.selected_cvss(metrics, 3)
+    assert cvss is not None
+    assert cvss["score"] == 10.0  # the NVD entry wins over the vendor's
+    assert service.selected_cvss(None, 3) is None
+    assert service.selected_cvss("", 3) is None
+    assert service.selected_cvss("not json", 3) is None
+    assert service.selected_cvss("[1, 2]", 3) is None  # not an object
+    assert service.selected_cvss("{}", 3) is None  # nothing usable
+
+
+def test_build_result_goes_through_the_shared_choice(monkeypatch):
+    seen = []
+
+    def fake(metrics_json, version):
+        seen.append((metrics_json, version))
+        return None
+
+    monkeypatch.setattr(service, "selected_cvss", fake)
+    answer = service.build_result(
+        "CVE-2020-0001",
+        {"status": "ok", "metrics": json.dumps(METRICS_1472)},
+        None,
+        None,
+        cvss_threshold=6.0,
+        epss_threshold=0.2,
+        cvss_version=4,
+    )
+    assert seen == [(json.dumps(METRICS_1472), 4)]
+    assert answer["cvss"] is None
+
+
+def test_export_cases_goes_through_the_shared_choice(monkeypatch, conn):
+    import random
+
+    from cveque_lib import export_cases
+
+    seen = []
+
+    def fake(metrics_json, version):
+        seen.append((metrics_json, version))
+        return None
+
+    monkeypatch.setattr(service, "selected_cvss", fake)
+    add_cve(conn, "CVE-2024-00008", metrics={"cvssMetricV31": []})
+    store.replace_epss(conn, [("CVE-2024-00008", 0.5, 0.5)])
+    pool = export_cases._real_priority_pool(conn, random.Random(27))
+    from cveque_lib.config import DEFAULT_CVSS_VERSION
+    assert seen == [(json.dumps({"cvssMetricV31": []}), DEFAULT_CVSS_VERSION)]
+    assert pool == [(False, None, 0.5)]

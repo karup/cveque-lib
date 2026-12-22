@@ -21,7 +21,7 @@ from pathlib import Path
 
 from . import service, store, versions
 from .config import DEFAULT_CVSS_THRESHOLD, DEFAULT_CVSS_VERSION, DEFAULT_EPSS_THRESHOLD
-from .rules import prioritize, select_cvss
+from .rules import prioritize
 
 SEED = 27
 PRIORITY_COUNT = 2000
@@ -139,13 +139,10 @@ def _real_priority_pool(conn, rng):
     for cve_id, epss_score in picked:
         cve_row = cves.get(cve_id)
         cvss = None
-        if cve_row is not None and cve_row.get("metrics"):
-            try:
-                cvss = select_cvss(
-                    json.loads(cve_row["metrics"]), DEFAULT_CVSS_VERSION
-                )
-            except (ValueError, TypeError, AttributeError, KeyError):
-                cvss = None
+        if cve_row is not None:
+            cvss = service.selected_cvss(
+                cve_row.get("metrics"), DEFAULT_CVSS_VERSION
+            )
         pool.append((
             cve_id in kev_ids,
             cvss.get("score") if cvss else None,

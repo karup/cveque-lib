@@ -609,6 +609,55 @@ def test_needs_refresh(tmp_path):
     assert refresh.needs_refresh(tmp_path) is False
 
 
+def test_read_built_at_is_the_one_finished_rule(tmp_path):
+    # The rule "this build is finished" lives once (task 37): the meta
+    # value a successful build writes last. read_built_at reads it; the
+    # copies are gone (no _has_built_at) and needs_refresh reads through
+    # the same function (its test is below).
+    assert callable(refresh.read_built_at)
+    assert not hasattr(refresh, "_has_built_at")
+
+    half = tmp_path / "threat-20261222T000000Z.db"
+    conn = store.connect_new(half)
+    conn.close()
+    assert refresh.read_built_at(half) is None  # no marker: not finished
+
+    conn = store.connect_new(half)
+    store.set_meta(conn, "built_at", "2026-12-22T00:00:00Z")
+    conn.close()
+    assert refresh.read_built_at(half) == "2026-12-22T00:00:00Z"
+
+    empty = tmp_path / "threat-20261223T000000Z.db"
+    conn = store.connect_new(empty)
+    store.set_meta(conn, "built_at", "")
+    conn.close()
+    assert refresh.read_built_at(empty) is None  # an empty marker is none
+
+    corrupt = tmp_path / "threat-corrupt.db"
+    corrupt.write_bytes(b"not a database")
+    assert refresh.read_built_at(corrupt) is None
+
+
+def test_needs_refresh_goes_through_the_finished_rule(tmp_path, monkeypatch):
+    seen = []
+    real = refresh.read_built_at
+
+    def fake(path):
+        seen.append(path)
+        return real(path)
+
+    monkeypatch.setattr(refresh, "read_built_at", fake)
+    db = tmp_path / "threat-20261222T000000Z.db"
+    conn = store.connect_new(db)
+    store.set_meta(
+        conn, "built_at", datetime.now(timezone.utc).strftime(refresh.BUILT_AT_FORMAT)
+    )
+    conn.close()
+    (tmp_path / "current.txt").write_text(db.name, encoding="utf-8")
+    assert refresh.needs_refresh(tmp_path) is False
+    assert seen == [db]  # the rule went through the one function
+
+
 def test_cli_years_parsing(tmp_path, monkeypatch):
     # --years with a bad value exits non-zero via parser.error (SystemExit 2)
     with pytest.raises(SystemExit):
