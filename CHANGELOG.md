@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The server answers only the Host names it serves: 127.0.0.1, localhost,
+  [::1], the bind address and the names of the new `THREAT_ALLOWED_HOSTS`
+  (comma-separated), with any port. Any other Host, also a missing or
+  malformed one, gets 403 `invalid_host` in the contract's error shape and
+  never echoes the Host back, so a website in the user's browser can no
+  longer read the local API by pointing its own request at it.
+  `start.py --host 0.0.0.0` (or `::`) also allows this machine's name and
+  addresses, passes them to the server and prints which. The contract's
+  error list carries the new code.
 - `tools/measure_versions.py` measures every product of the environment data
   at three versions of its own rows (an old, a middle and a new one) and
   reports how the public lookup answers each: affected, maybe or no. It gives
@@ -345,6 +354,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   without a server: `from cve_prioritizer_lib import Library, Settings`.
 
 ### Fixed
+
+- `start.py` without the `../CVE_Prioritizer` folder gave pip an address
+  without a name, which fails: the core now installs as
+  `cve-prioritizer @ git+https://github.com/karup/CVE_Prioritizer@<commit>`,
+  the commit in one constant (`CORE_COMMIT`), not editable. A failing pip
+  ends the start with one plain sentence (no traceback) that says the
+  folder next door is needed for now, because the commit is not public yet.
+- `start.py --host <address>` could not see its own healthy server: the
+  port check and the answer probe always asked 127.0.0.1. They now ask the
+  bind address (127.0.0.1 for 0.0.0.0, ::1 for ::, the address itself
+  else), in the right address family.
+- Stopping one `start.py` could delete the running build of another: the
+  sweep ran without the refresh lock and always in the repo's `data`
+  folder. The sweep is removed from `start.py`; the library removes
+  half-built builds and stale temp files at the next refresh, under the
+  refresh lock. `--check` reports the data folder the server really uses
+  (`THREAT_DATA_DIR`, the repo folder when unset).
 
 - `/data/` is never stale after a start: `index.json` carries
   `environment_version` beside `built_at`, and the start exports again

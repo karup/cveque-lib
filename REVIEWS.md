@@ -3,6 +3,61 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: task 35, the start command and the Host check, 2026-12-22
+
+Any website in the user's browser could read the local API: its script
+sends a request to 127.0.0.1 and the browser writes that name into the
+Host header, and the server answered it. This round adds the Host check
+(the server answers only the Host names it serves, 403 `invalid_host`
+else), fixes the core install from GitHub (a bare git address has no
+name, which pip refuses), fixes `start.py --host <address>` (its own
+port and answer checks always asked 127.0.0.1) and removes the sweep
+from `start.py` (it ran without the refresh lock and could delete the
+running build of another server; the library cleans at the next refresh,
+under the lock). Self-review by the developer who wrote the code, from
+the three seats; every finding was checked against the code or run.
+
+### Product (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| High | Any website in the user's browser could read the local API by pointing its own request at 127.0.0.1: the browser sends that Host and the server answered every Host | Fixed. `HostCheckMiddleware` answers only 127.0.0.1, localhost, [::1], the bind address and the names of the new `THREAT_ALLOWED_HOSTS` (comma-separated), with any port; anything else, also a missing or malformed Host, gets 403 `invalid_host` in the contract's error shape. The contract's error list carries the code (the one change the task allows there), the README documents the setting and the rule. Tested: the local names pass, strangers (`evil.example`, `127.0.0.1.evil.example`, `localhost.evil.example`, `127.0.0.2`) and malformed Hosts (`example.com:abc`, `[::1`, `a:b:c`, `ex ample`) get 403, the setting adds names, the check covers the site and the data routes too |
+| Medium | A visitor on the network could not use a wildcard bind: `--host 0.0.0.0` answers a Host the server did not know | Fixed. `start.py --host 0.0.0.0` (or `::`) collects this machine's name and addresses, passes them to the server through `THREAT_ALLOWED_HOSTS` (beside any the operator set) and prints which. Tested with fake name resolution: the name and the addresses, deduplicated, and the operator's names kept |
+| Medium | `start.py` without the `../CVE_Prioritizer` folder gave pip an address without a name (`pip install git+https://...`), which fails with a traceback | Fixed. The core installs as `cve-prioritizer @ git+https://github.com/karup/CVE_Prioritizer@<commit>`, the commit in one constant (`CORE_COMMIT`), not editable; the folder next door stays editable. A failing pip ends the start with one plain sentence (no traceback) that says the folder next door is needed for now, because the commit is not public yet. The requirement text is checked in the test with pip's own requirement parser (`packaging.requirements.Requirement`: the name, the pinned url, no extras). `CORE_COMMIT` is the local commit of the fork; the lead checks it again when the fork is published |
+| Medium | `start.py --host <address>` stopped its own healthy server: `wait_for_answer` and `port_free` always asked 127.0.0.1, so a bind on another address (or a wildcard) was never seen up | Fixed. Both checks ask the bind address now, through `probe_host` (127.0.0.1 for 0.0.0.0, ::1 for ::, the address itself else), in the right address family and, for the URL, in brackets for IPv6. Tested: the mapping, the family (`::1` busy, `127.0.0.1` free on one port), `pick_port` checking the given address and `wait_for_answer` asking `http://[::1]:8765/...` |
+| Medium | Stopping one `start.py` could delete the running build of another: the sweep deleted half-built `threat-*.db` files without holding the refresh lock, and always in the repo's `data` folder, not the one the server uses | Fixed by removal, per the task: the library removes half-built builds and stale temp files at the next refresh, under the refresh lock (`refresh.py`: `_cleanup_orphan_builds`, `_cleanup_stale_parts` inside the lock), so the copy in `start.py` is gone (`sweep_orphans`, `has_built_at`, `remove_quietly` and the `data_dir` argument of `stop`). `--check` reports the data folder the server really uses (`THREAT_DATA_DIR`, the repo folder when unset), tested both ways |
+| Low | A server behind a reverse proxy on a public name would now 403 its own visitors | Documented: the README's security paragraph names `THREAT_ALLOWED_HOSTS` for the proxy's public name; the setting is the intended way. Not changed: the task fixes the allowed names |
+
+### Security (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| Info | The threat is DNS rebinding and any local page reading the API; the check must close it, not paper over it | The check compares the Host name exactly (no suffix or wildcard matching): `127.0.0.1.evil.example` and `localhost.evil.example` are refused, `*` in `THREAT_ALLOWED_HOSTS` never matches any Host a browser sends (the parser refuses it), tested. A missing or malformed Host (HTTP/1.0 without Host, a bad port, an unfinished bracket, a space, an underscore) is refused like a stranger's |
+| Info | The refusal must not leak or echo | The 403 body is the fixed contract shape `{"error": {"code": "invalid_host", "message": "host not allowed"}}`; the Host value is never echoed back (tested) and never logged (the middleware logs nothing). The check sits inside the security-headers middleware, so the 403 carries them and `Cache-Control: no-store` on the API paths, and outside CORS, so no request reaches the app under a Host the server does not serve |
+| Info | `start.py` must not reach outside the machine for the names | `machine_hosts` reads `socket.gethostname` and `socket.getaddrinfo` only: local resolution, no external call; an unreadable name yields an empty list and the start goes on with the defaults |
+| Info | The API must not change with this round | The recorded requests in `api/tests/fixtures/recorded_responses.json` are byte-identical (the replay test passes in the suite); both boundary tests pass; the library is untouched |
+
+### Code (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| Medium | The suite's `TestClient` sends `Host: testserver`, which the new check would refuse: every existing API test would have broken | The suite's `conftest.py` adds `testserver` to the allowed names in an autouse fixture, so the existing tests still run against the real stack; the shipped default in the code is untouched and a test captures the production constant at import (`{"127.0.0.1", "localhost", "::1"}`). The host check's own tests use explicit Host headers and raw ASGI, not the patched constant |
+| Low | Two existing expectations met the task head-on | `test_core_source_from_the_address` expected the bare `git+https://...` form, which is exactly the bug task 35 fixes; the test now expects the named, pinned requirement. The three sweep tests and the sweep assertion of the stop test go with the removed functions (`test_there_is_no_sweep_left` pins the removal). These are the task's own direction, reported, not weakened expectations |
+| Low | Testing a missing Host needs a driver that sends no Host header | `call_asgi` in `test_api.py` now tells `headers=None` (the default `testserver` name, as every existing caller gets) from an explicit list (an empty one sent as it is); no existing caller changes behaviour |
+| Low | The wildcard-vs-address decision in `install_packages` compares `where` with `CORE_REQUIREMENT` | Both derive from the same constants, so the comparison cannot drift; the folder branch keeps `-e`, the address branch never does, and the tests pin both commands |
+| Low | `pick_port` and `wait_for_answer` map the bind address themselves | Both call `probe_host` on the address they are given, so a caller passing a raw bind address (as `main` does) and a caller passing an already-probed one both behave; `port_free` picks the address family from the address |
+| Info | `CORE_COMMIT` is not public yet | The address install fails with the one-sentence message until the fork is published |
+| Low | Lead review: a Host with a port like "8765²" counted as digits and ended in a 500; a failing install from the folder next door blamed the address | Fixed: only ASCII is read, and each case has its own sentence |
+
+### Checks
+
+- The suite: `.venv\Scripts\python -m pytest -q` -> "1069 passed, 1 warning
+  in 24.84s" (the round before this one ended at 1024; the new tests are
+  the host check, the settings, the machine names, the core requirement,
+  the probe address and the data-dir checks, and the sweep tests went with
+  the removed functions). The recorded-response replay and both boundary
+  tests are in that run. No network in any test.
+
 ## Unreleased: task 44, the data files carry everything a ranked list needs (format 2), 2026-12-22
 
 Ranking a list from the files must give the same rows as `POST /score`

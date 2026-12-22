@@ -537,7 +537,11 @@ def test_cors_exact_origins_only(tmp_path):
 
 
 async def call_asgi_async(app, method, path, body_chunks, query=b"", headers=None):
-    """Drive the ASGI app with streamed chunks and no Content-Length."""
+    """Drive the ASGI app with streamed chunks and no Content-Length.
+    headers=None means the TestClient's own name; an explicit list (even
+    an empty one) is sent as it is."""
+    if headers is None:
+        headers = [(b"host", b"testserver")]
     scope = {
         "type": "http",
         "asgi": {"version": "3.0", "spec_version": "2.3"},
@@ -550,7 +554,7 @@ async def call_asgi_async(app, method, path, body_chunks, query=b"", headers=Non
         "root_path": "",
         "server": ("testserver", 80),
         "client": ("testclient", 12345),
-        "headers": headers or [(b"host", b"testserver")],
+        "headers": headers,
     }
     chunks = list(body_chunks)
     position = 0

@@ -98,7 +98,80 @@ def test_core_source_from_the_address(start, monkeypatch, tmp_path):
     monkeypatch.setattr(start, "CORE_DIR", tmp_path / "not-there")
     what, where = start.core_source()
     assert what == "the address in the README"
-    assert where == "git+https://github.com/karup/CVE_Prioritizer"
+    assert where == start.CORE_REQUIREMENT
+
+
+def test_the_core_requirement_is_named_and_pinned(start):
+    # pip needs a name with a git address; check the text with pip's own
+    # requirement parser (the packaging project pip vendors)
+    from packaging.requirements import Requirement
+
+    req = Requirement(start.CORE_REQUIREMENT)
+    assert req.name == "cve-prioritizer"
+    assert req.url == f"git+{start.CORE_URL}@{start.CORE_COMMIT}"
+    assert not req.extras
+    assert f"@{start.CORE_COMMIT}" in start.CORE_REQUIREMENT
+
+
+def test_install_packages_from_the_address(start, monkeypatch, tmp_path):
+    # no folder next door: pip gets the named requirement, not editable
+    seen = []
+
+    class FakeResult:
+        returncode = 0
+
+    def fake_run(cmd, **kwargs):
+        seen.append(cmd)
+        return FakeResult()
+
+    monkeypatch.setattr(start, "CORE_DIR", tmp_path / "not-there")
+    monkeypatch.setattr(start, "venv_python", lambda: Path(sys.executable))
+    monkeypatch.setattr(start.subprocess, "run", fake_run)
+    assert start.install_packages(log=lambda line: None) is None
+    core_cmd = seen[0]
+    assert "-e" not in core_cmd  # the address install is never editable
+    assert start.CORE_REQUIREMENT in core_cmd
+
+
+def test_install_packages_from_the_folder(start, monkeypatch, tmp_path):
+    # the folder next door stays an editable install of the path
+    seen = []
+
+    class FakeResult:
+        returncode = 0
+
+    def fake_run(cmd, **kwargs):
+        seen.append(cmd)
+        return FakeResult()
+
+    core = tmp_path / "CVE_Prioritizer"
+    core.mkdir()
+    (core / "pyproject.toml").write_text("[project]", encoding="utf-8")
+    monkeypatch.setattr(start, "CORE_DIR", core)
+    monkeypatch.setattr(start, "venv_python", lambda: Path(sys.executable))
+    monkeypatch.setattr(start.subprocess, "run", fake_run)
+    assert start.install_packages(log=lambda line: None) is None
+    core_cmd = seen[0]
+    assert "-e" in core_cmd
+    assert str(core) in core_cmd
+
+
+def test_a_failing_pip_is_one_plain_sentence(start, monkeypatch):
+    def boom(cmd, **kwargs):
+        raise subprocess.CalledProcessError(1, cmd)
+
+    monkeypatch.setattr(start, "venv_ready", lambda: True)
+    monkeypatch.setattr(start, "old_packages_installed", lambda: False)
+    monkeypatch.setattr(start, "packages_installed", lambda: False)
+    monkeypatch.setattr(start, "network_ok", lambda: True)
+    monkeypatch.setattr(start, "CORE_DIR", start.REPO.parent / "not-there")
+    monkeypatch.setattr(start.subprocess, "run", boom)
+    problem = start.prepare_venv(log=lambda line: None)
+    assert problem is not None
+    assert "\n" not in problem          # one sentence, no traceback
+    assert "Traceback" not in problem
+    assert "CVE_Prioritizer" in problem  # it names the folder next door
+    assert "next door" in problem
 
 
 # ---------------------------------------------------------------- the rename
@@ -303,6 +376,59 @@ def test_find_site_a_folder_without_index_html(start, tmp_path):
 
 # ---------------------------------------------------------------- the port
 
+def test_probe_host_maps_the_wildcards(start):
+    assert start.probe_host("0.0.0.0") == "127.0.0.1"
+    assert start.probe_host("::") == "::1"
+    assert start.probe_host("127.0.0.1") == "127.0.0.1"
+    assert start.probe_host("192.168.1.5") == "192.168.1.5"
+
+
+def test_port_free_follows_the_address_family(start):
+    try:
+        busy = socket.socket(socket.AF_INET6, socket.SOCK_STREAM)
+        busy.bind(("::1", 0))
+    except OSError:
+        pytest.skip("no IPv6 loopback on this machine")
+    with busy:
+        port = busy.getsockname()[1]
+        assert not start.port_free(port, "::1")   # the busy one
+        assert start.port_free(port, "127.0.0.1")  # the other family
+
+
+def test_pick_port_checks_the_bind_address(start, monkeypatch):
+    seen = []
+    monkeypatch.setattr(
+        start, "port_free",
+        lambda port, host="127.0.0.1": (seen.append((port, host)), True)[1],
+    )
+    assert start.pick_port(9000, host="::1") == 9000
+    assert seen == [(9000, "::1")]
+
+
+def test_wait_for_answer_asks_the_bind_address(start, monkeypatch):
+    seen = {}
+
+    class FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self):
+            pass
+
+    def fake_urlopen(url, timeout=None):
+        seen["url"] = url
+        return FakeResponse()
+
+    monkeypatch.setattr(start.urllib.request, "urlopen", fake_urlopen)
+    assert start.wait_for_answer(8765, FakeProcess(), host="::1") is True
+    assert seen["url"] == "http://[::1]:8765/api/v1/health"
+    assert start.wait_for_answer(8765, FakeProcess(), host="0.0.0.0") is True
+    assert seen["url"] == "http://127.0.0.1:8765/api/v1/health"
+
+
 def test_port_taken_tries_the_next(start):
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as busy:
         busy.bind(("127.0.0.1", 0))
@@ -354,6 +480,81 @@ def test_host_warning(start):
     assert warning and "no login" in warning and "192.168.1.5" in warning
 
 
+# ---------------------------------------------------------------- the machine names
+
+def test_machine_hosts_name_and_addresses(start, monkeypatch):
+    monkeypatch.setattr(start.socket, "gethostname", lambda: "MyPC")
+    monkeypatch.setattr(
+        start.socket, "getaddrinfo",
+        lambda name, port: [
+            (None, None, None, None, ("127.0.0.1", 0)),
+            (None, None, None, None, ("192.168.1.5", 0)),
+            (None, None, None, None, ("fe80::1", 0, 0)),
+            (None, None, None, None, ("192.168.1.5", 0)),  # a repeat
+        ],
+    )
+    hosts = start.machine_hosts()
+    assert hosts == ["mypc", "127.0.0.1", "192.168.1.5", "fe80::1"]
+
+
+def test_machine_hosts_without_addresses(start, monkeypatch):
+    monkeypatch.setattr(start.socket, "gethostname", lambda: "MyPC")
+
+    def refused(*args, **kwargs):
+        raise OSError("no names")
+
+    monkeypatch.setattr(start.socket, "getaddrinfo", refused)
+    assert start.machine_hosts() == ["mypc"]
+
+
+def test_machine_hosts_without_a_name(start, monkeypatch):
+    def refused(*args, **kwargs):
+        raise OSError("no name")
+
+    monkeypatch.setattr(start.socket, "gethostname", refused)
+    assert start.machine_hosts() == []
+
+
+def test_start_server_passes_the_machine_names(start, monkeypatch, tmp_path):
+    seen = {}
+
+    class FakePopen:
+        def __init__(self, cmd, **kwargs):
+            seen["cmd"] = cmd
+            seen["env"] = kwargs.get("env")
+
+    monkeypatch.setattr(start.subprocess, "Popen", FakePopen)
+    monkeypatch.setenv("THREAT_ALLOWED_HOSTS", "app.example")
+    start.start_server(8765, None, "0.0.0.0",
+                       extra_hosts=["mypc", "192.168.1.5", "app.example"])
+    allowed = seen["env"]["THREAT_ALLOWED_HOSTS"]
+    assert allowed == "app.example,mypc,192.168.1.5"  # the operator's kept
+    assert seen["env"]["THREAT_EXPORT"] == "on"
+
+
+def test_start_server_without_machine_names(start, monkeypatch):
+    seen = {}
+
+    class FakePopen:
+        def __init__(self, cmd, **kwargs):
+            seen["env"] = kwargs.get("env")
+
+    monkeypatch.setattr(start.subprocess, "Popen", FakePopen)
+    monkeypatch.delenv("THREAT_ALLOWED_HOSTS", raising=False)
+    start.start_server(8765, None, "127.0.0.1")
+    assert "THREAT_ALLOWED_HOSTS" not in seen["env"]
+
+
+def test_announce_hosts_names_them(start):
+    lines = []
+    start.announce_hosts(["mypc", "192.168.1.5"], log=lines.append)
+    assert len(lines) == 1
+    assert "mypc" in lines[0] and "192.168.1.5" in lines[0]
+    lines.clear()
+    start.announce_hosts([], log=lines.append)
+    assert lines == []  # nothing extra to say for the local default
+
+
 # ---------------------------------------------------------------- the answer
 
 class FakeProcess:
@@ -400,57 +601,13 @@ def test_wait_for_answer_a_dead_server(start):
 
 
 # ---------------------------------------------------------------- the sweep
+# Task 35 removed the sweep from start.py: a stopped start used to delete
+# half-built files without holding the refresh lock, which could delete
+# the running build of another server. The library removes half-built
+# builds and stale temp files at the next refresh, under the lock, so the
+# copy in start.py is gone. The tests below pin the new rule.
 
-def make_build(path, *, built_at=True):
-    conn = sqlite3.connect(str(path))
-    try:
-        if built_at:
-            conn.execute("CREATE TABLE meta (key TEXT, value TEXT)")
-            conn.execute(
-                "INSERT INTO meta VALUES ('built_at', '2026-12-22T00:00:00Z')"
-            )
-        conn.commit()
-    finally:
-        conn.close()
-
-
-def test_sweep_orphans(start, tmp_path):
-    data = tmp_path / "data"
-    (data / "cache").mkdir(parents=True)
-    good = data / "threat-20261222T000000Z.db"
-    make_build(good, built_at=True)
-    half = data / "threat-20261222T010000Z.db"
-    make_build(half, built_at=False)
-    part = data / "cache" / "feed.part"
-    part.write_bytes(b"half a download")
-    (data / "current.txt").write_text(good.name, encoding="utf-8")
-
-    start.sweep_orphans(data)
-
-    assert good.is_file()          # the current build is never touched
-    assert not half.exists()       # half-built: gone
-    assert not part.exists()       # half a download: gone
-
-
-def test_sweep_keeps_a_finished_old_build(start, tmp_path):
-    data = tmp_path / "data"
-    (data / "cache").mkdir(parents=True)
-    current = data / "threat-20261222T000000Z.db"
-    older = data / "threat-20261221T000000Z.db"
-    make_build(current, built_at=True)
-    make_build(older, built_at=True)  # finished, kept for the old set rule
-    (data / "current.txt").write_text(current.name, encoding="utf-8")
-    start.sweep_orphans(data)
-    assert older.is_file()
-
-
-def test_sweep_without_a_data_dir(start, tmp_path):
-    start.sweep_orphans(tmp_path / "nothing")  # must not raise
-
-
-# ---------------------------------------------------------------- stop and the venv bits
-
-def test_stop_ends_a_child_and_sweeps(start, tmp_path, monkeypatch):
+def test_stop_leaves_the_files_to_the_next_refresh(start, tmp_path, monkeypatch):
     monkeypatch.setattr(start, "STOP_GRACE", 0.2)  # the mechanism, not the wait
     data = tmp_path / "data"
     (data / "cache").mkdir(parents=True)
@@ -459,11 +616,60 @@ def test_stop_ends_a_child_and_sweeps(start, tmp_path, monkeypatch):
         [sys.executable, "-c", "import time; time.sleep(30)"]
     )
     began = time.monotonic()
-    code = start.stop(child, data_dir=data)
+    code = start.stop(child)
     elapsed = time.monotonic() - began
     assert code == 0
     assert elapsed < 2.0
-    assert not (data / "cache" / "x.part").exists()
+    # nothing is deleted: the library cleans at the next refresh, under
+    # the refresh lock, so another server's running build is safe
+    assert (data / "cache" / "x.part").exists()
+
+
+def test_there_is_no_sweep_left(start):
+    # the cleanup copy is removed from start.py, not kept and guarded
+    assert not hasattr(start, "sweep_orphans")
+    assert not hasattr(start, "remove_quietly")
+    assert not hasattr(start, "has_built_at")
+
+
+def test_check_reports_the_env_data_dir(start, monkeypatch, tmp_path, capsys):
+    # --check must look at the data folder the server really uses
+    db = tmp_path / "threat-20261222T000000Z.db"
+    conn = sqlite3.connect(str(db))
+    try:
+        conn.execute("CREATE TABLE meta (key TEXT, value TEXT)")
+        conn.execute("INSERT INTO meta VALUES ('built_at', '2026-12-22T00:00:00Z')")
+        conn.commit()
+    finally:
+        conn.close()
+    (tmp_path / "current.txt").write_text(db.name, encoding="utf-8")
+    (tmp_path / "files").mkdir()
+    (tmp_path / "files" / "index.json").write_text("{}", encoding="utf-8")
+
+    monkeypatch.setenv("THREAT_DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(start, "DATA_DIR", tmp_path / "repo-default")
+    monkeypatch.setattr(start, "disk_free_bytes", lambda *a, **k: 3 * (1024 ** 3))
+    monkeypatch.setattr(start, "venv_ready", lambda: False)
+    monkeypatch.setattr(start, "network_ok", lambda: True)
+    args = start.parse_args(["--check"])
+    start.run_check(args)
+    out = capsys.readouterr().out
+    assert "snapshot: present" in out
+    assert "data files: present" in out
+
+
+def test_check_without_the_env_uses_the_repo_data_dir(start, monkeypatch, tmp_path, capsys):
+    # no THREAT_DATA_DIR: the report is about the repo's own data folder
+    monkeypatch.delenv("THREAT_DATA_DIR", raising=False)
+    monkeypatch.setattr(start, "DATA_DIR", tmp_path / "no-data")
+    monkeypatch.setattr(start, "disk_free_bytes", lambda *a, **k: 3 * (1024 ** 3))
+    monkeypatch.setattr(start, "venv_ready", lambda: False)
+    monkeypatch.setattr(start, "network_ok", lambda: True)
+    args = start.parse_args(["--check"])
+    start.run_check(args)
+    out = capsys.readouterr().out
+    assert "snapshot: missing" in out
+    assert "data files: missing" in out
 
 
 def test_venv_paths(start):

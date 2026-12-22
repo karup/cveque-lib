@@ -187,3 +187,7 @@ The files themselves, their layouts and the rules a page follows: `docs/data-fil
 `{"error": {"code": "too_many_cves", "message": "…"}}`, codes: `validation` 422,
 `too_many_results` 422, `too_many_cves` 413, `body_too_large` 413 (over 1 MiB), `not_found` 404,
 `method_not_allowed` 405, `no_data` 503, `internal` 500 (never with exception text).
+`invalid_host` 403: the request's Host name is not one the server serves
+(only 127.0.0.1, localhost, [::1], the bind address and `THREAT_ALLOWED_HOSTS`,
+any port); a missing or malformed Host gets it too, and the Host value is never
+echoed back.

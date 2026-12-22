@@ -18,14 +18,13 @@ migrated: the two old distributions are uninstalled and the new names
 installed, without deleting .venv. Binds to
 127.0.0.1 only; --host with anything else warns that there is no login.
 Errors are one sentence each: Python too old, no network, disk full,
-folder not writable.
+folder not writable, a failed pip.
 """
 
 import argparse
 import os
 import shutil
 import socket
-import sqlite3
 import subprocess
 import sys
 import time
@@ -41,6 +40,13 @@ DEFAULT_PORT = 8765
 PORT_TRIES = 10  # the wanted port and the next nine
 CORE_DIR = REPO.parent / "CVE_Prioritizer"
 CORE_URL = "https://github.com/karup/CVE_Prioritizer"  # the address the README gives
+# The commit of the fork this repo pins. It is not public yet, so the
+# address install below fails until the folder ../CVE_Prioritizer is
+# next door; check this commit again when the fork is published.
+CORE_COMMIT = "0cdb60a14dcaf4c2186e02481466300d5a7924c5"
+# pip needs a name with a git address: a bare git+https URL fails with
+# "not a valid requirement". This is the named, pinned, non-editable form.
+CORE_REQUIREMENT = f"cve-prioritizer @ git+{CORE_URL}@{CORE_COMMIT}"
 SITE_CANDIDATES = (
     REPO.parent / "cveque-view" / "site",            # the new name, first
     REPO.parent / "cve_prioritizer_view" / "site",   # the folder before the rename
@@ -137,23 +143,45 @@ def packages_installed():
 
 def core_source():
     """(what, where) for the core: the neighbour folder when it is there,
-    else the address the README gives."""
+    else the named, pinned requirement of the address the README gives."""
     if (CORE_DIR / "pyproject.toml").is_file() or (CORE_DIR / "setup.py").is_file():
         return "the folder ../CVE_Prioritizer", str(CORE_DIR)
-    return "the address in the README", f"git+{CORE_URL}"
+    return "the address in the README", CORE_REQUIREMENT
 
 
 def install_packages(log=print):
+    """The core (the folder next door when it is there, else the pinned
+    requirement of the address, never editable), then the library and the
+    API. None when all went well; one plain sentence when pip fails, never
+    a traceback."""
     what, where = core_source()
     log(f"installing the core from {what}")
-    subprocess.run(
-        [str(venv_python()), "-m", "pip", "install", "-e", where], check=True,
-    )
+    if where == CORE_REQUIREMENT:
+        cmd = [str(venv_python()), "-m", "pip", "install", CORE_REQUIREMENT]
+    else:
+        cmd = [str(venv_python()), "-m", "pip", "install", "-e", where]
+    try:
+        subprocess.run(cmd, check=True)
+    except subprocess.CalledProcessError:
+        if where != CORE_REQUIREMENT:
+            return "Could not install the core from the folder ../CVE_Prioritizer."
+        return (
+            "Could not install the core from the address in the README: "
+            "the commit is not public yet, so for now the folder "
+            "../CVE_Prioritizer next door is needed."
+        )
     log("installing the library and the API")
-    subprocess.run(
-        [str(venv_python()), "-m", "pip", "install", "-e",
-         str(REPO / "lib"), "-e", str(REPO / "api")], check=True,
-    )
+    try:
+        subprocess.run(
+            [str(venv_python()), "-m", "pip", "install", "-e",
+             str(REPO / "lib"), "-e", str(REPO / "api")], check=True,
+        )
+    except subprocess.CalledProcessError:
+        return (
+            "Could not install the library and the API from this "
+            "repository."
+        )
+    return None
 
 
 # ---------------------------------------------------------------- the rename
@@ -207,7 +235,7 @@ def prepare_venv(log=_log_line):
     """The .venv ready for the new names: created when missing, the old
     names uninstalled when they are still there (the rename), the
     packages installed when they are not. Returns the one-sentence
-    network error, or None."""
+    problem (no network, a failed pip), or None."""
     if not venv_ready():
         log("creating .venv (the first time only)")
         create_venv()
@@ -217,7 +245,9 @@ def prepare_venv(log=_log_line):
         if not network_ok():
             return ("No network: the first start must download the packages; "
                     "connect and try again.")
-        install_packages(log)
+        problem = install_packages(log)
+        if problem:
+            return problem
     return None
 
 
@@ -242,27 +272,46 @@ def find_site(cli_site=None, env=None, candidates=None):
 
 # ---------------------------------------------------------------- the port
 
+# The address the server's own checks ask when it binds a wildcard:
+# 0.0.0.0 means every interface, and the loopback one is the safe probe.
+PROBE_FOR = {"0.0.0.0": "127.0.0.1", "::": "::1"}
+
+
+def probe_host(host):
+    """The address to ask when the server binds `host`: the loopback of
+    the family when it binds a wildcard, the bind address itself else."""
+    return PROBE_FOR.get(host, host)
+
+
+def url_host(host):
+    """An IPv6 address in brackets, as a URL needs it."""
+    return f"[{host}]" if ":" in host else host
+
+
 def port_free(port, host="127.0.0.1"):
+    family = socket.AF_INET6 if ":" in host else socket.AF_INET
     try:
-        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        with socket.socket(family, socket.SOCK_STREAM) as sock:
             sock.bind((host, port))
         return True
     except OSError:
         return False
 
 
-def pick_port(preferred, log=print):
+def pick_port(preferred, host="127.0.0.1", log=print):
     """The preferred port, or the next free one, nine tries in all; says
-    so when it moves. None when all ten are taken."""
+    so when it moves. None when all ten are taken. The checks ask the
+    probe address of `host` (the loopback of a wildcard bind)."""
+    host = probe_host(host)
     port = preferred
     for _ in range(PORT_TRIES - 1):
         if port > 65535:
             return None
-        if port_free(port):
+        if port_free(port, host):
             return port
         log(f"port {port} is taken, trying {port + 1}")
         port += 1
-    return port if port <= 65535 and port_free(port) else None
+    return port if port <= 65535 and port_free(port, host) else None
 
 
 def wanted_port(cli_port=None):
@@ -289,13 +338,54 @@ def host_warning(host):
     return None
 
 
+# ---------------------------------------------------------------- the machine names
+
+def machine_hosts():
+    """This machine's name and its addresses: the Host names a server on
+    0.0.0.0 or :: must also accept, because a visitor on the network
+    reaches it under one of them. Empty when the names cannot be read."""
+    hosts = []
+    try:
+        name = socket.gethostname().strip().lower()
+    except OSError:
+        name = ""
+    if name:
+        hosts.append(name)
+        try:
+            for info in socket.getaddrinfo(name, None):
+                address = info[4][0]
+                if address not in hosts:
+                    hosts.append(address)
+        except OSError:
+            pass
+    return hosts
+
+
+def announce_hosts(extra_hosts, log=print):
+    """Say which Host names a wildcard bind also allows."""
+    if extra_hosts:
+        log("also allowed as Host names: " + ", ".join(extra_hosts))
+
+
 # ---------------------------------------------------------------- the server
 
-def start_server(port, site, host):
+def start_server(port, site, host, extra_hosts=()):
     """The server process: the venv's python, automatic refresh always,
-    the data files on (THREAT_EXPORT, unless the operator set it)."""
+    the data files on (THREAT_EXPORT, unless the operator set it). The
+    machine names a wildcard bind must accept go to the server through
+    THREAT_ALLOWED_HOSTS, beside any the operator set."""
     env = dict(os.environ)
     env.setdefault("THREAT_EXPORT", "on")
+    if extra_hosts:
+        names = [
+            part.strip()
+            for part in (env.get("THREAT_ALLOWED_HOSTS") or "").split(",")
+            if part.strip()
+        ]
+        for name in extra_hosts:
+            if name not in names:
+                names.append(name)
+        env["THREAT_ALLOWED_HOSTS"] = ",".join(names)
     cmd = [
         str(venv_python()), "-m", "cveque_api",
         "--host", host, "--port", str(port), "--auto-refresh",
@@ -305,11 +395,12 @@ def start_server(port, site, host):
     return subprocess.Popen(cmd, cwd=str(REPO), env=env)
 
 
-def wait_for_answer(port, process, timeout=ANSWER_TIMEOUT,
+def wait_for_answer(port, process, timeout=ANSWER_TIMEOUT, host="127.0.0.1",
                     probe=None, sleep=time.sleep):
-    """True when the server answers on the port, any answer (no_data
-    included); False when it stops first or the time runs out."""
-    url = f"http://127.0.0.1:{port}/api/v1/health"
+    """True when the server answers on the port at the probe address, any
+    answer (no_data included); False when it stops first or the time runs
+    out."""
+    url = f"http://{url_host(probe_host(host))}:{port}/api/v1/health"
     deadline = time.monotonic() + timeout
 
     def probe_url():
@@ -331,59 +422,25 @@ def wait_for_answer(port, process, timeout=ANSWER_TIMEOUT,
 
 
 # ---------------------------------------------------------------- the sweep
-
-def remove_quietly(path):
-    try:
-        Path(path).unlink(missing_ok=True)
-    except OSError:
-        pass  # a live process holds it: the next refresh cleans it
-
-
-def has_built_at(path):
-    """True when the build's meta table carries built_at, the last thing
-    a successful build writes; the library's own rule for a half-built
-    file."""
-    try:
-        uri = Path(path).resolve().as_uri() + "?mode=ro"
-        conn = sqlite3.connect(uri, uri=True)
-        try:
-            row = conn.execute(
-                "SELECT value FROM meta WHERE key = 'built_at'"
-            ).fetchone()
-        finally:
-            conn.close()
-    except sqlite3.Error:
-        return False
-    return bool(row and row[0])
+# Task 35 removed the sweep from start.py: a stopped start used to delete
+# half-built files without holding the refresh lock, so stopping one
+# start could delete the running build of another. The library removes
+# half-built builds and stale temp files at the next refresh, under the
+# lock, so the copy here is gone and the next refresh does the work.
 
 
-def sweep_orphans(data_dir=DATA_DIR):
-    """Delete what a stopped run may have left: half-built downloads and
-    half-built builds. The current build is never touched, and a file a
-    live process holds open cannot be deleted on Windows, so it keeps its
-    place; the next refresh cleans it."""
-    data_dir = Path(data_dir)
-    cache = data_dir / "cache"
-    if cache.is_dir():
-        for part in cache.glob("*.part"):
-            remove_quietly(part)
-    named = None
-    try:
-        named = (data_dir / "current.txt").read_text(
-            encoding="utf-8").strip()
-    except OSError:
-        pass
-    for build in data_dir.glob("threat-*.db"):
-        if build.name == named:
-            continue
-        if not has_built_at(build):
-            remove_quietly(build)
+def check_data_dir():
+    """The data folder the server really uses: THREAT_DATA_DIR when it is
+    set, the repo's own folder else."""
+    raw = (os.environ.get("THREAT_DATA_DIR") or "").strip()
+    return Path(raw) if raw else DATA_DIR
 
 
-def stop(process, data_dir=DATA_DIR):
+def stop(process):
     """Ctrl+C ends it: the child got the same signal and is on its way
-    out; give it a moment, then end it, then clean what a killed run may
-    have left. Within two seconds."""
+    out; give it a moment, then end it. Within two seconds. Nothing is
+    deleted here: the library removes half-built files at the next
+    refresh, under the refresh lock."""
     try:
         process.wait(timeout=STOP_GRACE)
     except subprocess.TimeoutExpired:
@@ -393,7 +450,6 @@ def stop(process, data_dir=DATA_DIR):
         except subprocess.TimeoutExpired:
             process.kill()
             process.wait()
-    sweep_orphans(data_dir)
     return 0
 
 
@@ -427,17 +483,18 @@ def run_check(args, network_probe=None):
     print("network: " + ("reachable" if reachable else
                          "not reachable, the first start and the first "
                          "refresh need it"))
+    data_dir = check_data_dir()
     named = None
     try:
-        named = (DATA_DIR / "current.txt").read_text(
+        named = (data_dir / "current.txt").read_text(
             encoding="utf-8").strip()
     except OSError:
         pass
-    snapshot = bool(named) and (DATA_DIR / named).is_file()
+    snapshot = bool(named) and (data_dir / named).is_file()
     print("snapshot: " + ("present" if snapshot else
                           "missing, the first start downloads it, "
                           "about 10 minutes"))
-    export = (DATA_DIR / "files" / "index.json").is_file()
+    export = (data_dir / "files" / "index.json").is_file()
     print("data files: " + ("present" if export else
                             "missing, the server writes them after the "
                             "refresh"))
@@ -497,15 +554,17 @@ def main(argv=None) -> int:
     warning = host_warning(host)
     if warning:
         print(warning, flush=True)
+    extra_hosts = machine_hosts() if host in ("0.0.0.0", "::") else []
+    announce_hosts(extra_hosts)
 
-    port = pick_port(wanted_port(args.port))
+    port = pick_port(wanted_port(args.port), host=host)
     if port is None:
         print("No free port: every port from the wanted one up is taken.",
               file=sys.stderr, flush=True)
         return 2
 
-    process = start_server(port, site, host)
-    if not wait_for_answer(port, process):
+    process = start_server(port, site, host, extra_hosts)
+    if not wait_for_answer(port, process, host=host):
         print(
             "The server did not answer; its lines are above, and the "
             "cause is in them.",

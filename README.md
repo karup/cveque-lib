@@ -12,9 +12,14 @@ server with `--auto-refresh`: it refreshes the snapshot in the background
 whenever it is over 24 h old.
 
 There is no login. The server binds to 127.0.0.1 by default so only your
-own machine can reach it. If you need other machines to reach it, put it
-behind a reverse proxy with access control and rate limits; do not expose
-it directly.
+own machine can reach it. It also answers only requests whose Host name
+the server serves: 127.0.0.1, localhost, [::1], the bind address and the
+names of `THREAT_ALLOWED_HOSTS`, with any port. Any other Host, also a
+missing or malformed one, gets 403, so a website in your browser cannot
+read the local API by pointing its own request at it. If you need other
+machines to reach it, put it behind a reverse proxy with access control
+and rate limits and list the public name in `THREAT_ALLOWED_HOSTS`; do not
+expose it directly.
 
 ## Try it
 
@@ -140,6 +145,7 @@ Environment variables (all optional):
 | `THREAT_PORT` | `8765` | bind port |
 | `THREAT_AUTO_REFRESH` | off | `1` refreshes in the background at startup when data is missing or over 24 h old, then checks every hour (every 5 minutes while there is no data) |
 | `THREAT_CORS_ORIGINS` | empty (CORS off) | comma-separated `http(s)://host[:port]` origins; no wildcard, no credentials |
+| `THREAT_ALLOWED_HOSTS` | empty | comma-separated Host names the server also answers, beside 127.0.0.1, localhost, [::1] and the bind address; any other Host gets 403. `start.py --host 0.0.0.0` adds this machine's name and addresses and prints them |
 | `THREAT_MAX_CVES` | `10000` | maximum ids per `/score` request |
 | `THREAT_CVSS_THRESHOLD` | `6.0` | default CVSS threshold |
 | `THREAT_EPSS_THRESHOLD` | `0.2` | default EPSS threshold |

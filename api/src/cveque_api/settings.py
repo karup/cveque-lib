@@ -1,7 +1,7 @@
 """The API's settings: the HTTP-only half, loaded from THREAT_* variables.
 
-Host, port, the static site folder, the CORS origins and the body size belong
-to the server, not to the library. The library's own settings (the snapshot,
+Host, port, the static site folder, the CORS origins, the allowed Host
+names and the body size belong to the server, not to the library. The library's own settings (the snapshot,
 the limits, the defaults) ride along as ``lib``, so one object configures the
 whole app and ``create_app`` can build the Library from it.
 
@@ -61,6 +61,16 @@ def _env_origins(env: dict) -> tuple:
     return origins
 
 
+def _env_hosts(env: dict) -> tuple:
+    """THREAT_ALLOWED_HOSTS: comma-separated Host names, plain and
+    lowercase. The Host check compares them with the name of a Host
+    header, so an entry it could never match simply never passes; no
+    value here is refused."""
+    raw = env.get("THREAT_ALLOWED_HOSTS", "")
+    names = tuple(part.strip().lower() for part in raw.split(",") if part.strip())
+    return names
+
+
 def _env_path(env: dict, name: str):
     raw = env.get(name, "")
     raw = raw.strip() if isinstance(raw, str) else ""
@@ -85,6 +95,7 @@ class Settings:
     port: int = DEFAULT_PORT
     site_dir: object = None  # Path | None: folder served at / when set
     cors_origins: tuple = ()
+    allowed_hosts: tuple = ()  # Host names from THREAT_ALLOWED_HOSTS
     max_body_bytes: int = MAX_BODY_BYTES
     export: bool = False  # the data files at /data/, written after refresh
     lib: LibSettings = field(default_factory=LibSettings)
@@ -104,6 +115,7 @@ def load_settings(env: dict | None = None) -> Settings:
         port=_env_port(env),
         site_dir=_env_path(env, "THREAT_SITE_DIR"),
         cors_origins=_env_origins(env),
+        allowed_hosts=_env_hosts(env),
         export=_env_export(env),
         lib=load_lib_settings(env),
     )

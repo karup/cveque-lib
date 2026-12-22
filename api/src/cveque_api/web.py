@@ -1,8 +1,9 @@
 """The HTTP-only pieces: the middleware stack (security headers, body
-limit, gzip, CORS), the static site and the ETag matching. Nothing here
-knows about CVEs or the database."""
+limit, gzip, CORS, the Host check), the static site and the ETag
+matching. Nothing here knows about CVEs or the database."""
 
 import re
+import socket
 from pathlib import Path
 
 from starlette.middleware.cors import CORSMiddleware
@@ -14,6 +15,15 @@ from starlette.staticfiles import StaticFiles
 from cveque_lib import LibraryError
 
 GZIP_MIN_SIZE = 1024  # compress responses over 1 KB
+
+# The Host names the server always answers: the local loopback addresses
+# and "localhost", with any port. The bind address and the names of
+# THREAT_ALLOWED_HOSTS join them (allowed_host_set).
+DEFAULT_ALLOWED_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+
+# A Host name as a browser writes it: letters, digits, dots and hyphens,
+# not starting or ending with a dot or a hyphen.
+_HOST_NAME_RE = re.compile(r"^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$")
 
 CONTENT_SECURITY_POLICY = (
     "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; "
@@ -175,10 +185,107 @@ def not_modified_response(etag):
     return Response(status_code=304, headers={"ETag": etag})
 
 
+# ---------------------------------------------------------------- the Host check
+
+HOST_FORBIDDEN_BODY = (
+    b'{"error": {"code": "invalid_host", "message": "host not allowed"}}'
+)
+
+
+def split_host_header(value):
+    """(name, port) of a Host header value, or None when it is missing or
+    malformed. The three forms a browser sends: name, name:port and
+    [ipv6]:port. A missing or malformed Host is refused like a stranger's."""
+    if not isinstance(value, str):
+        return None
+    text = value.strip().lower()
+    if not text or not text.isascii():
+        return None
+    if text[0] == "[":
+        closing = text.find("]")
+        if closing < 0:
+            return None
+        name = text[1:closing]
+        rest = text[closing + 1:]
+        if rest and (rest[0] != ":" or not rest[1:].isdigit()):
+            return None
+        port = rest[1:] if rest else ""
+        try:
+            socket.inet_pton(socket.AF_INET6, name)
+        except OSError:
+            return None
+    else:
+        if ":" in text:
+            name, _, port = text.partition(":")
+            if not port.isdigit():
+                return None
+        else:
+            name, port = text, ""
+        if not _HOST_NAME_RE.fullmatch(name):
+            return None
+    if len(port) > 5 or (port and int(port) > 65535):
+        return None
+    return name, port
+
+
+def _plain_host(value):
+    """A Host name from a setting or the bind address: stripped, lower
+    case, brackets around an IPv6 literal removed."""
+    text = (value or "").strip().lower()
+    if text.startswith("[") and text.endswith("]"):
+        text = text[1:-1]
+    return text
+
+
+def allowed_host_set(settings):
+    """Every Host name this server answers: the local defaults, the bind
+    address and the THREAT_ALLOWED_HOSTS names."""
+    hosts = set(DEFAULT_ALLOWED_HOSTS)
+    hosts.add(_plain_host(settings.host))
+    hosts.update(_plain_host(name) for name in settings.allowed_hosts)
+    return frozenset(hosts)
+
+
+class HostCheckMiddleware:
+    """Refuse any request whose Host name this server does not serve.
+
+    Without it, a website open in the user's browser can read the local
+    API: it lets its own name point to 127.0.0.1, so the browser takes the
+    two for one site. The Host header then still carries the website's
+    name, and that is what is refused here. A missing or malformed Host is refused too.
+    The refusal is the contract's error shape (403 invalid_host) and never
+    echoes the Host value back.
+    """
+
+    def __init__(self, app, allowed_hosts):
+        self.app = app
+        self.allowed_hosts = allowed_hosts
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http":
+            value = None
+            for key, header in scope.get("headers", []):
+                if key == b"host":
+                    value = header.decode("latin-1")
+                    break
+            parsed = split_host_header(value)
+            if parsed is None or parsed[0] not in self.allowed_hosts:
+                response = Response(
+                    content=HOST_FORBIDDEN_BODY,
+                    status_code=403,
+                    media_type="application/json",
+                )
+                await response(scope, receive, send)
+                return
+        await self.app(scope, receive, send)
+
+
 def add_middleware(app, settings):
     """The HTTP middleware stack, innermost first: gzip (not for the
     data files, which carry their own sidecars), body limit, CORS,
-    security headers."""
+    security headers; the Host check sits inside the security headers, so
+    its 403 carries them, and outside CORS, so no request reaches the
+    app under a Host the server does not serve."""
     app.add_middleware(DataFilesGZip, minimum_size=GZIP_MIN_SIZE)
     app.add_middleware(BodyLimitMiddleware, max_bytes=settings.max_body_bytes)
     if settings.cors_origins:
@@ -189,6 +296,9 @@ def add_middleware(app, settings):
             allow_methods=["GET", "POST", "OPTIONS"],
             allow_headers=["Content-Type"],
         )
+    app.add_middleware(
+        HostCheckMiddleware, allowed_hosts=allowed_host_set(settings)
+    )
     app.add_middleware(SecurityHeadersMiddleware)
 
 

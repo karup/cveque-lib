@@ -74,3 +74,18 @@ def test_cors_bad_origins_rejected(monkeypatch, value):
     monkeypatch.setenv("THREAT_CORS_ORIGINS", value)
     with pytest.raises(ConfigError):
         load_settings()
+
+
+def test_allowed_hosts_default_empty():
+    settings = load_settings({})
+    assert settings.allowed_hosts == ()
+
+
+def test_allowed_hosts_parsed(monkeypatch):
+    monkeypatch.setenv("THREAT_ALLOWED_HOSTS", " App.Example , lab-1 ,, [::1] ")
+    assert load_settings().allowed_hosts == ("app.example", "lab-1", "[::1]")
+
+
+def test_allowed_hosts_empty_string(monkeypatch):
+    monkeypatch.setenv("THREAT_ALLOWED_HOSTS", "  ,  ")
+    assert load_settings().allowed_hosts == ()
