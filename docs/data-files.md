@@ -34,6 +34,10 @@ Guarantees the export keeps:
   API still shows every source.
 - The set is written to a temporary folder beside the target and swapped
   in; an old set is kept for one day, so open pages go on working.
+- Before a set goes out, 2,000 random rows are read back from the written
+  files and must give the same fields as the library scores for those
+  ids ("A Result from the files" below); the export stops with an error
+  when one does not, rather than publish files that disagree with the API.
 
 ## The files
 
@@ -42,6 +46,11 @@ Guarantees the export keeps:
                                     its size and sha256
     out/scores.<hash>.bin           every CVE, one row each, by columns
     out/weakness.<hash>.bin         the CWE number per CVE, in the same order
+    out/names.<hash>.txt            the different vendor/product pairs, one
+                                    per line, sorted
+    out/names.<hash>.bin            the pair of every CVE, by its line number
+                                    in names.txt, in the same order
+    out/kev.<hash>.json             CISA's list: one entry per KEV CVE
     out/products.<hash>.txt         product id and number of CVEs, one per line
     out/p/<00 to ff>.<hash>.json    version ranges by product, in buckets
     out/c/<000 to nnn>.<hash>.json  details of about 1,000 CVEs each
@@ -72,7 +81,7 @@ A page reads `index.json` first. It gives the names of the other files
 
 ## index.json
 
-    {"format": 1,
+    {"format": 2,
      "built_at": "2026-12-22T09:31:45Z",
      "environment_version": "9f2c1e...",
      "epss_date": "2026-12-21",
@@ -86,7 +95,7 @@ A page reads `index.json` first. It gives the names of the other files
 
 | key | meaning |
 | --- | --- |
-| `format` | the format number of the set; 1 today. A reader that meets another number must stop. |
+| `format` | the format number of the set; 2 today. A reader that expects 2 refuses any other number with a plain sentence. |
 | `built_at` | when the snapshot was built, UTC. |
 | `environment_version` | the version of the environment data: the sha256 of its canonical JSON, the same text the `environment.<hash>.json` name and the `GET /environment` ETag carry. A server compares it and `built_at` with today's at the start and exports again when either differs, so `/data/` never answers older data than the API. |
 | `epss_date` | the date of the EPSS file, `null` when the snapshot has none. |
@@ -99,14 +108,15 @@ A page reads `index.json` first. It gives the names of the other files
 
 ## The columnar binary format
 
-`scores.bin` and `weakness.bin` are columnar: every column is one array of
-the same type, stored one after another. Little endian throughout.
+`scores.bin`, `weakness.bin` and `names.bin` are columnar: every column is
+one array of the same type, stored one after another. Little endian
+throughout. The header of every one of them says the format number 2.
 
 The header, from byte 0:
 
 | offset | size | type | meaning |
 | --- | --- | --- | --- |
-| 0 | 4 | uint32 | the format number (1) |
+| 0 | 4 | uint32 | the format number (2) |
 | 4 | 4 | uint32 | the row count |
 | 8 | 4 | uint32 | the header size in bytes: 12 + 8 per column |
 | 12 | 8 per column | two uint32 | the offset table: for every column, its offset from the start of the file and its length in bytes |
@@ -117,7 +127,7 @@ is the size of the type below.
 
 ## scores.bin
 
-One row per CVE of the snapshot, in ascending CVE id order. Seven columns:
+One row per CVE of the snapshot, in ascending CVE id order. Eight columns:
 
 | # | column | type | width | meaning |
 | --- | --- | --- | --- | --- |
@@ -126,8 +136,9 @@ One row per CVE of the snapshot, in ascending CVE id order. Seven columns:
 | 2 | priority | uint8 | 1 | the priority code, at the default thresholds |
 | 3 | cvss10 | uint16 | 2 | round(CVSS base score * 10); 0 when there is no score |
 | 4 | cvss_version | uint8 | 1 | the version code, 0 when there is no score |
-| 5 | epss10000 | uint16 | 2 | round(EPSS * 10000); `0xFFFF` when there is no EPSS score |
-| 6 | flags | uint8 | 1 | the flag bits below |
+| 5 | epss100000 | uint32 | 4 | EPSS times 100,000, exact; `0xFFFFFFFF` when there is no EPSS score |
+| 6 | percentile10000 | uint16 | 2 | EPSS percentile times 10,000, rounded; `0xFFFF` when there is none |
+| 7 | flags | uint16 | 2 | the flag bits below |
 
 The deltas can be negative (a new year can carry a smaller number). Row 0
 holds absolute values; every other row holds the difference from the row
@@ -186,16 +197,22 @@ version code and the `NO_SCORE` flag tell the two apart: no score has
 version code 0 and the flag set, a score of 0.0 has its version code and
 no flag.
 
-### The EPSS value
+### The EPSS values
 
-`epss10000` is the EPSS probability times 10,000, rounded (halves to
-even). `0xFFFF` (65535) means "no EPSS score"; a real probability of 1.0
-is 10000, so the two never mix. JavaScript's `Math.round` rounds halves
-up, so for exact halves it can differ by one from the files
-(`Math.round(0.5)` is 1, the files hold 0); a page that wants the exact
-value rounds halves to even. The ranking below is unaffected in practice:
-two CVEs can only tie on the rounded value when their raw probabilities
-differ by less than 0.0001.
+`epss100000` is the EPSS probability times 100,000, exact: EPSS carries
+five decimals, and every score of the real snapshot (431,519 of them,
+2026) is an integer at that scale, so nothing is lost. `0xFFFFFFFF`
+means "no EPSS score"; a real probability of 1.0 is 100000, so the two
+never mix. Dividing back gives the stored value exactly, so a reason
+worked out from the files says the same percentage as the API's.
+
+`percentile10000` is the EPSS percentile times 10,000, rounded, halves
+to even (Python's `round`). The stored percentiles carry a fifth decimal
+too (388,366 of the snapshot's 431,519), so the file's percentile is at
+four decimals and can differ from the API's by at most half of 0.0001.
+At an exact tie in the fifth decimal (0.91255; the snapshot holds 19,090
+of them) the file takes the even side, as the rule says. `0xFFFF` (65535)
+means "no percentile".
 
 ### The flag bits
 
@@ -209,6 +226,7 @@ differ by less than 0.0001.
 | 32 | estimated impact | the impact fact was estimated, not stored |
 | 64 | rejected | the CVE status is rejected |
 | 128 | no score | no CVSS score was selected |
+| 256 | awaiting analysis | the CVE status is "awaiting analysis" |
 
 The four facts come from the CISA decision table: a stored plugin value
 wins, and `automatable` and `impact` are estimated from the CVSS vector
@@ -220,6 +238,24 @@ CISA defaults stand in: not automatable, total impact. A rejected CVE gets
 no facts at all: its flags hold `rejected` (and `no_score` when it has no
 CVSS), nothing else.
 
+The `awaiting analysis` bit is not a fact: it carries the status of the
+row, the one the contract allows beyond `ok` and `rejected`. The snapshot
+holds exactly the three statuses the format names (the 2026 snapshot:
+405,115 `ok`, 26,787 `awaiting analysis`, 19,554 `rejected`), so a row
+carries at most one of `rejected` and `awaiting analysis`.
+
+### The status of a row
+
+The status of a row is worked out from its flags, in this order:
+
+    rejected (bit 64)  ->  "rejected"
+    else awaiting analysis (bit 256)  ->  "awaiting analysis"
+    else  ->  "ok"
+
+A page that shows a status reads it from here, not from the c/ parts. The
+read-back check below proves the status of every sampled row is the one
+the library answers for it.
+
 A page that shows the flags as "estimated" must say so in the UI: the bit
 is there for exactly that.
 
@@ -229,19 +265,47 @@ The API ranks a scored list by priority, then the highest EPSS, then the
 id. From the files the same order is:
 
     sort by (priority code ascending,
-             epss10000 == 0xFFFF last,
-             epss10000 descending,
+             epss100000 == 0xFFFFFFFF last,
+             epss100000 descending,
              id ascending)
 
-Two CVEs whose rounded EPSS are equal tie on EPSS and fall to the id; the
-API ranks those by the raw probability, so it can place them one step
-differently when the raw values differ by less than 0.0001.
+`epss100000` is exact, so two CVEs tie on the file's value exactly when
+their raw probabilities are equal: the file's order is the API's order,
+with no rounding between. (The percentile is rounded, but it never takes
+part in the ranking.)
 
 To rank with other thresholds, the page works the priority out itself
 from the row's inputs: `kev` is the KEV bit, `attacked` is always false
 in the export (see "The priority rules"), `cvss` is `cvss10 / 10` or
-`null` when the version code is 0, and `epss` is `epss10000 / 10000` or
-`null` when it is `0xFFFF`. The rules are under "The priority rules".
+`null` when the version code is 0, and `epss` is `epss100000 / 100000` or
+`null` when it is `0xFFFFFFFF`. The rules are under "The priority rules".
+
+## A Result from the files
+
+Ranking a list from the files answers one Result per CVE without reading
+the c/ parts. The fields, and where each comes from:
+
+| field | from |
+| --- | --- |
+| `cve`, `priority`, `reason`, `status` | scores.bin and the rules |
+| `cvss` | `{"score", "version", "severity", "vector": null, "source": null}`. `score` is `cvss10 / 10`, `version` from its code. severity from the score: version 3 and 4: 0 NONE, below 4 LOW, below 7 MEDIUM, below 9 HIGH, else CRITICAL; version 2: below 4 LOW, below 7 MEDIUM, else HIGH |
+| `epss` | `{"score", "percentile"}`, the percentile with four decimals: `score` is `epss100000 / 100000` (exact), `percentile` is `percentile10000 / 10000`, either `null` on `0xFFFFFFFF` / `0xFFFF` |
+| `kev` | the entry of kev.json for the CVE, or `null` |
+| `vendor`, `product` | the names pair of the row; an empty side is `null` |
+| `published`, `cvss.vector`, `cvss.source` | `null` in a list; the c/ part has them when one CVE is opened |
+
+`priority` is the code's name ("P1+", "P1", "P2", "P3", "P4", or
+"Unscored" for 255). `reason` is the priority rule worked out from the
+row's own inputs (`kev` is the KEV bit, `attacked` is always false, `cvss`
+and `epss` as above), so it says the same percentage as the API's, to the
+letter. `status` is the status of the row (above).
+
+The export checks this itself on every run: 2,000 random rows are read
+back from the written files and must give the same fields as the library
+scores for those ids, and the export stops with an error when one does
+not. The severity rule is not a guess on the data: it is the stored
+severity of every CVE of the real snapshot (451,456, 2026) to the letter,
+because the stored severity is worked out from the score the same way.
 
 ## weakness.bin
 
@@ -254,6 +318,41 @@ not need it.
 The number is the first run of digits in the weakness fact (`CWE-502`
 gives 502); it is 0 when there is no such run or the number does not fit
 in 32 bits.
+
+## names.txt and names.bin: vendor and product
+
+`names.txt` holds one line per different (vendor, product) pair:
+
+    vendor<TAB>product\n
+
+sorted by the line text, UTF-8, no header, one line per pair with a
+trailing newline. An empty side means null (a CVE that knows a vendor but
+no product, or the reverse). Tabs and line ends inside a name become a
+space; the real names hold none of either (checked on the 2026 snapshot).
+The pairs are the values a Result carries: KEV's `vendorProject` and
+`product` win over the CPE-derived ones, falling back to them when the KEV
+entry lacks either field. The real snapshot (2026) holds 67,289 different
+pairs.
+
+`names.bin` is the columnar format with one uint32 column, one row per row
+of scores.bin (row *i* of both files is the same CVE): the line number in
+names.txt, from 0. `0xFFFFFFFF` means neither vendor nor product is known
+(the 2026 snapshot holds 120,215 such rows). A pair with one side known
+is a line with an empty side.
+
+## kev.json: CISA's list
+
+`kev.<hash>.json` holds exactly the CVEs with the KEV bit, by CVE id:
+
+    {"CVE-2021-44228": {"added": "2021-12-10", "due": "2021-12-24",
+                        "ransomware": true, "name": "..."}, ...}
+
+the entry is the content of the `kev` of a Result: `added` and `due` are
+`YYYY-MM-DD` dates (`due` may be `null`), `ransomware` a bool, `name` a
+string. The real snapshot (2026) holds 1,861 entries, the same CVEs the
+KEV bit marks in scores.bin. A page that needs the KEV dates of a list
+reads this file; the c/ parts carry the same entry (with `vendorProject`
+and `product` added) for one CVE opened.
 
 ## products.txt
 
@@ -548,16 +647,18 @@ the product and version the API contract uses.
    thresholds, work the priority out yourself from the row's inputs:
    `kev` is the KEV bit, `attacked` is always false in the export, `cvss`
    is `cvss10 / 10` (or null when the version code is 0), `epss` is
-   `epss10000 / 10000` (or null when it is `0xFFFF`). The rules are under
-   "The priority rules".
+   `epss100000 / 100000` (or null when it is `0xFFFFFFFF`). The rules are
+   under "The priority rules".
 9. **The facts.** The CISA facts (KEV, automatable, impact, network,
    weakness) are the flag bits of `scores.bin` and the `weakness.bin`
    file (the CWE number per CVE, 0 for none). A page that shows the
    facts reads them from there.
 10. **The KEV dates.** The KEV `added` and `due` dates are not in
-    `scores.bin`; they are in the `c/` parts (the `kev` entry of each
-    CVE) and in `overview-*.json` (the `kev_added` of each first entry).
-    A lookup that needs the dates reads them from the `c/` parts.
+    `scores.bin`; they are in `kev.json` (one entry per KEV CVE, the
+    content of the `kev` of a Result), in the `c/` parts (the `kev` entry
+    of each CVE) and in `overview-*.json` (the `kev_added` of each first
+    entry). A lookup that needs the dates of a list reads `kev.json`; the
+    c/ parts carry them for one CVE opened.
 11. **`without_products`.** The count of CVEs the lookup cannot find
     (no product data, not rejected) is in `index.json`? No: it is the
     `without_products` field of the `GET /lookup` meta, which a page
@@ -591,6 +692,9 @@ parts in ascending CVE id order, `c/000` first. Each part is
 | `kev` | the KEV entry or `null`: `{"added", "due", "ransomware", "name", "vendor_project", "product"}` |
 | `extra` | the plugin values of the CVE, from the public sources: `{"<source>.<metric>": value}`, only the metrics that have a value; a flag metric holds a bool, the others their stored value, `null` when unknown |
 | `records` | the CVE's records by kind, from the public sources: `{"packages": [[key, value], ...], ...}` |
+| `published` | when NVD published the record, as in a Result (`null` when unknown) |
+| `vendor` | the vendor of a Result: KEV's `vendorProject` when the KEV entry has one, else the CPE-derived vendor, `null` when neither is known |
+| `product` | the same, for the product |
 
 The records are every kind the snapshot holds, today `packages`, from
 the public sources: the export reads them by kind and never names a
@@ -779,8 +883,11 @@ For the operator, not the page:
   after next. A failure leaves the old set in place; the temporary files
   of an interrupted run are deleted, so nothing half-built stays.
 - The export fails with a safe message (no path, no data) when the
-  snapshot is missing or a CVE id does not fit the format; it stops
-  rather than emit a wrong file.
-- On the real snapshot (451,456 CVEs, 112,897 products, 2026): about 30
-  seconds and 140 MB of memory, 693 MB of files (63 MB gzipped), 718
-  files. The task's limits are 60 seconds and 1 GB.
+  snapshot is missing, a CVE id does not fit the format, or a row read
+  back from the written files does not give the library's answer; it
+  stops rather than emit a wrong file.
+- On the real snapshot (451,456 CVEs, 112,897 products, 2026): about 38
+  seconds, 736 MB of files (75 MB gzipped), 721 files. The read-back
+  check reads 2,000 rows back from the written files and compares them
+  with the library's own answers. The task's limits are 60 seconds and
+  1 GB.

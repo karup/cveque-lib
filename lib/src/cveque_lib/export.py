@@ -8,6 +8,11 @@ a server, so the library writes everything it needs as static files:
                              and sha256
     out/scores.<hash>.bin    every CVE, one row each, by columns
     out/weakness.<hash>.bin  the CWE number per CVE, in the same order
+    out/names.<hash>.txt     the different vendor/product pairs, one per
+                             line, sorted
+    out/names.<hash>.bin     the pair of every CVE, by its line number in
+                             names.txt, in the same order
+    out/kev.<hash>.json      CISA's list: one entry per KEV CVE
     out/products.<hash>.txt  product id and number of CVEs, one per line
     out/p/<00 to ff>.<hash>.json  version ranges by product, in buckets of
                              the first two hex characters of the product's
@@ -30,6 +35,9 @@ Rules kept here:
   swapped; an old set is kept for one day, so open pages go on working.
 - The files always hold the default thresholds and version, whatever the
   operator's THREAT_* settings are; the page works out others itself.
+- Before a set goes out, 2,000 random rows are read back from the written
+  files and must give the same fields as the library scores for those
+  ids; the export stops with an error when they do not (task 44).
 - Only public data: no path, no setting, no name of the machine, and never
   anything a user asked. The records and the values come from the snapshot
   by kind and by metric id; nothing here names a plugin.
@@ -40,6 +48,7 @@ import gzip
 import hashlib
 import json
 import os
+import random
 import re
 import shutil
 import struct
@@ -62,7 +71,7 @@ from .config import (
 from .rules import is_attacked, prioritize, select_cvss
 from .service import NVD_NOTICE
 
-FORMAT = 1          # the format number every binary file starts with
+FORMAT = 2          # the format number every binary file starts with
 HASH_CHARS = 16     # the hash in a file name: first 16 hex of the sha256
 CVE_CHUNK = 1000    # CVEs per c/ part file
 READ_CHUNK = 5000   # CVEs per batch of lookups
@@ -71,12 +80,15 @@ SIDE_CAR_MIN_BYTES = 1024    # a file over 1 KB gets a .gz beside it
 GZIP_LEVEL = 6               # the .gz sidecars are level 6
 INDEX_RETRY_ATTEMPTS = 10    # the index.json replace, while readers hold it
 INDEX_RETRY_DELAY = 0.5
+READBACK_ROWS = 2000  # rows the read-back check samples from the files
+READBACK_SEED = 44    # the fixed seed of that sample
 
 # The priority codes of scores.bin; "Unscored" is not one of the five.
 PRIORITY_CODES = {"P1+": 0, "P1": 1, "P2": 2, "P3": 3, "P4": 4}
 UNSCORED_CODE = 255
 
-# The flag bits of scores.bin, one byte per CVE.
+# The flag bits of scores.bin, two bytes per CVE. The status of a row:
+# "rejected" (bit 64), else "awaiting analysis" (bit 256), else "ok".
 FLAG_KEV = 1 << 0
 FLAG_AUTOMATABLE = 1 << 1
 FLAG_IMPACT_TOTAL = 1 << 2
@@ -85,8 +97,11 @@ FLAG_EST_AUTOMATABLE = 1 << 4
 FLAG_EST_IMPACT = 1 << 5
 FLAG_REJECTED = 1 << 6
 FLAG_NO_SCORE = 1 << 7
+FLAG_AWAITING = 1 << 8
 
-EPSS_MISSING = 0xFFFF  # the epss10000 value that means "no EPSS score"
+EPSS100000_MISSING = 0xFFFFFFFF  # epss100000: no EPSS score
+PERCENTILE_MISSING = 0xFFFF      # percentile10000: no percentile
+NAME_MISSING = 0xFFFFFFFF        # names.bin: neither vendor nor product
 
 _CVE_ID_RE = re.compile(r"^CVE-(\d{4})-(\d{4,19})$")
 _CWE_NUMBER_RE = re.compile(r"\d+")
@@ -95,6 +110,46 @@ _INT32_MAX = 2**31 - 1
 # The version codes of scores.bin: 0 no CVSS, then the version times 10
 # with the minor, so 3.0 and 3.1 stay apart.
 _VERSION_CODES = {"2.0": 2, "3.0": 30, "3.1": 31, "4.0": 40}
+
+# The names of the codes, for the read-back check that reads the files
+# the way a page does (docs/data-files.md, "A Result from the files").
+_PRIORITY_NAMES = {code: name for name, code in PRIORITY_CODES.items()}
+_PRIORITY_NAMES[UNSCORED_CODE] = "Unscored"
+_VERSION_NAMES = {2: "2.0", 30: "3.0", 31: "3.1", 40: "4.0"}
+
+
+def _severity_of(version_code, score):
+    """The severity band of one CVSS score, as docs/data-files.md pins it
+    for a Result built from the files: version 3 and 4: 0 NONE, below 4
+    LOW, below 7 MEDIUM, below 9 HIGH, else CRITICAL; version 2: below 4
+    LOW, below 7 MEDIUM, else HIGH. On the real snapshot (451,456 CVEs,
+    2026) this band is the stored severity of every CVE to the letter."""
+    if version_code == 2:
+        if score < 4:
+            return "LOW"
+        if score < 7:
+            return "MEDIUM"
+        return "HIGH"
+    if score == 0:
+        return "NONE"
+    if score < 4:
+        return "LOW"
+    if score < 7:
+        return "MEDIUM"
+    if score < 9:
+        return "HIGH"
+    return "CRITICAL"
+
+
+def _safe_name(part):
+    """One half of a names.txt line: UTF-8 safe, tabs and line ends inside
+    a name become a space; None (an unknown side) is the empty text."""
+    if part is None:
+        return ""
+    text = service.utf8_safe(part)
+    for bad in ("\t", "\r", "\n"):
+        text = text.replace(bad, " ")
+    return text
 
 
 class ExportError(Exception):
@@ -285,19 +340,25 @@ def _id_parts(cve_id):
 
 def _write_cve_files(conn, tmp_dir, files, plugins, log):
     """One pass over the CVEs, by id: the columns of scores.bin, the CWE
-    numbers of weakness.bin and the c/ parts. The lookups (EPSS, KEV,
-    values, records, facts) come in batches, never one each. The export
-    takes only the public sources (task 34): the values and the records
-    of the other sources stay out of every file."""
+    numbers of weakness.bin, the vendor/product pairs of names, CISA's
+    list and the c/ parts. The lookups (EPSS, KEV, values, records, facts)
+    come in batches, never one each. The export takes only the public
+    sources (task 34): the values and the records of the other sources
+    stay out of every file. Returns the row count."""
     public_ids = store.public_source_ids(conn)
     years = array.array("i")
     numbers = array.array("i")
     priorities = array.array("B")
     cvss10 = array.array("H")
     versions_col = array.array("B")
-    epss10000 = array.array("H")
-    flags = array.array("B")
+    epss100000 = array.array("I")
+    percentiles = array.array("H")
+    flags = array.array("H")
     cwes = array.array("I")
+    name_refs = array.array("I")  # per row: a pair key or NAME_MISSING
+    pair_list = []                # the different pairs, in first-seen order
+    pair_keys = {}                # pair -> its place in pair_list
+    kev_entries = {}              # cve id -> the kev content of a Result
 
     last_year = 0
     last_number = 0
@@ -338,7 +399,9 @@ def _write_cve_files(conn, tmp_dir, files, plugins, log):
         ]
         fmap = facts_module.facts_map(conn, ids, stubs, plugins)
         for row, stub in zip(batch, stubs):
-            cve_id, metrics_json, status, description = row
+            cve_id, metrics_json, status, description, published, (
+                vendor, product
+            ) = row[0], row[1], row[2], row[3], row[4], (row[5], row[6])
             year, number = _id_parts(cve_id)
             cvss = stub["cvss"]
             score = cvss.get("score") if cvss else None
@@ -348,6 +411,15 @@ def _write_cve_files(conn, tmp_dir, files, plugins, log):
             epss_row = epss.get(cve_id)
             epss_score = epss_row[0] if epss_row is not None else None
             kev_row = kev.get(cve_id)
+            # KEV's vendorProject/product win over the CPE-derived values,
+            # falling back to them when the KEV entry lacks either field:
+            # the rule of a Result (service.build_result), so the names
+            # and the c/ entry carry what the API answers
+            vendor_out = vendor
+            product_out = product
+            if kev_row is not None:
+                vendor_out = kev_row.get("vendor_project") or vendor
+                product_out = kev_row.get("product") or product
             priority, reason = prioritize(
                 kev_row is not None,
                 attacked,
@@ -372,17 +444,50 @@ def _write_cve_files(conn, tmp_dir, files, plugins, log):
                     cvss.get("version") if cvss else None, 0
                 )
             )
-            epss10000.append(
-                int(round(epss_score * 10000))
-                if epss_score is not None else EPSS_MISSING
+            # EPSS times 100,000, exact: EPSS carries five decimals, so
+            # every stored score is an integer at that scale (checked on
+            # the real snapshot); the percentile carries a fifth decimal
+            # too, so times 10,000 it is rounded, as the format pins it
+            epss100000.append(
+                int(round(epss_score * 100000))
+                if epss_score is not None else EPSS100000_MISSING
+            )
+            percentile = epss_row[1] if epss_row is not None else None
+            percentiles.append(
+                int(round(percentile * 10000))
+                if percentile is not None else PERCENTILE_MISSING
             )
             byte = _facts_of(fmap.get(cve_id))
             if status == "rejected":
                 byte |= FLAG_REJECTED
+            elif status == "awaiting analysis":
+                byte |= FLAG_AWAITING
             if cvss is None:
                 byte |= FLAG_NO_SCORE
             flags.append(byte)
             cwes.append(_weakness_number(fmap.get(cve_id)))
+
+            # the vendor/product pair of this CVE: the values a Result
+            # carries, the KEV override included
+            if vendor_out is None and product_out is None:
+                name_refs.append(NAME_MISSING)
+            else:
+                key = (_safe_name(vendor_out), _safe_name(product_out))
+                ref = pair_keys.get(key)
+                if ref is None:
+                    ref = pair_keys[key] = len(pair_list)
+                    pair_list.append(key)
+                name_refs.append(ref)
+
+            # the KEV list entry of this CVE: exactly the content of the
+            # kev of a Result
+            if kev_row is not None:
+                kev_entries[cve_id] = {
+                    "added": kev_row["added"],
+                    "due": kev_row["due"],
+                    "ransomware": bool(kev_row["ransomware"]),
+                    "name": service.utf8_safe(kev_row["name"] or ""),
+                }
 
             # the c/ entry of this CVE; the cvss has the contract's shape
             cvss_out = None if cvss is None else {
@@ -416,6 +521,11 @@ def _write_cve_files(conn, tmp_dir, files, plugins, log):
                         records.get(cve_id, {}).items()
                     )
                 },
+                "published": published,
+                "vendor": None if vendor_out is None
+                else service.utf8_safe(vendor_out),
+                "product": None if product_out is None
+                else service.utf8_safe(product_out),
             }
             part_entries.append(_json_dumps(entry))
             if len(part_entries) >= CVE_CHUNK:
@@ -423,7 +533,8 @@ def _write_cve_files(conn, tmp_dir, files, plugins, log):
             row_count += 1
 
     cursor = conn.execute(
-        "SELECT id, metrics, status, description FROM cves ORDER BY id"
+        "SELECT id, metrics, status, description, published, vendor, "
+        "product FROM cves ORDER BY id"
     )
     batch = []
     try:
@@ -440,8 +551,9 @@ def _write_cve_files(conn, tmp_dir, files, plugins, log):
 
     writer = _Writer(tmp_dir, "scores", ".bin")
     _write_columnar(writer, row_count, [
-        years, numbers, priorities, cvss10, versions_col, epss10000, flags,
-    ], [4, 4, 1, 2, 1, 2, 1])
+        years, numbers, priorities, cvss10, versions_col,
+        epss100000, percentiles, flags,
+    ], [4, 4, 1, 2, 1, 4, 2, 2])
     name, size, digest = writer.close()
     files[name] = {"bytes": size, "sha256": digest}
     log(f"scores: {row_count} cves")
@@ -451,6 +563,271 @@ def _write_cve_files(conn, tmp_dir, files, plugins, log):
     name, size, digest = writer.close()
     files[name] = {"bytes": size, "sha256": digest}
     log(f"weakness: {row_count} rows")
+
+    # names.txt: one line per different pair, sorted by the line text;
+    # names.bin: the line number of every row, in the order of scores.bin
+    lines = sorted({key[0] + "\t" + key[1] for key in pair_list})
+    line_of = {line: number for number, line in enumerate(lines)}
+    writer = _Writer(tmp_dir, "names", ".txt")
+    for line in lines:
+        writer.write(line + "\n")
+    name, size, digest = writer.close()
+    files[name] = {"bytes": size, "sha256": digest}
+
+    name_column = array.array("I")
+    for ref in name_refs:
+        if ref == NAME_MISSING:
+            name_column.append(NAME_MISSING)
+        else:
+            key = pair_list[ref]
+            name_column.append(line_of[key[0] + "\t" + key[1]])
+    writer = _Writer(tmp_dir, "names", ".bin")
+    _write_columnar(writer, row_count, [name_column], [4])
+    name, size, digest = writer.close()
+    files[name] = {"bytes": size, "sha256": digest}
+    log(f"names: {row_count} rows, {len(lines)} pairs")
+
+    writer = _Writer(tmp_dir, "kev", ".json")
+    writer.write(_json_dumps(kev_entries))
+    name, size, digest = writer.close()
+    files[name] = {"bytes": size, "sha256": digest}
+    log(f"kev: {len(kev_entries)} entries")
+    return row_count
+
+
+# ---------------------------------------------------------------- read-back
+
+def _find_written(files, prefix, suffix):
+    """The name one file of this run's set carries. The export wrote it
+    itself a moment ago, so it is there; the safe error is for the
+    impossible case."""
+    for name in sorted(files):
+        if name.startswith(prefix) and name.endswith(suffix):
+            return name
+    raise ExportError("the written files cannot be read back")
+
+
+def _decode_columnar(blob, column_count):
+    """The header and the offset table of one columnar file of this
+    format; ExportError when the bytes are not what the format says."""
+    if len(blob) < 12:
+        raise ExportError("the written files cannot be read back")
+    fmt, row_count, header_size = struct.unpack_from("<III", blob, 0)
+    if fmt != FORMAT or header_size < 12 or (header_size - 12) % 8:
+        raise ExportError("the written files cannot be read back")
+    columns = (header_size - 12) // 8
+    if columns != column_count or 12 + 8 * columns > len(blob):
+        raise ExportError("the written files cannot be read back")
+    table = [
+        struct.unpack_from("<II", blob, 12 + 8 * i) for i in range(columns)
+    ]
+    return row_count, table
+
+
+def _read_column(blob, table, index, code, row_count, width):
+    """One column of a columnar file. The writer refuses a platform that
+    is not little endian, so the native order here is the little one the
+    format is written in."""
+    offset, length = table[index]
+    if length != row_count * width or offset + length > len(blob):
+        raise ExportError("the written files cannot be read back")
+    column = array.array(code)
+    column.frombytes(memoryview(blob)[offset:offset + length])
+    if sys.byteorder != "little":
+        column.byteswap()
+    return column
+
+
+def _readback_check(conn, tmp_dir, files, row_count, log):
+    """The export's own check on its files, like the id round trip: 2,000
+    random rows read back from the written files must give the same
+    fields as the library scores for those ids, by docs/data-files.md's
+    "A Result from the files" (the percentile at its four decimals, the
+    exactness of the score and the rest at their exact values). The
+    export stops with an error when they do not, rather than publish
+    files that disagree with the API. The sample is fixed
+    (READBACK_SEED), so the check is deterministic, and it names no CVE
+    in the message or the log."""
+    if row_count <= 0:
+        return
+    take = min(READBACK_ROWS, row_count)
+    samples = sorted(
+        random.Random(READBACK_SEED).sample(range(row_count), take)
+    )
+    wanted = set(samples)
+
+    scores_name = _find_written(files, "scores.", ".bin")
+    names_bin_name = _find_written(files, "names.", ".bin")
+    names_txt_name = _find_written(files, "names.", ".txt")
+    kev_name = _find_written(files, "kev.", ".json")
+
+    blob = (tmp_dir / scores_name).read_bytes()
+    count, table = _decode_columnar(blob, 8)
+    if count != row_count:
+        raise ExportError("the written files cannot be read back")
+    widths = [4, 4, 1, 2, 1, 4, 2, 2]
+    codes = ["i", "i", "B", "H", "B", "I", "H", "H"]
+    columns = [
+        _read_column(blob, table, i, codes[i], row_count, widths[i])
+        for i in range(8)
+    ]
+    (years, numbers, priorities, cvss10, versions, epss100000,
+     percentiles, flags) = columns
+
+    # the ids rebuild from the deltas, the way a page does them, up to
+    # the last sampled row
+    picked = {}
+    year = number = 0
+    for i in range(samples[-1] + 1):
+        year += years[i]
+        number += numbers[i]
+        if i in wanted:
+            text = str(number) if number >= 10000 else str(number).zfill(4)
+            picked[i] = f"CVE-{year:04d}-{text}"
+
+    blob = (tmp_dir / names_bin_name).read_bytes()
+    count, table = _decode_columnar(blob, 1)
+    if count != row_count:
+        raise ExportError("the written files cannot be read back")
+    name_column = _read_column(blob, table, 0, "I", row_count, 4)
+
+    text = (tmp_dir / names_txt_name).read_bytes().decode("utf-8")
+    name_lines = text.split("\n")
+    if name_lines and name_lines[-1] == "":
+        name_lines.pop()
+    names = []
+    for line in name_lines:
+        vendor, _sep, product = line.partition("\t")
+        names.append((vendor or None, product or None))
+
+    try:
+        kev_file = json.loads(
+            (tmp_dir / kev_name).read_bytes().decode("utf-8")
+        )
+    except (ValueError, UnicodeDecodeError):
+        raise ExportError("the written files cannot be read back") from None
+    if not isinstance(kev_file, dict):
+        raise ExportError("the written files cannot be read back")
+
+    def stop():
+        raise ExportError(
+            "the written files do not give the same answers as the library"
+        )
+
+    ids = [picked[i] for i in samples]
+    cves = store.lookup_cves(conn, ids)
+    epss = store.lookup_epss(conn, ids)
+    kev = store.lookup_kev(conn, ids)
+
+    for i in samples:
+        cve_id = picked[i]
+        expected = service.build_result(
+            cve_id,
+            cves.get(cve_id),
+            epss.get(cve_id),
+            kev.get(cve_id),
+            cvss_threshold=DEFAULT_CVSS_THRESHOLD,
+            epss_threshold=DEFAULT_EPSS_THRESHOLD,
+            cvss_version=DEFAULT_CVSS_VERSION,
+        )
+        flag = flags[i]
+        # the status of the row: rejected, else awaiting analysis, else ok
+        status = (
+            "rejected" if flag & FLAG_REJECTED
+            else "awaiting analysis" if flag & FLAG_AWAITING
+            else "ok"
+        )
+        if status != expected["status"]:
+            stop()
+        if _PRIORITY_NAMES.get(priorities[i]) != expected["priority"]:
+            stop()
+
+        # the cvss of the files: the score and the version, the severity
+        # from the score by the format's rule; vector and source are null
+        # in a list and are not compared
+        version_code = versions[i]
+        file_score = cvss10[i] / 10.0
+        expected_cvss = expected["cvss"]
+        if version_code == 0:
+            if expected_cvss is not None:
+                stop()
+        else:
+            version = _VERSION_NAMES.get(version_code)
+            if (
+                expected_cvss is None
+                or version is None
+                or version != expected_cvss["version"]
+                or file_score != expected_cvss["score"]
+                or _severity_of(version_code, file_score)
+                != expected_cvss["severity"]
+            ):
+                stop()
+
+        # the epss of the files: the score exact at five decimals, the
+        # percentile at the format's scale: times 10,000, rounded, halves
+        # to even. The comparison is the format's own rule on the stored
+        # value, so a fifth-decimal tie (0.91255) goes to the even side,
+        # as the file says and docs/data-files.md pins it
+        expected_epss = expected["epss"]
+        if epss100000[i] == EPSS100000_MISSING:
+            if expected_epss is not None:
+                stop()
+        else:
+            if expected_epss is None:
+                stop()
+            if epss100000[i] / 100000.0 != expected_epss["score"]:
+                stop()
+            stored_percentile = expected_epss["percentile"]
+            if percentiles[i] == PERCENTILE_MISSING:
+                if stored_percentile is not None:
+                    stop()
+            elif (
+                stored_percentile is None
+                or percentiles[i] != round(stored_percentile * 10000)
+            ):
+                stop()
+
+        # the kev entry: exactly the content of the kev of a Result
+        file_kev = kev_file.get(cve_id)
+        expected_kev = expected["kev"]
+        if (file_kev is None) != (expected_kev is None):
+            stop()
+        if file_kev is not None and file_kev != {
+            "added": expected_kev["added"],
+            "due": expected_kev["due"],
+            "ransomware": expected_kev["ransomware"],
+            "name": expected_kev["name"],
+        }:
+            stop()
+
+        # the vendor and the product, from names
+        line_number = name_column[i]
+        if line_number == NAME_MISSING:
+            file_vendor = file_product = None
+        else:
+            if line_number >= len(names):
+                stop()
+            file_vendor, file_product = names[line_number]
+        if (
+            file_vendor != expected["vendor"]
+            or file_product != expected["product"]
+        ):
+            stop()
+
+        # the reason, worked out from the files' own inputs, the way a
+        # page does it (attacked is always false in the export)
+        _code, reason = prioritize(
+            bool(flag & FLAG_KEV),
+            False,
+            None if version_code == 0 else file_score,
+            None if epss100000[i] == EPSS100000_MISSING
+            else epss100000[i] / 100000.0,
+            cvss_threshold=DEFAULT_CVSS_THRESHOLD,
+            epss_threshold=DEFAULT_EPSS_THRESHOLD,
+        )
+        if reason != expected["reason"]:
+            stop()
+    log(f"read-back: {take} rows agree with the library")
 
 
 # ---------------------------------------------------------------- products
@@ -734,7 +1111,8 @@ def run(conn, folder, *, plugins=None, log=None):
     tmp_dir = _make_tmp_dir(folder)
     files = {}
     try:
-        _write_cve_files(conn, tmp_dir, files, plugins, log)
+        row_count = _write_cve_files(conn, tmp_dir, files, plugins, log)
+        _readback_check(conn, tmp_dir, files, row_count, log)
         _write_products(conn, tmp_dir, files, log)
         _write_operation_files(conn, tmp_dir, files, plugins, log)
         _write_cases(conn, tmp_dir, files, log)
@@ -863,7 +1241,8 @@ def run_in_place(conn, folder, *, plugins=None, log=None):
         old_bytes = _read_index_bytes(folder)
         prev_names = _index_names(old_bytes)
 
-        _write_cve_files(conn, folder, files, plugins, log)
+        row_count = _write_cve_files(conn, folder, files, plugins, log)
+        _readback_check(conn, folder, files, row_count, log)
         _write_products(conn, folder, files, log)
         _write_operation_files(conn, folder, files, plugins, log)
         _write_cases(conn, folder, files, log)

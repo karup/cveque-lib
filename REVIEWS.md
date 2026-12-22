@@ -3,6 +3,80 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: task 44, the data files carry everything a ranked list needs (format 2), 2026-12-22
+
+Ranking a list from the files must give the same rows as `POST /score`
+without loading the details of every CVE. Format 1 gave the right
+priorities but rounded EPSS (so a reason said 0.16% where the API says
+0.17%), carried no "awaiting analysis" status, no vendor and product, and
+no CISA KEV dates. Format 2 fixes all four: `scores.bin` gains `epss100000`
+(EPSS times 100,000, exact) and `percentile10000` and a two-byte `flags`
+column with an "awaiting analysis" bit; new `names.txt`/`names.bin` carry
+the vendor and product of every CVE and new `kev.json` carries CISA's list;
+the `c/` parts gain `published`, `vendor` and `product`. The export now
+reads 2,000 rows back from its own written files and stops with an error
+when they do not give the library's answers. `index.json` and every binary
+header say format 2. Self-review by the developer who wrote the code, from
+the three seats; every finding was checked against the code or run.
+
+### Product (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| High | Format 1 rounded EPSS to four decimals, so a reason worked out from the files said 0.16% where the API says 0.17% (0.00443 became 0.0044); the whole point of the files is that a ranked list gives the API's rows | Fixed. `epss100000` is EPSS times 100,000, exact: every one of the snapshot's 431,519 EPSS values is an integer at that scale (checked on the real snapshot, 0 exceptions), so dividing back gives the stored value and the reason says the API's percentage to the letter. The read-back check proves it: 2,000 rows read from the written files give the same `reason` as `Library.score` for them |
+| Medium | Format 1 carried no "awaiting analysis" status, so a list could not show it | Fixed. `flags` is now two bytes and bit 256 marks the status; the status of a row is `rejected` (bit 64), else `awaiting analysis` (bit 256), else `ok`. The snapshot holds 26,787 such CVEs. Tested with a snapshot that carries one, against the API's own status |
+| Medium | Format 1 carried no vendor and product, so a list could not show them without opening every CVE | Fixed. `names.txt` (one line per different pair) and `names.bin` (the pair of every CVE) carry them, the KEV override included, the values a Result carries. Tested |
+| Medium | Format 1 carried no CISA KEV dates, so a list could not show `added`/`due` | Fixed. `kev.json` holds exactly the KEV CVEs with `added`, `due`, `ransomware`, `name`, the content of the `kev` of a Result (1,861 entries on the real snapshot). Tested |
+| Low | The percentile is still rounded (four decimals), so the file's percentile can differ from the API's | By design, and it does not matter for a ranked list: the percentile takes no part in the ranking (the ranking uses `epss100000`, exact). `format-2.md` pins `percentile10000` as "times 10,000, rounded". Documented: it can differ by at most half of 0.0001, and an exact fifth-decimal tie (0.91255, 19,090 of them) takes the even side. Tested |
+| Low | The severity of a Result from the files is worked out from the score, a guess until checked | Checked on the data, not a guess: the rule is the stored severity of every one of the 451,456 CVEs to the letter (0 differences, by number and by kind), because NVD works `baseSeverity` out from the score the same way. Documented |
+
+### Security (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| Info | The export is destined for a public website; the new files must carry no private data | The new `names.txt`/`names.bin` and the `c/` parts' `vendor`/`product` carry the NVD CPE-derived vendor and product (`sources.py` reads them from the CPE match) and KEV's `vendorProject`/`product` (public CISA data), the columns of the `cves` table, not plugin metrics. The task-34 public-source filter is untouched: the `extra` values and `records` still take only public sources. No path, no setting, no machine name, no user CVE list is in any new file |
+| Info | The read-back check and the export errors must not log a CVE list | The check logs one line with a count ("read-back: 2000 rows agree with the library"), never an id; the `ExportError` it raises names nothing the snapshot holds. The stop test checks the old set is untouched and no temporary file is left |
+| Info | A vendor or product holding a tab or a line end would break `names.txt` (one pair per line) | `names.txt` sanitises tabs and line ends to a space, so the file stays well formed; the read-back check compares the file's pair with the API's, so a sanitised name that differs from the API would stop the export rather than diverge silently. The real names hold none of either (checked: 0 in the snapshot) |
+| Info | The API must not change with this round | `data_files.py` lists no file names (it serves what `index.json` names), and its content types already cover `.txt`, `.bin` and `.json`, so the new files are served with no API change. The recorded requests in `api/tests/fixtures/recorded_responses.json` are byte-identical (the replay test passes in the suite) |
+
+### Code (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| Medium | `flags` had to grow from one byte to two: bit 256 ("awaiting analysis") does not fit a uint8 | Done. `flags` is `array("H")`, width 2; the column widths are `[4, 4, 1, 2, 1, 4, 2, 2]` and each array's itemsize is checked against its width at write time (`_write_columnar` raises on a platform that cannot write the format). The header is 76 bytes (12 + 8 per column, 8 columns). Tested: the decoder reads the eight columns back and the offsets match |
+| Medium | Nothing proved the written files give the library's answers; format 1's rounded EPSS was exactly such a silent drift | Fixed. `_readback_check` reads `scores.bin`, `names.bin`, `names.txt` and `kev.json` back from the written files, rebuilds a Result for 2,000 randomly sampled rows (fixed seed, so it is deterministic) and compares every field of "A Result from the files" (`cve`, `priority`, `reason`, `status`, the `cvss` score/version/severity, the `epss` score/percentile, `kev`, `vendor`, `product`) with `service.build_result` for those ids. It stops with an error when one differs, in both ways of writing the export. Tested: a deliberately wrong severity rule stops the export and leaves the old set in place |
+| Low | The read-back recomputes `reason` with `attacked=False`; is that always right? | Yes, structurally: `is_attacked` gates on the `cvss_version` it is given, and the export always passes the default 3, so even a CVSS 4.0 `E:A` vector is not "attacked" at the export's version (`is_attacked(cvss4_EA, 3)` is False, `is_attacked(cvss4_EA, 4)` is True). `build_result` at the default version answers the same, so the recomputation always matches. The real snapshot holds 0 attacked CVEs besides |
+| Low | The percentile is written with `round(p * 10000)` and checked with the same rule; is the check then a tautology? | The check proves the write/read round trip (the column decodes to the value written), which is its job; the rounding semantics (times 10,000, halves to even) are pinned by the document and tested on their own, where they are not a tautology: a tie (0.91255) must take the even side (9126), and the test asserts it |
+| Low | Byte order: the file is little endian on every platform | The writer byte-swaps to little endian on a big-endian platform and refuses one whose array types are another width; the reader reads native and swaps back on a big-endian platform. The two agree. The export runs on Windows (little endian), where it is the plain path |
+| Low | An older folder with format 1 must be replaced at the next export, and nothing reads it as format 2 | The swap writes a new folder in place of the old one; the in-place write answers a format 2 index and keeps the old bytes only as the previous generation (per the task-24 rule). A reader goes by the format number: the decoders assert the header says format 2, and `index.json` says 2. Tested both ways over a folder that holds a format 1 index and a format 1 `scores.bin` |
+| Low | The KEV override (KEV's `vendorProject`/`product` win over the CPE-derived ones) must reach the names and the `c/` parts, or they would not match the API | Applied where the pair is built (`_write_cve_files`), the one place the export computes a Result's vendor and product, so `names` and the `c/` entry carry what `build_result` answers. The read-back compares them with `build_result`, so a missing override would stop the export. Tested: the KEV CVE's names pair is KEV's `Apache`/`Log4j`, not the CPE `apache`/`log4j` |
+
+### Checks
+
+- The suite: `.venv\Scripts\python -m pytest -q` -> "1024 passed, 1 warning
+  in 22.92s" (1,018 before this round; the six new tests are the names,
+  `kev.json`, awaiting-analysis, percentile-tie, read-back-stop and
+  format-1-replaced tests). The recorded-response replay and both boundary
+  tests are in that run. No network in any test.
+- One real export to a temporary folder outside the repo (deleted
+  afterwards): 38.4 seconds, under the 60-second limit; 735,851,850 bytes
+  unpacked and 74,548,251 packed, 721 files; the log line "read-back:
+  2000 rows agree with the library". Before it, the deployed format 1 set:
+  693,790,970 unpacked, 66,382,525 packed, 718 files. The format-2 growth
+  is `scores.bin` +2,257,288 (eight columns, not seven), the `c/` parts
+  +35,881,198 (`published`, `vendor`, `product` per CVE), `names.txt`
+  +1,836,442 and `names.bin` +1,805,844 (new), `kev.json` +277,054 (new).
+  The deployed set also predates task 34 (its index carries no
+  `environment_version`), so its `environment.<hash>.json` is 2,569 bytes
+  smaller than today's for that reason alone, not from format 2.
+- The severity rule on the real snapshot: 0 differences against the stored
+  severity of every one of the 451,456 CVEs, worked out with the exact
+  file semantics (the version code and the score rounded to one decimal,
+  as `scores.bin` holds them). 25,948 CVEs select no CVSS and have no
+  severity to compare.
+- EPSS on the real snapshot: all 431,519 scores and percentiles are exact
+  at five decimals (0 exceptions), so `epss100000` loses nothing.
+
 ## Unreleased: task 34, the export publishes only public data, and is never stale, 2026-12-22
 
 The export went to a public website while carrying the operator's own CSV

@@ -239,6 +239,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The data files are format 2, so a ranked list from the files gives the
+  same rows as `POST /score` without opening each CVE: `scores.bin` carries
+  EPSS exact at five decimals (`epss100000`) and the percentile
+  (`percentile10000`), its flags are two bytes with an "awaiting analysis"
+  bit, new `names.txt`/`names.bin` carry the vendor and product of every
+  CVE, new `kev.json` carries CISA's list, and the `c/` parts gain
+  `published`, `vendor` and `product`. The export reads 2,000 rows back
+  from its own files and stops when they do not give the library's
+  answers. `index.json` says `"format": 2`. `docs/data-files.md` describes
+  the format in full.
 - The export takes only public sources: the plugins that ship with the
   server carry `"public": true` in their manifest, and their names,
   labels and values go into the files; the CSV files in `custom/` and

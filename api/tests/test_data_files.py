@@ -117,7 +117,7 @@ def test_index_is_served_no_cache_with_etag(served, shared_export):
     assert etag.startswith('"') and etag.endswith('"')
     body = (shared_export / "index.json").read_bytes()
     assert response.content == body
-    assert json.loads(body)["format"] == 1
+    assert json.loads(body)["format"] == 2
 
 
 def test_index_revalidates_with_its_etag(served):
@@ -136,7 +136,7 @@ def test_index_compressed_from_its_sidecar(served):
     assert response.headers["content-encoding"] == "gzip"
     assert response.headers["vary"] == "Accept-Encoding"
     # the client decoded it: the same index as the raw file
-    assert response.json()["format"] == 1
+    assert response.json()["format"] == 2
 
 
 def test_index_raw_without_gzip(served):

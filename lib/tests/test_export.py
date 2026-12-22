@@ -55,7 +55,10 @@ FLAG_EST_AUTOMATABLE = 16
 FLAG_EST_IMPACT = 32
 FLAG_REJECTED = 64
 FLAG_NO_SCORE = 128
-EPSS_MISSING = 0xFFFF
+FLAG_AWAITING = 256
+EPSS100000_MISSING = 0xFFFFFFFF
+PERCENTILE_MISSING = 0xFFFF
+NAME_MISSING = 0xFFFFFFFF
 
 VECTOR_DIRECT = "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"
 VECTOR_CLICK = "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:H/I:H/A:N"
@@ -218,8 +221,9 @@ def decode_scores(path):
     priority = column(2, "B")
     cvss10 = column(3, "H")
     cvss_version = column(4, "B")
-    epss = column(5, "H")
-    flags = column(6, "B")
+    epss = column(5, "I")
+    percentile = column(6, "H")
+    flags = column(7, "H")
 
     rows = []
     year = number = 0
@@ -233,9 +237,43 @@ def decode_scores(path):
             "cvss10": cvss10[i],
             "cvss_version": cvss_version[i],
             "epss": epss[i],
+            "percentile": percentile[i],
             "flags": flags[i],
         })
     return rows, cols, header_size, row_count
+
+
+def decode_names_bin(path):
+    """names.bin as the line numbers of scores.bin's rows."""
+    blob = Path(path).read_bytes()
+    fmt, row_count, header_size = struct.unpack_from("<III", blob, 0)
+    assert fmt == export_module.FORMAT
+    offset, length = struct.unpack_from("<II", blob, 12)
+    assert header_size == 20 and length == 4 * row_count
+    return struct.unpack_from(f"<{row_count}I", blob, offset)
+
+
+def find_typed(index, stem, suffix):
+    """The name of one file of the set by its stem and its ending:
+    ("names", ".txt") finds names.<hash>.txt and never names.<hash>.bin,
+    which `find` alone cannot tell apart."""
+    for name in index["files"]:
+        if name.startswith(stem + ".") and name.endswith(suffix):
+            return name
+    raise AssertionError(f"no {stem}{suffix} file in {sorted(index['files'])}")
+
+
+def read_names_txt(out, index):
+    """names.txt as a list of (vendor, product) pairs; an empty side of
+    a line is None, the null of the format."""
+    text = read_text(out, find_typed(index, "names", ".txt"))
+    pairs = []
+    for line in text.split("\n"):
+        if not line:
+            continue
+        vendor, _sep, product = line.partition("\t")
+        pairs.append((vendor or None, product or None))
+    return pairs
 
 
 def decode_weakness(path):
@@ -302,7 +340,7 @@ def test_index_shape(exported):
         "format", "built_at", "environment_version", "epss_date",
         "kev_version", "counts", "defaults", "limits", "notice", "files",
     }
-    assert index["format"] == 1
+    assert index["format"] == 2
     assert index["built_at"] == "2026-12-22T00:00:00Z"
     # the environment version: the sha256 of the served environment data,
     # the same text the environment file's name and the ETag carry
@@ -398,8 +436,8 @@ def test_scores_header_and_offsets(exported):
     index = load_index(exported)
     path = Path(exported) / find(index, "scores")
     rows, cols, header_size, row_count = decode_scores(path)
-    assert header_size == 68  # three numbers, then 7 columns of two
-    widths = [4, 4, 1, 2, 1, 2, 1]
+    assert header_size == 76  # three numbers, then 8 columns
+    widths = [4, 4, 1, 2, 1, 4, 2, 2]
     offset = header_size
     for i, (col_offset, length) in enumerate(cols):
         assert col_offset == offset
@@ -433,12 +471,15 @@ def test_scores_columns(exported):
     assert kev["priority"] == PRIORITY_CODES["P1+"]
     assert kev["cvss10"] == 98
     assert kev["cvss_version"] == 31
-    assert kev["epss"] == round(0.97322 * 10000)
+    # EPSS times 100,000, exact; the percentile times 10,000, rounded
+    assert kev["epss"] == round(0.97322 * 100000) == 97322
+    assert kev["percentile"] == round(0.97322 * 10000) == 9732
     assert kev["flags"] & FLAG_KEV
 
     p1 = by_id["CVE-2026-0002"]
     assert p1["priority"] == PRIORITY_CODES["P1"]
-    assert p1["epss"] == 5000
+    assert p1["epss"] == 50000
+    assert p1["percentile"] == 5000
 
     p2 = by_id["CVE-2026-0003"]
     assert p2["priority"] == PRIORITY_CODES["P2"]
@@ -447,7 +488,8 @@ def test_scores_columns(exported):
     unscored = by_id["CVE-2026-0004"]
     assert unscored["priority"] == UNSCORED
     assert unscored["cvss10"] == 0 and unscored["cvss_version"] == 0
-    assert unscored["epss"] == EPSS_MISSING
+    assert unscored["epss"] == EPSS100000_MISSING
+    assert unscored["percentile"] == PERCENTILE_MISSING
     assert unscored["flags"] & FLAG_NO_SCORE
     # the CISA defaults stand in for the missing vector, and say so
     assert unscored["flags"] & FLAG_EST_AUTOMATABLE
@@ -466,7 +508,8 @@ def test_scores_columns(exported):
 
     no_epss = by_id["CVE-2026-0007"]
     assert no_epss["priority"] == UNSCORED  # missing EPSS is Unscored
-    assert no_epss["epss"] == EPSS_MISSING
+    assert no_epss["epss"] == EPSS100000_MISSING
+    assert no_epss["percentile"] == PERCENTILE_MISSING
     assert no_epss["cvss10"] == 80
     assert no_epss["cvss_version"] == 31
     assert not no_epss["flags"] & FLAG_NO_SCORE  # it has a CVSS
@@ -487,13 +530,20 @@ def test_ranking_from_files_equals_lib_score(exported, snapshot):
         assert row["priority"] == code, result["cve"]
         epss = result["epss"]["score"] if result["epss"] else None
         assert row["epss"] == (
-            EPSS_MISSING if epss is None else round(epss * 10000)
+            EPSS100000_MISSING if epss is None else round(epss * 100000)
+        )
+        percentile = (
+            result["epss"]["percentile"] if result["epss"] else None
+        )
+        assert row["percentile"] == (
+            PERCENTILE_MISSING if percentile is None
+            else round(percentile * 10000)
         )
 
     # the page's own ranking: priority, then EPSS high to low, then id
     def page_key(row):
-        missing = row["epss"] == EPSS_MISSING
-        value = 0.0 if missing else row["epss"] / 10000.0
+        missing = row["epss"] == EPSS100000_MISSING
+        value = 0.0 if missing else row["epss"] / 100000.0
         return (row["priority"], missing, -value, row["cve"])
 
     def api_key(result):
@@ -525,6 +575,232 @@ def test_weakness_matches_the_facts(exported):
     for cve_id, cwe in by_id.items():
         if cve_id != "CVE-2021-44228":
             assert cwe == 0
+
+
+# ---------------------------------------------------------------- names and kev.json
+
+def test_names_txt_and_bin(exported):
+    index = load_index(exported)
+    # the fixture's eight CVEs: seven different pairs (the KEV one under
+    # KEV's vendorProject and product, the values a Result carries) and
+    # one CVE that knows neither
+    pairs = read_names_txt(exported, index)
+    assert pairs == [
+        ("Apache", "Log4j"),
+        ("f5", "nginx"),
+        ("git", "git"),
+        ("microsoft", "windows_server_2019"),
+        ("old", "thing"),
+        ("php", "php"),
+        ("rejected", "stuff"),
+    ]
+    rows, _cols, _header, _count = decode_scores(
+        Path(exported) / find(index, "scores")
+    )
+    numbers = decode_names_bin(
+        Path(exported) / find_typed(index, "names", ".bin")
+    )
+    assert len(numbers) == len(rows)
+    by_id = {row["cve"]: number for row, number in zip(rows, numbers)}
+    assert by_id["CVE-2026-0004"] == NAME_MISSING  # knows neither
+    for cve_id, expected in [
+        ("CVE-2021-44228", ("Apache", "Log4j")),
+        ("CVE-2026-0002", ("microsoft", "windows_server_2019")),
+        ("CVE-2026-0003", ("git", "git")),
+        ("CVE-2026-0005", ("rejected", "stuff")),
+        ("CVE-2026-0006", ("php", "php")),
+        ("CVE-2026-0007", ("f5", "nginx")),
+        ("CVE-2026-12345", ("old", "thing")),
+    ]:
+        number = by_id[cve_id]
+        assert number != NAME_MISSING
+        assert pairs[number] == expected
+    # the lines are sorted, one per different pair, no header, UTF-8
+    text = read_text(exported, find_typed(index, "names", ".txt"))
+    assert text.endswith("\n")
+    lines = text.splitlines()
+    assert lines == sorted(lines)
+    assert len(lines) == len(set(lines)) == len(pairs)
+
+
+def test_kev_json(exported):
+    index = load_index(exported)
+    content = read_json(exported, find_typed(index, "kev", ".json"))
+    # exactly the CVEs with the KEV bit, with the content of the kev of
+    # a Result: added, due, ransomware, name
+    assert list(content) == ["CVE-2021-44228"]
+    assert content["CVE-2021-44228"] == {
+        "added": "2021-11-30", "due": "2022-01-01",
+        "ransomware": False, "name": "Log4Shell",
+    }
+    rows, _cols, _header, _count = decode_scores(
+        Path(exported) / find(index, "scores")
+    )
+    flagged = {row["cve"] for row in rows if row["flags"] & FLAG_KEV}
+    assert flagged == set(content)
+
+
+def test_awaiting_analysis_status(tmp_path):
+    # a CVE whose status is "awaiting analysis" carries the awaiting bit
+    # (256); the status of a row: rejected (bit 64), else awaiting
+    # analysis (bit 256), else ok
+    data = tmp_path / "data"
+    data.mkdir(parents=True, exist_ok=True)
+    db_file = data / "threat-20261222T000000Z.db"
+    conn = store.connect_new(db_file)
+    store.insert_cves(conn, [
+        {
+            "id": "CVE-2026-0101", "feed_year": 2026,
+            "status": "awaiting analysis",
+            "published": "2026-12-20T10:00:00Z", "modified": None,
+            "vendor": "some", "product": "thing",
+            "description": "Received, not analysed yet.",
+            "metrics": None, "kev_added": None,
+        },
+        {
+            "id": "CVE-2026-0102", "feed_year": 2026, "status": "ok",
+            "published": "2026-12-20T10:00:00Z", "modified": None,
+            "vendor": "some", "product": "thing",
+            "description": "A plain one.", "metrics": None, "kev_added": None,
+        },
+    ])
+    store.set_meta_many(conn, {
+        "built_at": "2026-12-22T00:00:00Z", "epss_date": None,
+        "kev_version": None, "cve_count": "2",
+        "schema_version": store.SCHEMA_VERSION, "partial": "false",
+    })
+    conn.close()
+    (data / "current.txt").write_text(db_file.name, encoding="utf-8")
+
+    lib = Library(Settings(data_dir=data, auto_refresh=False))
+    out = tmp_path / "out"
+    lib.export(out)
+    index = load_index(out)
+    rows, _cols, _header, _count = decode_scores(
+        Path(out) / find(index, "scores")
+    )
+    by_id = {row["cve"]: row for row in rows}
+    awaiting = by_id["CVE-2026-0101"]
+    assert awaiting["flags"] & FLAG_AWAITING
+    assert not awaiting["flags"] & FLAG_REJECTED
+    assert not by_id["CVE-2026-0102"]["flags"] & FLAG_AWAITING
+    # and the API answers the same statuses
+    answer = lib.score(cves=["CVE-2026-0101", "CVE-2026-0102"])
+    statuses = {row["cve"]: row["status"] for row in answer["results"]}
+    assert statuses == {
+        "CVE-2026-0101": "awaiting analysis", "CVE-2026-0102": "ok",
+    }
+
+
+def test_percentile_ties_round_to_even(tmp_path):
+    # the percentile is the stored value times 10,000, rounded, halves
+    # to even: a fifth-decimal tie goes to the even side, as
+    # docs/data-files.md pins it (the real snapshot holds 19,090 ties)
+    data = tmp_path / "data"
+    data.mkdir(parents=True, exist_ok=True)
+    db_file = data / "threat-20261222T000000Z.db"
+    conn = store.connect_new(db_file)
+    store.insert_cves(conn, [
+        {
+            "id": "CVE-2026-0201", "feed_year": 2026, "status": "ok",
+            "published": "2026-12-20T10:00:00Z", "modified": None,
+            "vendor": "some", "product": "thing",
+            "description": "A tie up.", "metrics": None, "kev_added": None,
+        },
+        {
+            "id": "CVE-2026-0202", "feed_year": 2026, "status": "ok",
+            "published": "2026-12-20T10:00:00Z", "modified": None,
+            "vendor": "some", "product": "thing",
+            "description": "A tie down.", "metrics": None, "kev_added": None,
+        },
+    ])
+    store.replace_epss(conn, [
+        ("CVE-2026-0201", 0.5, 0.91255),  # 9125.5 -> 9126, the even side
+        ("CVE-2026-0202", 0.5, 0.88585),  # 8858.5 -> 8858, the even side
+    ])
+    store.set_meta_many(conn, {
+        "built_at": "2026-12-22T00:00:00Z", "epss_date": None,
+        "kev_version": None, "cve_count": "2",
+        "schema_version": store.SCHEMA_VERSION, "partial": "false",
+    })
+    conn.close()
+    (data / "current.txt").write_text(db_file.name, encoding="utf-8")
+    lib = Library(Settings(data_dir=data, auto_refresh=False))
+    out = tmp_path / "out"
+    lib.export(out)
+    index = load_index(out)
+    rows, _cols, _header, _count = decode_scores(
+        Path(out) / find(index, "scores")
+    )
+    by_id = {row["cve"]: row for row in rows}
+    assert by_id["CVE-2026-0201"]["percentile"] == 9126
+    assert by_id["CVE-2026-0202"]["percentile"] == 8858
+    assert by_id["CVE-2026-0201"]["epss"] == 50000
+
+
+def test_the_readback_check_stops_the_export(snapshot, tmp_path, monkeypatch):
+    # the check inside the export: 2,000 rows (every row of the fixture)
+    # read back from the written files must give the library's answers;
+    # when one does not, the export stops with an error and the old set
+    # keeps its place. The severity of a row is worked out from the score
+    # by the format's rule; here that rule is made wrong on purpose.
+    lib = Library(Settings(data_dir=snapshot, auto_refresh=False))
+    out = tmp_path / "out"
+    lib.export(out)  # a good set first
+    good_index = (out / "index.json").read_bytes()
+
+    def wrong_severity(version_code, score):
+        return "LOW"
+
+    monkeypatch.setattr(export_module, "_severity_of", wrong_severity)
+    with pytest.raises(export_module.ExportError):
+        lib.export(out)
+    # the old set is untouched and nothing half-built is left
+    assert (out / "index.json").read_bytes() == good_index
+    assert not any(
+        path.name.endswith((".part", ".part.gz"))
+        for path in out.rglob("*")
+    )
+    assert not any(
+        path.name.startswith("out.tmp-") for path in tmp_path.iterdir()
+    )
+
+
+def test_an_old_format_set_is_replaced(snapshot, tmp_path):
+    # task 44: an older folder with format 1 is replaced at the next
+    # export; nothing reads it as format 2. The swap writes a new folder
+    # in place of the old one; the in-place write answers a format 2
+    # index and keeps the old bytes only as the previous generation.
+    lib = Library(Settings(data_dir=snapshot, auto_refresh=False))
+    old_index = json.dumps({
+        "format": 1, "files": {
+            "scores.0123456789abcdef.bin": {"bytes": 4, "sha256": "0" * 64},
+        },
+    })
+
+    swapped = tmp_path / "swapped"
+    swapped.mkdir()
+    (swapped / "index.json").write_text(old_index, encoding="utf-8")
+    (swapped / "scores.0123456789abcdef.bin").write_bytes(b"\x01\x00\x00\x00")
+    (swapped / "stray.txt").write_text("old set", encoding="utf-8")
+    lib.export(swapped)
+    index = read_json(swapped, "index.json")
+    assert index["format"] == 2
+    assert not (swapped / "scores.0123456789abcdef.bin").exists()
+    assert not (swapped / "stray.txt").exists()
+    assert find_typed(index, "names", ".txt")  # the new files are there
+
+    served = tmp_path / "served"
+    served.mkdir()
+    (served / "index.json").write_text(old_index, encoding="utf-8")
+    lib.export_in_place(served)
+    index = read_json(served, "index.json")
+    assert index["format"] == 2
+    assert "scores.0123456789abcdef.bin" not in index["files"]
+    # the old format-1 bytes are not named by today's index: they stay
+    # only as the previous generation, per the in-place rule
+    prev = read_json(served, "index.prev.json")
+    assert "scores.0123456789abcdef.bin" in prev["files"]
 
 
 # ---------------------------------------------------------------- products
@@ -645,10 +921,16 @@ def test_c_parts_match_the_details(exported, snapshot):
     entry = entries["CVE-2021-44228"]
     assert set(entry) == {
         "cve", "description", "cvss", "reason", "kev", "extra", "records",
+        "published", "vendor", "product",
     }
     assert entry["description"] == detail["description"]
     assert entry["cvss"] == detail["cvss"]  # the contract's shape
     assert entry["reason"] == detail["reason"]
+    # the entry carries published, vendor and product as in a Result:
+    # KEV's vendorProject/product win over the CPE-derived values
+    assert entry["published"] == detail["published"]
+    assert entry["vendor"] == detail["vendor"] == "Apache"
+    assert entry["product"] == detail["product"] == "Log4j"
     assert entry["kev"] == {
         "added": detail["kev"]["added"], "due": detail["kev"]["due"],
         "ransomware": detail["kev"]["ransomware"],
