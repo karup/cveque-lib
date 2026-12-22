@@ -81,15 +81,21 @@ What the page needs to judge CVEs for the systems a user drew. The drawing itsel
 `days` null means "at the next upgrade". `triage` means: look for signs of compromise too. The fields of `entities`, `products`
 and `parsers` are described in `src/cve_prioritizer_serve/environment/README.md`. Has an `ETag`; `If-None-Match` gives 304.
 
-## GET /attacked
-What CISA added to its list of known attacks lately, by product. For the first page.
+## GET /overview
+The newest CVEs, ranked. For the first page.
 
-    {"since": "2026-12-15", "days": 7 | 30, "total": 37,
-     "products": [{"id": "apache:tomcat" | null, "name": "Apache Tomcat",
-       "cves": [{"cve": "CVE-2023-45648", "added": "2026-12-16", "due": "2026-12-19", "name": "…"}]}]}
+    GET /overview?period=week|month|year          default week
+    {"period": "week", "since": "2026-12-14", "total": 4904, "unscored": 445,
+     "counts": {"P1+": 37, "P1": 0, "P2": 2934, "P3": 0, "P4": 1488}, "first_total": 37,
+     "first": [{"cve": "CVE-2025-29927", "priority": "P1+", "name": "Next.js", "kind": "lib-frame" | null, "way": "direct",
+       "packages": [{"ecosystem": "npm", "name": "next"}], "packages_total": 1, "can": "do things they have no right to" | null,
+       "weakness": "CWE-285" | null, "cvss": 9.1 | null, "epss": 0.997, "kev_added": "2026-12-16" | null, "description": "…"}],
+     "dots": [[2, 98, 41, 3]]}
 
-Seven days back from the newest entry, 30 when fewer than 10 products are found. At most 60 products; `total` counts every CVE.
-`id` can go into `POST /lookup`; null when the product is not known for sure. 503 `no_data` when there is no snapshot.
+Counts a CVE when it was published, or added to CISA's list, in the 7, 30 or 365 days before the newest date in the snapshot.
+`first` holds every P1+ and P1, most urgent first, at most 1,000. `dots` holds the others: index of the priority (2 to 4), CVSS times 10, cube root of EPSS times 220, number of CVEs.
+`kind` says what the product is, never where someone runs it. `way` is `direct`, `account`, `click`, `open`, `near`, `in` or `none`, from the CVSS vector.
+At most 4 `packages`; `packages_total` counts all. `description` has at most 330 characters. 422 for another period, 503 `no_data` when there is no snapshot.
 
 ## GET /products
 Find a product by name, for `POST /lookup`.
