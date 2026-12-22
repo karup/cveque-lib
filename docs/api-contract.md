@@ -76,10 +76,13 @@ What the page needs to judge CVEs for the systems a user drew. The drawing itsel
 
     {"decision": {"name": "CISA BOD 26-04, table 1", "source": "https://…", "licence": "…",
        "rows": [{"exposed": true, "kev": true, "automatable": true, "impact": "total", "days": 3, "triage": true}, … 16]},
-     "weakness_groups": {…}, "entities": […], "products": […], "parsers": […]}
+     "weakness_groups": {…}, "entities": […], "products": […], "parsers": […], "layouts": […]}
 
 `days` null means "at the next upgrade". `triage` means: look for signs of compromise too. The fields of `entities`, `products`
 and `parsers` are described in `src/cve_prioritizer_serve/environment/README.md`. Has an `ETag`; `If-None-Match` gives 304.
+
+`layouts` are pictures of a typical setup for the first page: `{"id": "saas", "name": "SaaS", "top": "Internet", "use": "…" | null, "by": "kind" | "way", "rows": [[{"name": "Email", "accepts": ["mail"], "size": 2}]]}`.
+`accepts` holds values of `kind` or `way` from `GET /overview`. A layout only arranges CVEs, it never changes a priority.
 
 ## GET /overview
 The newest CVEs, ranked. For the first page.
