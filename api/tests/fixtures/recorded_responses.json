@@ -11471,8 +11471,8 @@
    "name": "environment",
    "status": 200,
    "headers": {
-    "etag": "\"291194e28154380ca42290fdea925dbb0c552036682493dd8bbffe8427f121a3\"",
-    "content-length": "58601",
+    "etag": "\"5bc34d1dd9a30ad98094856bf59955e46c90ae3c0c07d8493a7ed7e1e0fa34e8\"",
+    "content-length": "59198",
     "content-type": "application/json",
     "vary": "Accept-Encoding",
     "x-content-type-options": "nosniff",
@@ -11961,6 +11961,7 @@
       ],
       "products": [
        "nginx",
+       "nginx_plus",
        "apache",
        "iis"
       ],
@@ -13100,8 +13101,7 @@
       "role": "webserver",
       "cpe": [
        "f5:nginx",
-       "f5:nginx_open_source",
-       "f5:nginx_plus"
+       "f5:nginx_open_source"
       ],
       "cpe_not": [
        {
@@ -13120,6 +13120,19 @@
         "cpe": "f5:nginx_controller",
         "reason": "an F5 product built on nginx, not nginx itself"
        }
+      ]
+     },
+     {
+      "id": "nginx_plus",
+      "name": "NGINX Plus",
+      "role": "webserver",
+      "cpe": [
+       "f5:nginx_plus"
+      ],
+      "tags": [
+       "f5",
+       "commercial",
+       "load balancer"
       ]
      },
      {
@@ -13442,7 +13455,14 @@
       "cpe": [
        "microsoft:exchange_server",
        "microsoft:exchange_server_subscription_edition"
-      ]
+      ],
+      "versions": {
+       "starts": [
+        "20"
+       ],
+       "example": "2019",
+       "where": "the Exchange product year, for example Exchange 2019"
+      }
      },
      {
       "id": "kong",
@@ -13654,6 +13674,13 @@
       "cpe": [
        "microsoft:windows_11_23h2"
       ],
+      "versions": {
+       "starts": [
+        "10.0."
+       ],
+       "example": "10.0.22631.3000",
+       "where": "the OS build number, for example from the winver dialog"
+      },
       "tags": [
        "microsoft",
        "operating system",
@@ -13772,6 +13799,13 @@
       "cpe": [
        "microsoft:windows_server_2019"
       ],
+      "versions": {
+       "starts": [
+        "10.0."
+       ],
+       "example": "10.0.17763.1000",
+       "where": "the OS build number, for example from the winver dialog"
+      },
       "tags": [
        "microsoft",
        "operating system",
@@ -13819,6 +13853,13 @@
        "microsoft:sql_server_2025",
        "microsoft:sql_server_2016"
       ],
+      "versions": {
+       "starts": [
+        "20"
+       ],
+       "example": "2019",
+       "where": "the SQL Server product year, for example SQL Server 2019"
+      },
       "tags": [
        "microsoft",
        "database",
@@ -16348,8 +16389,8 @@
    "name": "environment_head",
    "status": 200,
    "headers": {
-    "etag": "\"291194e28154380ca42290fdea925dbb0c552036682493dd8bbffe8427f121a3\"",
-    "content-length": "58601",
+    "etag": "\"5bc34d1dd9a30ad98094856bf59955e46c90ae3c0c07d8493a7ed7e1e0fa34e8\"",
+    "content-length": "59198",
     "content-type": "application/json",
     "vary": "Accept-Encoding",
     "x-content-type-options": "nosniff",
@@ -16364,7 +16405,7 @@
    "name": "environment_304",
    "status": 304,
    "headers": {
-    "etag": "\"291194e28154380ca42290fdea925dbb0c552036682493dd8bbffe8427f121a3\"",
+    "etag": "\"5bc34d1dd9a30ad98094856bf59955e46c90ae3c0c07d8493a7ed7e1e0fa34e8\"",
     "x-content-type-options": "nosniff",
     "referrer-policy": "no-referrer",
     "x-frame-options": "DENY",
@@ -16377,8 +16418,8 @@
    "name": "environment_bad_etag",
    "status": 200,
    "headers": {
-    "etag": "\"291194e28154380ca42290fdea925dbb0c552036682493dd8bbffe8427f121a3\"",
-    "content-length": "58601",
+    "etag": "\"5bc34d1dd9a30ad98094856bf59955e46c90ae3c0c07d8493a7ed7e1e0fa34e8\"",
+    "content-length": "59198",
     "content-type": "application/json",
     "vary": "Accept-Encoding",
     "x-content-type-options": "nosniff",
@@ -16867,6 +16908,7 @@
       ],
       "products": [
        "nginx",
+       "nginx_plus",
        "apache",
        "iis"
       ],
@@ -18006,8 +18048,7 @@
       "role": "webserver",
       "cpe": [
        "f5:nginx",
-       "f5:nginx_open_source",
-       "f5:nginx_plus"
+       "f5:nginx_open_source"
       ],
       "cpe_not": [
        {
@@ -18026,6 +18067,19 @@
         "cpe": "f5:nginx_controller",
         "reason": "an F5 product built on nginx, not nginx itself"
        }
+      ]
+     },
+     {
+      "id": "nginx_plus",
+      "name": "NGINX Plus",
+      "role": "webserver",
+      "cpe": [
+       "f5:nginx_plus"
+      ],
+      "tags": [
+       "f5",
+       "commercial",
+       "load balancer"
       ]
      },
      {
@@ -18348,7 +18402,14 @@
       "cpe": [
        "microsoft:exchange_server",
        "microsoft:exchange_server_subscription_edition"
-      ]
+      ],
+      "versions": {
+       "starts": [
+        "20"
+       ],
+       "example": "2019",
+       "where": "the Exchange product year, for example Exchange 2019"
+      }
      },
      {
       "id": "kong",
@@ -18560,6 +18621,13 @@
       "cpe": [
        "microsoft:windows_11_23h2"
       ],
+      "versions": {
+       "starts": [
+        "10.0."
+       ],
+       "example": "10.0.22631.3000",
+       "where": "the OS build number, for example from the winver dialog"
+      },
       "tags": [
        "microsoft",
        "operating system",
@@ -18678,6 +18746,13 @@
       "cpe": [
        "microsoft:windows_server_2019"
       ],
+      "versions": {
+       "starts": [
+        "10.0."
+       ],
+       "example": "10.0.17763.1000",
+       "where": "the OS build number, for example from the winver dialog"
+      },
       "tags": [
        "microsoft",
        "operating system",
@@ -18725,6 +18800,13 @@
        "microsoft:sql_server_2025",
        "microsoft:sql_server_2016"
       ],
+      "versions": {
+       "starts": [
+        "20"
+       ],
+       "example": "2019",
+       "where": "the SQL Server product year, for example SQL Server 2019"
+      },
       "tags": [
        "microsoft",
        "database",
@@ -22078,7 +22160,7 @@
    "name": "lookup_nginx",
    "status": 200,
    "headers": {
-    "content-length": "1570",
+    "content-length": "1591",
     "content-type": "application/json",
     "vary": "Accept-Encoding",
     "x-content-type-options": "nosniff",
@@ -22103,6 +22185,7 @@
       "not_affected": 1,
       "version_form": "ok",
       "version_example": null,
+      "version_where": null,
       "update": {
        "version": "1.26.3",
        "later_than": false,
@@ -22207,7 +22290,7 @@
    "name": "lookup_log4j_facts",
    "status": 200,
    "headers": {
-    "content-length": "918",
+    "content-length": "939",
     "content-type": "application/json",
     "x-content-type-options": "nosniff",
     "referrer-policy": "no-referrer",
@@ -22231,6 +22314,7 @@
       "not_affected": 0,
       "version_form": "ok",
       "version_example": null,
+      "version_where": null,
       "update": null,
       "near": null,
       "affected": [],
@@ -22288,7 +22372,7 @@
    "name": "lookup_unknown_product",
    "status": 200,
    "headers": {
-    "content-length": "331",
+    "content-length": "352",
     "content-type": "application/json",
     "x-content-type-options": "nosniff",
     "referrer-policy": "no-referrer",
@@ -22314,6 +22398,7 @@
       "not_affected": 0,
       "version_form": "ok",
       "version_example": null,
+      "version_where": null,
       "update": null,
       "near": null,
       "affected": [],

@@ -359,17 +359,74 @@ def _without_products(conn):
         return store.count_without_products(conn)
 
 
-def _judge_system(conn, nums, version):
+def _exact_versions(rows):
+    """The set of exact versions a CVE's rows name: the `version` text of
+    every row that carries no range (no start and no end), which is what
+    `versions._named_more_precisely` reads the more-precise exception from."""
+    out = set()
+    for row in rows:
+        if versions._text(row.get("start")) is not None:
+            continue
+        if versions._text(row.get("end")) is not None:
+            continue
+        field = versions._text(row.get("version"))
+        if field is not None:
+            out.add(field)
+    return out
+
+
+def _judge_system(conn, nums, version, forms_by_number=None):
     """cve -> its best Judgement for one set of products and one version.
 
     The rows are read as a stream and merged CVE by CVE, so a product with
     many rows costs one answer per CVE and one row of memory, never a list
     of the rows.
+
+    `forms_by_number` is {product number: the product's `versions` field}
+    for the products that declare a version form. A version that fits none
+    of a product's forms puts every one of that product's rows at a maybe
+    (reason version), never a "no"; `versions.version_form_fits` is the one
+    shared rule, no product is named here. The exact versions each CVE names
+    are collected in a first light pass so `versions.judge` can apply its
+    more-precise-exact exception (`precise_exact`) on the second.
     """
+    forms_by_number = forms_by_number or {}
+    # whether the version fits each product's declared form, decided once
+    # per product and not once per row
+    fits_by_num = {}
+    for num, field in forms_by_number.items():
+        fits, _ = versions.version_form_fits(
+            version, field.get("starts"), field.get("add")
+        )
+        fits_by_num[num] = fits
+    # a first light pass gathers the exact versions each CVE names, so the
+    # more-precise-exact exception can be applied on the second
+    exact_by_cve = {}
+    for row in store.iter_affects(conn, nums):
+        if (
+            versions._text(row.get("start")) is None
+            and versions._text(row.get("end")) is None
+        ):
+            field = versions._text(row.get("version"))
+            if field is not None:
+                bucket = exact_by_cve.get(row["cve"])
+                if bucket is None:
+                    exact_by_cve[row["cve"]] = {field}
+                else:
+                    bucket.add(field)
     best = {}
     for row in store.iter_affects(conn, nums):
-        judgement = versions.judge(row, version)
         cve_id = row["cve"]
+        if fits_by_num.get(row["product"]) is False:
+            # the version is in a form this product does not use: a maybe,
+            # never a "no"
+            judgement = versions.Judgement(
+                versions.MAYBE, versions.WHY_VERSION, None, None
+            )
+        else:
+            judgement = versions.judge(
+                row, version, exact_by_cve.get(cve_id)
+            )
         current = best.get(cve_id)
         best[cve_id] = (
             judgement if current is None else versions.better(current, judgement)
@@ -560,11 +617,14 @@ def _rejudge(rows_by_cve, cand_version, later_than):
     candidate, judged row by row. `later_than` True judges a version just
     past the candidate, so an inclusive end at it does not hold the version.
     This is the exact count the difference array only estimates, so the
-    answer never rests on the estimate."""
+    answer never rests on the estimate. The exact versions each CVE names go
+    to `versions.judge` as `precise_exact`, so the more-precise-exact
+    exception answers here exactly as it does in the lookup."""
     repairs = 0
     maybe = 0
     repaired_ids = set()
     for cve, rows in rows_by_cve.items():
+        precise = _exact_versions(rows)
         best = None
         for row in rows:
             if (
@@ -572,9 +632,11 @@ def _rejudge(rows_by_cve, cand_version, later_than):
                 and row.get("end") == cand_version
                 and row.get("end_incl")
             ):
-                judged = versions.judge({**row, "end_incl": 0}, cand_version)
+                judged = versions.judge(
+                    {**row, "end_incl": 0}, cand_version, precise
+                )
             else:
-                judged = versions.judge(row, cand_version)
+                judged = versions.judge(row, cand_version, precise)
             best = judged if best is None else versions.better(best, judged)
         verdict = versions.NO if best is None else best.verdict
         if verdict == versions.NO:
@@ -719,7 +781,7 @@ def _repair_from_rows(rows_by_cve, of, version):
 
 
 def lookup(conn, systems, *, cvss_threshold, epss_threshold, cvss_version,
-           metrics=None, facts=False, plugins=None):
+           metrics=None, facts=False, plugins=None, version_forms=None):
     """The whole POST /lookup answer; `systems` is validated already.
 
     Each system is a dict with ref, products and a version (None when the
@@ -729,8 +791,10 @@ def lookup(conn, systems, *, cvss_threshold, epss_threshold, cvss_version,
     Rejected CVEs are left out everywhere; a CVE the data cannot decide is
     a maybe, never dropped. facts adds the CISA table facts to each Result;
     `plugins` is the THREAT_PLUGINS specs in order (the facts' decision
-    order).
-    """
+    order). `version_forms` is {product id: the product's `versions` field}
+    for the products that declare a version form; a version that fits none
+    of a named product's forms makes that product's CVEs a maybe, never a
+    "no", and the system reports `version_form` "unknown"."""
     wanted = []
     seen = set()
     for system in systems:
@@ -740,6 +804,16 @@ def lookup(conn, systems, *, cvss_threshold, epss_threshold, cvss_version,
                 wanted.append(product_id)
     numbers = store.lookup_product_numbers(conn, wanted)
     row_counts = store.product_row_counts(conn, numbers.values())
+
+    # The version forms of the products this request names, by product
+    # number, so `_judge_system` can tell a version in a form the data does
+    # not use (a maybe, never a "no") from one it can judge.
+    version_forms = version_forms or {}
+    forms_by_number = {}
+    for product_id, number in numbers.items():
+        field = version_forms.get(product_id)
+        if isinstance(field, dict) and field:
+            forms_by_number[number] = field
 
     # Every system reduced to the product numbers it knows and its version.
     # The same products with the same version are judged once, whatever
@@ -772,7 +846,7 @@ def lookup(conn, systems, *, cvss_threshold, epss_threshold, cvss_version,
     for key in keys:
         best = judged.get(key)
         if best is None:
-            best = _judge_system(conn, key[0], key[1])
+            best = _judge_system(conn, key[0], key[1], forms_by_number)
             judged[key] = best
         per_system.append(best)
         for cve_id, judgement in best.items():
@@ -874,6 +948,26 @@ def lookup(conn, systems, *, cvss_threshold, epss_threshold, cvss_version,
                     entry["cve"], {"update": False, "near": False}
                 )
             )
+        # the version form of this system: a named product that declares a
+        # version form the system's version fits none of makes the answer
+        # "unknown", with that product's example and where to look
+        version_form = "ok"
+        version_example = None
+        version_where = None
+        for product_id in system["products"]:
+            if product_id not in numbers:
+                continue
+            field = version_forms.get(product_id)
+            if not isinstance(field, dict) or not field:
+                continue
+            fits, _ = versions.version_form_fits(
+                system["version"], field.get("starts"), field.get("add")
+            )
+            if not fits:
+                version_form = "unknown"
+                version_example = field.get("example")
+                version_where = field.get("where")
+                break
         answers.append(
             {
                 "ref": system["ref"],
@@ -883,8 +977,9 @@ def lookup(conn, systems, *, cvss_threshold, epss_threshold, cvss_version,
                     if product_id not in numbers
                 ],
                 "not_affected": not_affected,
-                "version_form": "ok",
-                "version_example": None,
+                "version_form": version_form,
+                "version_example": version_example,
+                "version_where": version_where,
                 "update": update,
                 "near": near,
                 "affected": affected,

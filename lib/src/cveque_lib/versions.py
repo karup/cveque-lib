@@ -135,6 +135,36 @@ def normalize_version(value):
     return _LEADING_V_RE.sub("", text) or None
 
 
+def version_form_fits(text, starts, add):
+    """Whether a version text fits a product's declared version form, and the
+    form it takes when it does. Returns ``(fits, normalized)``.
+
+    ``starts`` are the prefixes a version in the product's own form begins
+    with; ``add`` are the prefixes put in front of a shorter, everyday form
+    to reach it (a Windows build such as "22631.3000" with the add "10.0.").
+    A version that begins with one of ``starts`` is taken as it is; otherwise
+    each text of ``add`` is put in front and tried again; if neither reaches
+    a ``starts`` prefix the version does not fit the form and the caller
+    answers "maybe", never "no". With no ``starts`` there is no form to check
+    against, so any version fits. Only string prefixes, no regular
+    expressions."""
+    starts = [s for s in (starts or ()) if isinstance(s, str) and s]
+    if not starts:
+        return True, text
+    if not isinstance(text, str) or not text:
+        return True, text
+    prefixes = tuple(starts)
+    if text.startswith(prefixes):
+        return True, text
+    for a in add or ():
+        if not isinstance(a, str) or not a:
+            continue
+        candidate = a + text
+        if candidate.startswith(prefixes):
+            return True, candidate
+    return False, None
+
+
 # One user version meets the many rows of a product over and over, and the
 # same two texts come back again. The cache is small and bounded;
 # compare_versions is pure, so a lost or repeated entry only costs one more

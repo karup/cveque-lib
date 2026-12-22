@@ -40,8 +40,10 @@ ENTITY_KEYS = frozenset({
 })
 PRODUCT_KEYS = frozenset({
     "id", "name", "role", "image", "traits", "goes_with", "cpe", "tags",
-    "aliases", "cpe_not", "order",
+    "aliases", "cpe_not", "order", "versions",
 })
+# The optional `versions` field of a product: the version forms it uses.
+_VERSIONS_KEYS = frozenset({"starts", "add", "example", "where"})
 STOPS_KEYS = frozenset({"target_answers_web", "weakness", "why"})
 
 _ID_RE = re.compile(r"[a-z][a-z0-9_]{1,23}")
@@ -366,6 +368,39 @@ _NOT_OFFERED_NAME_RE = re.compile(
 )
 
 
+def _check_versions(versions, product_id, problems):
+    """The optional `versions` field of a product: `starts` and `add` are
+    lists of plain texts, `example` and `where` are texts; an unknown field
+    is a problem. The lookup reads it to tell a version in a form the data
+    does not use (answered "maybe", never "no") from one it can judge."""
+    if not isinstance(versions, dict):
+        problems.append(f"{product_id}: versions must be an object")
+        return
+    for key in versions:
+        if key not in _VERSIONS_KEYS:
+            problems.append(
+                f"{product_id}: versions has unknown field {key}"
+            )
+    for key in ("starts", "add"):
+        value = versions.get(key)
+        if value is None:
+            continue
+        if not isinstance(value, list) or not all(
+            isinstance(item, str) and item.strip() for item in value
+        ):
+            problems.append(
+                f"{product_id}: versions.{key} must be a list of texts"
+            )
+    for key in ("example", "where"):
+        value = versions.get(key)
+        if value is not None and not (
+            isinstance(value, str) and value.strip()
+        ):
+            problems.append(
+                f"{product_id}: versions.{key} must be a text or left out"
+            )
+
+
 def _check_not_offered(not_offered, problems):
     """entities.json `not_offered`: the names no product offers, each with
     a reason. A name is a prefix of a cpe id, so "qualcomm:" covers a whole
@@ -523,6 +558,8 @@ def _check_entities(entities, products, weakness_groups, problems):
                 problems.append(
                     f"{product_id}: order must be a number or be left out"
                 )
+        if "versions" in product:
+            _check_versions(product.get("versions"), product_id, problems)
         _check_tags(product, problems)
         # the aliases of a product: unique across entities and products.
         # The product's own id is not one of them: the Docker and Kubernetes
@@ -1045,6 +1082,24 @@ def served(data):
     """The GET /environment body: the contract's keys, in order."""
     data = _dict_of(data)
     return {key: data.get(key) for key in SERVED_KEYS}
+
+
+def version_forms(data):
+    """{cpe name: the product's `versions` field} for every product that
+    carries one, so the lookup can tell a version in a form the data does not
+    use (a maybe, never a "no") from one it can judge. A cpe name a second
+    product also lists keeps the first product's field."""
+    out = {}
+    for product in _list_of((data or {}).get("products")):
+        if not isinstance(product, dict):
+            continue
+        versions = product.get("versions")
+        if not isinstance(versions, dict) or not versions:
+            continue
+        for cpe in _list_of(product.get("cpe")):
+            if isinstance(cpe, str) and cpe and cpe not in out:
+                out[cpe] = versions
+    return out
 
 
 # --------------------------------------------------------------- the version

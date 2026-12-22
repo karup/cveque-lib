@@ -579,16 +579,18 @@ def _affected_rows_by_cve(conn, rows, version):
     judges these rows again at the candidate versions. The version is the
     normalised text the case gives (None for no version)."""
     text = versions.normalize_version(version)
-    best = {}
     all_rows = {}
     for row in rows:
-        judgement = versions.judge(row, text)
-        cve_id = row["cve"]
-        all_rows.setdefault(cve_id, []).append(row)
-        current = best.get(cve_id)
-        best[cve_id] = (
-            judgement if current is None else versions.better(current, judgement)
-        )
+        all_rows.setdefault(row["cve"], []).append(row)
+    best = {}
+    for cve_id, cve_rows in all_rows.items():
+        precise = service._exact_versions(cve_rows)
+        for row in cve_rows:
+            judgement = versions.judge(row, text, precise)
+            current = best.get(cve_id)
+            best[cve_id] = (
+                judgement if current is None else versions.better(current, judgement)
+            )
     ids = list(best)
     statuses = store.lookup_statuses(conn, ids)
     out = {}

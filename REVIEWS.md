@@ -49,6 +49,17 @@ real snapshot.
 | Medium | The exception for CVEs that name a more precise version is written but no caller passes it | Open, next round |
 | Medium | nginx gives many "maybe": one product holds nginx (1.28.3) and NGINX Plus (r32 p1), whose versions cannot be compared | Open: two products |
 
+### Maintainer check of the version forms, 2026-12-22 (checkpoint)
+
+964 tests pass. Windows Server 2019 "2019", "1809" and "17763.1000", Exchange 15.2.792.3 and SQL Server 15.0.2000 now answer "maybe" with an example of the expected form. nginx and NGINX Plus are two products: nginx 1.30.7 repairs 37 of 37.
+
+| Severity | Finding | Result |
+|---|---|---|
+| High | Only 2 of 14 Windows releases have a version form: Windows Server 2022 "2022" still says 5,010 CVEs do not affect it | Open, task 38 |
+| High | The version completed with `add` is thrown away, so a product with `add` would be judged with the short version | Open, task 38 (no product uses `add` yet) |
+| Medium | Java 1.8.0_301 gets the advice "later than 7" | Open, task 38 |
+| Medium | check-products does not warn about versions that cannot be compared | Open, task 38 |
+
 ## Unreleased: the fourth review round (the near answer, the update cases, the does table), 2026-12-22
 
 A reviewer asked for two update answers per lookup system (`update` and

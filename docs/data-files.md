@@ -481,13 +481,13 @@ text (or none). The whole algorithm:
     carries a `versions` field (its version forms) and the system's version
     fits none of them, every CVE of that product is a `maybe` (reason
     `version`) and the system answers `version_form: "unknown"` with the
-    product's `example` in `version_example`. Otherwise `version_form` is
-    `"ok"` and `version_example` is `null`. A version that begins with one
+    product's `example` in `version_example` and its `where` in `version_where`. Otherwise `version_form` is
+    `"ok"` and `version_example` and `version_where` are `null`. A version that begins with one
     of the `versions.starts` texts is taken as it is; otherwise each
     `versions.add` text is put in front of it and tried again.
 
 The API answers one system as
-`{"ref", "unknown_products", "not_affected", "version_form", "version_example", "update", "near", "affected", "maybe"}`
+`{"ref", "unknown_products", "not_affected", "version_form", "version_example", "version_where", "update", "near", "affected", "maybe"}`
 and the whole answer also carries the scored results of every named CVE
 (the same shape as POST /score, `docs/api-contract.md`). The API bounds
 the work of a request: at most 30,000 named CVEs and 2,000,000 judged

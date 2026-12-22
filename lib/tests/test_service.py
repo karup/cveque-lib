@@ -479,3 +479,104 @@ def test_repair_repaired_by_flags_both():
     _update, _near, repaired = service._repair_from_rows(rows, 2, "8.0.34")
     assert repaired["CVE-1"] == {"update": True, "near": True}
     assert repaired["CVE-2"] == {"update": True, "near": False}
+
+
+# ---------------------------------------------------------- version forms
+
+
+def _build_one(conn, cve_id, vendor, product, versions):
+    """One CVE under one product with the given exact-version rows; returns
+    the product number."""
+    add_cve(conn, cve_id, vendor=vendor, product=product)
+    numbers = {}
+    num = store.product_number(conn, numbers, vendor, product)
+    store.insert_affects(conn, [
+        (num, cve_id, version, "", "", 0, "", 0, 0) for version in versions
+    ])
+    conn.commit()
+    return num
+
+
+def test_lookup_version_form_unknown_never_says_no(tmp_path):
+    # a product that declares a version form answers a version in another
+    # form with a maybe (reason version), never a "no", and the system says
+    # version_form "unknown" with the product's example and where
+    conn = store.connect_new(tmp_path / "build.db")
+    try:
+        _build_one(conn, "CVE-2024-00001", "microsoft", "exchange_server",
+                   ["2019"])
+        forms = {"microsoft:exchange_server": {
+            "starts": ["20"], "example": "2019", "where": "the year",
+        }}
+        systems = operations.lookup_systems([
+            {"ref": "t", "products": ["microsoft:exchange_server"],
+             "version": "15.2.792.3"},
+        ])
+        answer = service.lookup(
+            conn, systems, cvss_threshold=6.0, epss_threshold=0.2,
+            cvss_version=3, version_forms=forms,
+        )
+        sysans = answer["systems"][0]
+        assert sysans["version_form"] == "unknown"
+        assert sysans["version_example"] == "2019"
+        assert sysans["version_where"] == "the year"
+        assert sysans["not_affected"] == 0
+        assert sysans["affected"] == []
+        assert [entry["cve"] for entry in sysans["maybe"]] == [
+            "CVE-2024-00001"
+        ]
+        assert sysans["maybe"][0]["why"] == "version"
+    finally:
+        conn.close()
+
+
+def test_lookup_judges_a_version_that_fits_the_form(tmp_path):
+    # a version that fits the form is judged as usual, not forced to a maybe
+    conn = store.connect_new(tmp_path / "build.db")
+    try:
+        _build_one(conn, "CVE-2024-00002", "microsoft", "exchange_server",
+                   ["2019"])
+        forms = {"microsoft:exchange_server": {
+            "starts": ["20"], "example": "2019", "where": "the year",
+        }}
+        systems = operations.lookup_systems([
+            {"ref": "t", "products": ["microsoft:exchange_server"],
+             "version": "2019"},
+        ])
+        answer = service.lookup(
+            conn, systems, cvss_threshold=6.0, epss_threshold=0.2,
+            cvss_version=3, version_forms=forms,
+        )
+        sysans = answer["systems"][0]
+        assert sysans["version_form"] == "ok"
+        assert sysans["version_example"] is None
+        assert sysans["version_where"] is None
+        assert [entry["cve"] for entry in sysans["affected"]] == [
+            "CVE-2024-00002"
+        ]
+    finally:
+        conn.close()
+
+
+def test_lookup_applies_the_more_precise_exact_exception(tmp_path):
+    # the CVE names the exact versions 1.2, 1.2.1 and 1.2.2, so a version
+    # only the beginning of 1.2 (1.2.0.5) is outside, a "no"; without the
+    # exception that row is a maybe and the CVE would be a maybe too
+    conn = store.connect_new(tmp_path / "build.db")
+    try:
+        _build_one(conn, "CVE-2024-00003", "apache", "log4j",
+                   ["1.2", "1.2.1", "1.2.2"])
+        systems = operations.lookup_systems([
+            {"ref": "t", "products": ["apache:log4j"], "version": "1.2.0.5"},
+        ])
+        answer = service.lookup(
+            conn, systems, cvss_threshold=6.0, epss_threshold=0.2,
+            cvss_version=3,
+        )
+        sysans = answer["systems"][0]
+        assert sysans["version_form"] == "ok"
+        assert sysans["not_affected"] == 1
+        assert sysans["affected"] == []
+        assert sysans["maybe"] == []
+    finally:
+        conn.close()

@@ -284,6 +284,9 @@ class Library:
                     metrics=metrics,
                     facts=facts,
                     plugins=self.settings.plugins,
+                    version_forms=environment_module.version_forms(
+                        environment_module.load_environment()
+                    ),
                 )
             except service.TooManyResults as exc:
                 worst = ", ".join(

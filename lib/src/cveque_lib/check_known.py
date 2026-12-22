@@ -20,7 +20,7 @@ reported so a person can look.
 import json
 from pathlib import Path
 
-from . import store, versions
+from . import service, store, versions
 
 # The row columns the judge reads, in the store's order.
 _ROW_COLUMNS = (
@@ -80,10 +80,13 @@ def _rows_for(conn, number, cve_id):
 
 
 def _best(rows, version):
-    """best_of over the rows at one version, as (verdict, why)."""
+    """best_of over the rows at one version, as (verdict, why). The exact
+    versions the CVE names go to the judge as `precise_exact`, so this
+    answers as the lookup does."""
+    precise = service._exact_versions(rows)
     best = None
     for row in rows:
-        judgement = versions.judge(row, version)
+        judgement = versions.judge(row, version, precise)
         best = judgement if best is None else versions.better(best, judgement)
     if best is None:
         return versions.NO, None

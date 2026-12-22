@@ -323,7 +323,8 @@ def test_lookup_answers_every_row(client):
     system = body["systems"][0]
     assert set(system) == {
         "ref", "unknown_products", "not_affected", "version_form",
-        "version_example", "update", "near", "affected", "maybe",
+        "version_example", "version_where", "update", "near", "affected",
+        "maybe",
     }
     assert system["ref"] == "t1"
     assert system["unknown_products"] == []
@@ -777,9 +778,9 @@ def test_lookup_joins_the_same_products_and_version_once(client, monkeypatch):
     calls = []
     original = versions.judge
 
-    def counted(row, version):
+    def counted(row, version, precise_exact=None):
         calls.append(version)
-        return original(row, version)
+        return original(row, version, precise_exact)
 
     monkeypatch.setattr(versions, "judge", counted)
     one = lookup(client, [

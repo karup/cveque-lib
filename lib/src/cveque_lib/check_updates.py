@@ -16,7 +16,7 @@ re-derives the truth from the rows.
 
 import sqlite3
 
-from . import service, store, versions
+from . import environment, service, store, versions
 
 
 def _versions_of(conn, number, want):
@@ -48,16 +48,18 @@ def _rejudge_count(rows_by_cve, affected, advised_version, later_than):
     gone = 0
     maybe = 0
     for entry in affected:
+        rows = rows_by_cve.get(entry["cve"], [])
+        precise = service._exact_versions(rows)
         best = None
-        for row in rows_by_cve.get(entry["cve"], []):
+        for row in rows:
             if (
                 later_than
                 and row.get("end") == advised_version
                 and row.get("end_incl")
             ):
-                judged = versions.judge({**row, "end_incl": 0}, text)
+                judged = versions.judge({**row, "end_incl": 0}, text, precise)
             else:
-                judged = versions.judge(row, text)
+                judged = versions.judge(row, text, precise)
             best = judged if best is None else versions.better(best, judged)
         verdict = versions.NO if best is None else best.verdict
         if verdict == versions.NO:
@@ -67,7 +69,7 @@ def _rejudge_count(rows_by_cve, affected, advised_version, later_than):
     return gone, maybe
 
 
-def check_one(conn, product_id, version):
+def check_one(conn, product_id, version, version_forms=None):
     """Look one product up at one version and verify its update and near.
     Returns (ok, detail); detail is None when it is fine."""
     numbers = store.lookup_product_numbers(conn, [product_id])
@@ -76,7 +78,8 @@ def check_one(conn, product_id, version):
         return True, None  # unknown product: nothing to look up
     systems = [{"ref": "t", "products": [product_id], "version": version}]
     answer = service.lookup(
-        conn, systems, cvss_threshold=6.0, epss_threshold=0.2, cvss_version=3
+        conn, systems, cvss_threshold=6.0, epss_threshold=0.2, cvss_version=3,
+        version_forms=version_forms,
     )
     system = answer["systems"][0]
     affected = system["affected"]
@@ -113,6 +116,7 @@ def check(conn, product_ids, versions_per=3):
     Returns (checked, failures); failures is [(product, version, detail)]."""
     failures = []
     checked = 0
+    version_forms = environment.version_forms(environment.load_environment())
     nums_of = {}
     for product_id in product_ids:
         numbers = store.lookup_product_numbers(conn, [product_id])
@@ -122,7 +126,7 @@ def check(conn, product_ids, versions_per=3):
         nums_of[product_id] = number
     for product_id, number in nums_of.items():
         for version in _versions_of(conn, number, versions_per):
-            ok, detail = check_one(conn, product_id, version)
+            ok, detail = check_one(conn, product_id, version, version_forms)
             checked += 1
             if not ok:
                 failures.append((product_id, version, detail))
