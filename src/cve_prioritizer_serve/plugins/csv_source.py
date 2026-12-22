@@ -2,13 +2,16 @@
 
 Every custom/*.csv is a source without a setting: id "csv_<file name in
 lower case, other characters as _>", name = the file name without .csv.
-UTF-8 with or without BOM. The first column is "cve"; each other header is
+UTF-8 with or without BOM. The first column is "cve"; the separator is
+comma, semicolon or tab, chosen from the header line (in a semicolon file
+a number or percent may use a decimal comma). Each other header is
 "label" or "label:type" (default text; number, percent, date, flag). An
 empty cell is no value; the last line wins for a repeated CVE. Limits:
-50 MB, 20 columns, 500,000 rows.
+50 MB, 20 columns, 500,000 rows, one cell the CSV field limit.
 """
 
 import csv
+import itertools
 import re
 from pathlib import Path
 
@@ -21,10 +24,15 @@ MAX_CSV_ROWS = 500_000
 
 CSV_TYPES = ("text", "number", "percent", "date", "flag")
 
+# The separators a header may use, in the order they are tried.
+SEPARATORS = (",", ";", "\t")
+
 _FLAG_TRUE = {"yes", "true", "1"}
 _FLAG_FALSE = {"no", "false", "0"}
 
 _SLUG_RE = re.compile(r"[^a-z0-9_]+")
+
+_UTF8_MESSAGE = 'file is not UTF-8 (in Excel save as "CSV UTF-8")'
 
 
 class CsvError(Exception):
@@ -37,7 +45,53 @@ def source_id(file_name: str) -> str:
     return "csv_" + _SLUG_RE.sub("_", stem.lower())
 
 
-def _convert(column_type: str, cell: str):
+def _detect_separator(header_line: str):
+    """The delimiter whose first header cell is exactly "cve", or None.
+    Comma, semicolon and tab are tried in that order; quoted cells keep
+    working because the line is parsed as CSV."""
+    for delimiter in SEPARATORS:
+        try:
+            cells = next(csv.reader([header_line], delimiter=delimiter))
+        except csv.Error:
+            continue
+        if cells and cells[0].strip().lower() == "cve":
+            return delimiter
+    return None
+
+
+def _check_inside(path: Path, custom_dir) -> None:
+    """Raise CsvError when path resolves to a place outside custom_dir.
+    A hard link cannot be recognised; only a resolve() that leaves the
+    folder is refused."""
+    root = Path(custom_dir).resolve()
+    try:
+        resolved = path.resolve()
+    except OSError:
+        raise CsvError("file is outside the custom folder") from None
+    if resolved != root and root not in resolved.parents:
+        raise CsvError("file is outside the custom folder")
+
+
+def _number(cell: str, kind: str, decimal_comma: bool):
+    """An int or float cell; in a semicolon file a decimal comma is a
+    decimal point ("1,5" is 1.5, "1.234,5" stays bad)."""
+    try:
+        return int(cell)
+    except ValueError:
+        pass
+    try:
+        return float(cell)
+    except ValueError:
+        pass
+    if decimal_comma and "," in cell:
+        try:
+            return float(cell.replace(",", "."))
+        except ValueError:
+            pass
+    raise _BadCell(kind)
+
+
+def _convert(column_type: str, cell: str, *, decimal_comma: bool = False):
     """One cell to its Python value. Returns None for "no value"."""
     text = cell.strip()
     if not text:
@@ -45,19 +99,9 @@ def _convert(column_type: str, cell: str):
     if column_type == "text":
         return cell
     if column_type == "number":
-        try:
-            return int(text)
-        except ValueError:
-            pass
-        try:
-            return float(text)
-        except ValueError:
-            raise _BadCell("number") from None
+        return _number(text, "number", decimal_comma)
     if column_type == "percent":
-        try:
-            return float(text)
-        except ValueError:
-            raise _BadCell("percent") from None
+        return _number(text, "percent", decimal_comma)
     if column_type == "date":
         return text  # clean_value checks YYYY-MM-DD and that it is real
     # flag
@@ -76,7 +120,9 @@ class _BadCell(ValueError):
 def _header_metrics(header):
     """Validate the header row and build the Metric objects (cve dropped)."""
     if not header or header[0].strip().lower() != "cve":
-        raise CsvError("first column must be cve")
+        raise CsvError(
+            "first column must be cve (separator: comma, semicolon or tab)"
+        )
     if len(header) > MAX_CSV_COLUMNS:
         raise CsvError(f"file has more than {MAX_CSV_COLUMNS} columns")
     if len(header) < 2:
@@ -108,16 +154,20 @@ def _header_metrics(header):
     return tuple(metrics)
 
 
-def parse_csv(path):
+def parse_csv(path, custom_dir=None):
     """Return (metrics, row_iterator, stats). Raises CsvError.
 
     The iterator yields (cve_id, {metric id: value}) with the ids
     normalised as the API does (trimmed, uppercased, contract regex) and
     the cells typed per column; a cell that does not fit its type is
     skipped and counted. stats is a dict filled while the rows stream:
-    rows, bad_values, bad_ids.
+    rows, bad_values, bad_ids. custom_dir, when given, keeps the file
+    inside that folder; a resolve() that leaves it is refused and the
+    file is not opened.
     """
     path = Path(path)
+    if custom_dir is not None:
+        _check_inside(path, custom_dir)
     try:
         size = path.stat().st_size
     except OSError:
@@ -128,12 +178,29 @@ def parse_csv(path):
     handle = None
     try:
         handle = open(path, "r", encoding="utf-8-sig", newline="")
-        reader = csv.reader(handle)
+        try:
+            first_line = handle.readline()
+        except UnicodeDecodeError:
+            raise CsvError(_UTF8_MESSAGE) from None
+        if not first_line:
+            raise CsvError("file is empty") from None
+        delimiter = _detect_separator(first_line)
+        if delimiter is None:
+            raise CsvError(
+                "first column must be cve (separator: comma, semicolon or tab)"
+            ) from None
+        # the header line is already read; the reader continues with it and
+        # then with the rest of the file, so the file is read once
+        reader = csv.reader(
+            itertools.chain([first_line], handle), delimiter=delimiter
+        )
         try:
             header = next(reader)
         except StopIteration:
             raise CsvError("file is empty") from None
-        except (UnicodeDecodeError, csv.Error):
+        except UnicodeDecodeError:
+            raise CsvError(_UTF8_MESSAGE) from None
+        except csv.Error:
             raise CsvError("file cannot be read") from None
         metrics = _header_metrics(header)
     except Exception:
@@ -142,6 +209,7 @@ def parse_csv(path):
         raise
 
     stats = {"rows": 0, "bad_values": 0, "bad_ids": 0}
+    decimal_comma = delimiter == ";"
 
     def rows():
         try:
@@ -163,14 +231,27 @@ def parse_csv(path):
                 values = {}
                 for metric, cell in zip(metrics, cells):
                     try:
-                        value = _convert(metric.type, cell)
+                        value = _convert(
+                            metric.type, cell, decimal_comma=decimal_comma
+                        )
                     except _BadCell:
                         stats["bad_values"] += 1
                         continue
                     if value is not None:
                         values[metric.id] = value
                 yield cve_id, values
-        except (OSError, UnicodeDecodeError, csv.Error):
+            # the whole file was read: judge it as a whole
+            if stats["rows"] == 0:
+                raise CsvError("file has no rows")
+            if stats["bad_ids"] == stats["rows"]:
+                raise CsvError("no valid CVE id")
+        except UnicodeDecodeError:
+            raise CsvError(_UTF8_MESSAGE) from None
+        except csv.Error as exc:
+            if "field larger than field limit" in str(exc):
+                raise CsvError("a cell is too long") from None
+            raise CsvError("file cannot be read") from None
+        except OSError:
             raise CsvError("file cannot be read") from None
         finally:
             handle.close()

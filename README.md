@@ -205,16 +205,22 @@ metrics only) adds their values to each Result as `extra`;
 
 Drop a UTF-8 CSV file (with or without BOM) into `<data dir>/custom/`.
 It becomes a source of its own at the next refresh; no setting is needed.
-The first column is `cve`; each other column header is `label` or
+The first column is `cve`; the file is separated by commas, semicolons or
+tabs, chosen from the header line. Each other column header is `label` or
 `label:type`, the type one of `text` (the default), `number`, `percent`,
-`date` or `flag` (yes/no, true/false, 1/0). An empty cell is no value;
-the last line wins for a repeated CVE. Limits: 50 MB, 20 columns,
-500,000 rows. A file over a limit, without a `cve` column or unreadable
-is shown as `stale` (older data kept) or `no_data` with a reason. Two
-files may cover the same CVEs: `cost.csv` and `owner.csv` for the same
-CVEs is the normal case, and both values come back. Two file names that
-map to one source id (`a b.csv` and `a_b.csv`) collide: the second file
-is skipped. A removed file removes its source.
+`date` or `flag` (yes/no, true/false, 1/0). A date is `YYYY-MM-DD`. In a
+semicolon-separated file a number or percent may use a decimal comma
+(`1,5` is 1.5); in a comma or tab file it may not. An empty cell is no
+value; the last line wins for a repeated CVE. Bad cells are left out and
+counted in `GET /sources` as `skipped`. Limits: 50 MB, 20 columns,
+500,000 rows, one cell 131,072 characters. A file over a limit, without
+a `cve` column, not UTF-8 or unreadable is shown as `stale` (older data
+kept) or `no_data` with a reason. Two files may cover the same CVEs:
+`cost.csv` and `owner.csv` for the same CVEs is the normal case, and both
+values come back. Two file names that map to one source id (`a b.csv`
+and `a_b.csv`) collide: the second file is skipped. A removed file
+removes its source. A file that is a link to a place outside `custom/`
+is refused; a hard link cannot be recognised.
 
 ```csv
 cve,Owner,Priority:number
@@ -258,7 +264,9 @@ class OwnerPlugin(plugins.Plugin):
 ```
 
 The example above is also a test file (`tests/test_readme_plugin.py`
-runs it), so it keeps working.
+runs it), so it keeps working. The `owners.txt` it opens is looked for in
+the folder the server (or the refresh) was started from; put it there or
+give an absolute path.
 
 Rules a plugin must follow: ids match `^[a-z][a-z0-9_]{1,31}$`; 1 to 20
 metrics; labels up to 40 characters; help up to 200; urls https-only.
@@ -269,7 +277,9 @@ with one log line per plugin; more than half bad fails the plugin and
 keeps the older data (`stale`). `ctx.download(url)` goes through the same
 https-only download with its size limit, into `cache/plugins/<id>/`. An
 import that fails, or a plugin that is refused, is logged as one line and
-does not stop the refresh.
+does not stop the refresh. A plugin that crashes during the refresh logs
+its traceback there as well; a traceback can hold values from the plugin's
+data, so the refresh log can contain them.
 
 ### Settings
 

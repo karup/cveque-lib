@@ -6,6 +6,7 @@ import hashlib
 import json
 import sqlite3
 import sys
+from pathlib import Path
 
 import pytest
 from conftest import FakeFeeds, cve_payload, make_gz, simple_cve
@@ -64,6 +65,22 @@ class NvdTest(plugins.Plugin):
 
     def nvd_values(self, cve):
         raise RuntimeError("boom on every row")
+"""
+
+NVD_HALF_BAD_CODE = """
+import cve_prioritizer_serve.plugins as plugins
+
+
+class NvdTest(plugins.Plugin):
+    id = "nvdtest"
+    name = "NVD test"
+    metrics = (plugins.Metric("score", "Score", "number"),)
+
+    def nvd_values(self, cve):
+        # one good value, three bad ones in the same year
+        if cve.get("id", "").endswith("0001"):
+            return {"score": 5}
+        return {"score": "not-a-number"}
 """
 
 ROWS_OK_CODE = """
@@ -534,7 +551,8 @@ def test_feed_without_hash_still_works(tmp_path, monkeypatch, mod):
     finally:
         conn.close()
 
-    # next refresh: the plugin skips the year again (both hashes are "")
+    # next refresh: a hash-less feed always needs work, so the year is
+    # worked out again; the file is unchanged, so the values stay the same
     session2 = feeds.build()
     session2.routes[sources.NVD_META_URL.format(year=2024)] = b"sha256:\n"
     refresh.refresh(tmp_path, session=session2)
@@ -542,6 +560,42 @@ def test_feed_without_hash_still_works(tmp_path, monkeypatch, mod):
     try:
         assert source_row(conn, "nvdtest")["status"] == "ok"
         assert plugin_values(conn, "nvdtest") == {"CVE-2024-0001": 13}
+    finally:
+        conn.close()
+
+
+def test_hashless_feed_reruns_when_the_cache_is_replaced(tmp_path, monkeypatch, mod):
+    # a feed without a hash: the cached file can change without a trace,
+    # so the plugin works the year out again on every refresh and its
+    # values follow the replaced file
+    monkeypatch.setattr(refresh, "FULL_BUILD_START_YEAR", 2024)
+    mod("tpmod_nvd_ok", NVD_OK_CODE)
+    monkeypatch.setenv("THREAT_PLUGINS", "tpmod_nvd_ok:NvdTest")
+    feeds = build_feeds({2024: ["CVE-2024-0001"]})
+    session = feeds.build()
+    session.routes[sources.NVD_META_URL.format(year=2024)] = b"sha256:\n"
+    refresh.refresh(tmp_path, session=session)
+
+    conn = store.open_read(current_db(tmp_path))
+    try:
+        assert plugin_values(conn, "nvdtest") == {"CVE-2024-0001": 13}
+    finally:
+        conn.close()
+
+    # the cached feed file is replaced with different content
+    gz = tmp_path / "cache" / "nvdcve-2.0-2024.json.gz"
+    gz.write_bytes(make_gz(cve_payload(simple_cve("CVE-2024-0002", 2024))))
+
+    session2 = feeds.build()
+    session2.routes[sources.NVD_META_URL.format(year=2024)] = b"sha256:\n"
+    refresh.refresh(tmp_path, session=session2)
+
+    conn = store.open_read(current_db(tmp_path))
+    try:
+        # the plugin worked out the replaced file: the new CVE has its value
+        values = plugin_values(conn, "nvdtest")
+        assert values.get("CVE-2024-0002") == 13
+        assert source_row(conn, "nvdtest")["status"] == "ok"
     finally:
         conn.close()
 
@@ -763,16 +817,49 @@ def test_over_half_bad_values_fails_the_plugin(tmp_path, monkeypatch, mod):
     feeds = build_feeds({2024: ["CVE-2024-0001"]})
     refresh.refresh(tmp_path, session=feeds.build())
 
-    # 4 good of 10: more than half bad, the plugin fails, old values stay
-    mod("tpmod_rows_bad", rows_code(0, good=4, bad=6))
+    # 5 good of 11, 10 before: more than half bad. 5 cves is exactly half
+    # of the previous 10, so the under-half-of-previous guard does NOT fire;
+    # only the half-bad guard can catch this, and the 10 old values stay.
+    mod("tpmod_rows_bad", rows_code(0, good=5, bad=6))
     monkeypatch.setenv("THREAT_PLUGINS", "tpmod_rows_bad:RowsTest")
     refresh.refresh(tmp_path, session=feeds.build())
     conn = store.open_read(current_db(tmp_path))
     try:
         row = source_row(conn, "rowp")
         assert row["status"] == "stale"
+        assert "more than half" in row["error"]
         values = plugin_values(conn, "rowp")
         assert len(values) == 10
+    finally:
+        conn.close()
+
+
+def test_nvd_year_over_half_bad_keeps_old_values(tmp_path, monkeypatch, mod):
+    # 1 good and 3 bad values in one year: the year guard fires, nothing is
+    # flushed and the old values stay (no other guard can catch this first)
+    monkeypatch.setattr(refresh, "FULL_BUILD_START_YEAR", 2024)
+    mod("tpmod_nvd_ok", NVD_OK_CODE)
+    monkeypatch.setenv("THREAT_PLUGINS", "tpmod_nvd_ok:NvdTest")
+    feeds = build_feeds({2024: ["CVE-2024-0001"]})
+    refresh.refresh(tmp_path, session=feeds.build())
+
+    # the feed grows; now the plugin gives 1 good and 3 bad values in 2024
+    mod("tpmod_nvd_halfbad", NVD_HALF_BAD_CODE)
+    monkeypatch.setenv("THREAT_PLUGINS", "tpmod_nvd_halfbad:NvdTest")
+    feeds.years[2024] = ["CVE-2024-0001", "CVE-2024-0002",
+                         "CVE-2024-0003", "CVE-2024-0004"]
+    refresh.refresh(tmp_path, session=feeds.build())  # succeeds
+
+    conn = store.open_read(current_db(tmp_path))
+    try:
+        row = source_row(conn, "nvdtest")
+        assert row["status"] == "stale"
+        assert "more than half" in row["error"]
+        # the old value stayed; nothing new was flushed for the year
+        assert plugin_values(conn, "nvdtest") == {"CVE-2024-0001": 13}
+        # the year's hash was not stored: it is tried again
+        meta = store.get_meta(conn)
+        assert meta.get("plugin_nvdtest_sha_2024") != meta.get("nvd_sha_2024")
     finally:
         conn.close()
 
@@ -960,6 +1047,33 @@ def test_csv_bad_type_cell_is_skipped(tmp_path, monkeypatch):
     assert any("csv_owners" in line and "skipped" in line for line in lines)
 
 
+def test_csv_date_column_is_yyyy_mm_dd_only(tmp_path, monkeypatch):
+    # a date column: YYYY-MM-DD is stored, other forms are bad values
+    # counted in skipped, not stored silently
+    monkeypatch.setattr(refresh, "FULL_BUILD_START_YEAR", 2024)
+    write_csv(
+        tmp_path, "opened.csv",
+        "cve,Opened:date\n"
+        "CVE-2024-0001,2024-01-15\n"     # a real date
+        "CVE-2024-0002,21.12.2026\n",    # an Excel-style date: bad
+    )
+    feeds = build_feeds({2024: ["CVE-2024-0001", "CVE-2024-0002"]})
+    refresh.refresh(tmp_path, session=feeds.build())
+
+    conn = store.open_read(current_db(tmp_path))
+    try:
+        assert source_row(conn, "csv_opened")["status"] == "ok"
+        nums = metric_nums(conn, "csv_opened")
+        found = store.lookup_extra_values(conn, ["CVE-2024-0001"], nums.values())
+        assert found["CVE-2024-0001"][nums["opened"]] == "2024-01-15"
+        # the bad form is counted, not stored
+        assert json.loads(
+            store.get_meta(conn)["plugin_csv_opened_skipped"]
+        ) == {"values": 1, "ids": 0}
+    finally:
+        conn.close()
+
+
 def test_csv_over_limit_is_no_data_with_reason(tmp_path, monkeypatch):
     monkeypatch.setattr(refresh, "FULL_BUILD_START_YEAR", 2024)
     monkeypatch.setattr(csv_source, "MAX_CSV_BYTES", 10)
@@ -1050,6 +1164,93 @@ def test_csv_old_data_kept_as_stale_when_file_breaks(tmp_path, monkeypatch):
         conn.close()
 
 
+def test_csv_over_half_bad_is_stale_or_no_data(tmp_path, monkeypatch):
+    # more than half of the values bad: with older data the source is stale
+    # and the old values stay; without older data it is no_data
+    monkeypatch.setattr(refresh, "FULL_BUILD_START_YEAR", 2024)
+    feeds = build_feeds({2024: ["CVE-2024-0001"]})
+    bad_csv = (
+        "cve,Cost:number\n"
+        "CVE-2024-0001,10\n"   # one good value
+        "CVE-2024-0002,abc\n"  # three bad ones
+        "CVE-2024-0003,def\n"
+        "CVE-2024-0004,ghi\n"
+    )
+
+    # older data for cost.csv
+    write_csv(
+        tmp_path, "cost.csv",
+        "cve,Cost:number\nCVE-2024-0001,10\nCVE-2024-0009,90\n",
+    )
+    refresh.refresh(tmp_path, session=feeds.build())
+
+    # cost.csv now breaks; rates.csv is a new source that breaks too
+    write_csv(tmp_path, "cost.csv", bad_csv)
+    write_csv(tmp_path, "rates.csv", bad_csv)
+    refresh.refresh(tmp_path, session=feeds.build())  # succeeds
+
+    conn = store.open_read(current_db(tmp_path))
+    try:
+        # with older data: stale, the old values stay
+        cost = source_row(conn, "csv_cost")
+        assert cost["status"] == "stale"
+        assert "more than half" in cost["error"]
+        nums = metric_nums(conn, "csv_cost")
+        found = store.lookup_extra_values(
+            conn, ["CVE-2024-0001", "CVE-2024-0009"], nums.values()
+        )
+        assert found["CVE-2024-0001"][nums["cost"]] == 10
+        assert found["CVE-2024-0009"][nums["cost"]] == 90
+        # without older data: no_data
+        rates = source_row(conn, "csv_rates")
+        assert rates["status"] == "no_data"
+        assert "more than half" in rates["error"]
+    finally:
+        conn.close()
+
+
+def test_csv_breaking_mid_file_keeps_exactly_old_values(tmp_path, monkeypatch):
+    # the file breaks after more than one insert batch: the savepoint
+    # rollback keeps exactly the old values, none of the inserted ones.
+    # 5000 good rows then bad bytes: the bad byte surfaces after about
+    # 4800 rows were read, so four insert batches of 1000 are in before it.
+    monkeypatch.setattr(refresh, "FULL_BUILD_START_YEAR", 2024)
+    feeds = build_feeds({2024: ["CVE-2024-0001"]})
+    write_csv(
+        tmp_path, "owners.csv",
+        "cve,Owner\n"
+        "CVE-2024-0001,Alpha\n"
+        "CVE-2024-0002,Beta\n"
+        "CVE-2024-0003,Gamma\n",
+    )
+    refresh.refresh(tmp_path, session=feeds.build())
+
+    lines = ["cve,Owner\n"]
+    lines += [f"CVE-2024-{i:04d},Owner{i}\n" for i in range(100, 5100)]
+    data = "".join(lines).encode("utf-8") + b"\xff\xfe\x00truncated"
+    (tmp_path / "custom" / "owners.csv").write_bytes(data)
+    refresh.refresh(tmp_path, session=feeds.build())  # succeeds
+
+    conn = store.open_read(current_db(tmp_path))
+    try:
+        row = source_row(conn, "csv_owners")
+        assert row["status"] == "stale"
+        # exactly the three old values, none of the inserted ones
+        cves = [
+            r[0] for r in conn.execute("SELECT DISTINCT cve FROM source_values")
+        ]
+        assert sorted(cves) == [
+            "CVE-2024-0001", "CVE-2024-0002", "CVE-2024-0003",
+        ]
+        nums = metric_nums(conn, "csv_owners")
+        found = store.lookup_extra_values(conn, sorted(cves), nums.values())
+        assert found["CVE-2024-0001"][nums["owner"]] == "Alpha"
+        assert found["CVE-2024-0002"][nums["owner"]] == "Beta"
+        assert found["CVE-2024-0003"][nums["owner"]] == "Gamma"
+    finally:
+        conn.close()
+
+
 def test_two_csv_files_may_cover_the_same_cves(tmp_path, monkeypatch):
     # cost.csv and owner.csv for the same CVEs is the normal case: both
     # sources are ok and both values come back
@@ -1112,6 +1313,293 @@ def test_removed_csv_file_removes_its_source(tmp_path, monkeypatch):
         assert count_table(conn, "sources") == 0
         assert count_table(conn, "source_values") == 0
         assert count_table(conn, "source_metrics") == 0
+    finally:
+        conn.close()
+
+
+def test_csv_header_only_is_no_data(tmp_path, monkeypatch):
+    # a file with a header and no data rows is no_data with a reason
+    monkeypatch.setattr(refresh, "FULL_BUILD_START_YEAR", 2024)
+    write_csv(tmp_path, "owners.csv", "cve,Owner\n")
+    feeds = build_feeds({2024: ["CVE-2024-0001"]})
+    refresh.refresh(tmp_path, session=feeds.build())
+
+    conn = store.open_read(current_db(tmp_path))
+    try:
+        row = source_row(conn, "csv_owners")
+        assert row["status"] == "no_data"
+        assert row["error"] == "file has no rows"
+    finally:
+        conn.close()
+
+
+def test_csv_header_only_with_old_data_is_stale(tmp_path, monkeypatch):
+    # the same file with older values keeps them as stale
+    monkeypatch.setattr(refresh, "FULL_BUILD_START_YEAR", 2024)
+    feeds = build_feeds({2024: ["CVE-2024-0001"]})
+    write_csv(tmp_path, "owners.csv", "cve,Owner\nCVE-2024-0001,Acme\n")
+    refresh.refresh(tmp_path, session=feeds.build())
+
+    write_csv(tmp_path, "owners.csv", "cve,Owner\n")  # now header only
+    refresh.refresh(tmp_path, session=feeds.build())
+
+    conn = store.open_read(current_db(tmp_path))
+    try:
+        row = source_row(conn, "csv_owners")
+        assert row["status"] == "stale"
+        assert row["error"] == "file has no rows"
+        nums = metric_nums(conn, "csv_owners")
+        found = store.lookup_extra_values(conn, ["CVE-2024-0001"], nums.values())
+        assert found["CVE-2024-0001"][nums["owner"]] == "Acme"
+    finally:
+        conn.close()
+
+
+def test_csv_every_row_an_invalid_cve_id_is_no_data(tmp_path, monkeypatch):
+    monkeypatch.setattr(refresh, "FULL_BUILD_START_YEAR", 2024)
+    write_csv(tmp_path, "owners.csv", "cve,Owner\nnot-a-cve,Acme\n")
+    feeds = build_feeds({2024: ["CVE-2024-0001"]})
+    refresh.refresh(tmp_path, session=feeds.build())
+
+    conn = store.open_read(current_db(tmp_path))
+    try:
+        row = source_row(conn, "csv_owners")
+        assert row["status"] == "no_data"
+        assert row["error"] == "no valid CVE id"
+    finally:
+        conn.close()
+
+
+def test_csv_outside_the_custom_folder_is_no_data(tmp_path, monkeypatch):
+    # a link out of custom/ is not opened; resolve is patched because
+    # Windows may not allow creating symlinks
+    monkeypatch.setattr(refresh, "FULL_BUILD_START_YEAR", 2024)
+    custom = tmp_path / "custom"
+    custom.mkdir()
+    (custom / "owners.csv").write_bytes(b"cve,Owner\nCVE-2024-0001,Acme\n")
+    feeds = build_feeds({2024: ["CVE-2024-0001"]})
+    real_resolve = Path.resolve
+
+    def fake_resolve(self, *args, **kwargs):
+        if self.name == "owners.csv":
+            return tmp_path / "elsewhere" / "owners.csv"
+        return real_resolve(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "resolve", fake_resolve)
+    refresh.refresh(tmp_path, session=feeds.build())
+
+    conn = store.open_read(current_db(tmp_path))
+    try:
+        row = source_row(conn, "csv_owners")
+        assert row["status"] == "no_data"
+        assert row["error"] == "file is outside the custom folder"
+    finally:
+        conn.close()
+
+
+# ---------------------------------------------------------------- skipped counts and not_loaded
+
+
+def test_rows_plugin_stores_skipped_counts(tmp_path, monkeypatch, mod):
+    # 9 good values, 1 bad value, 1 bad id: the counts land in the meta
+    # table and show in GET /sources as "skipped"
+    monkeypatch.setattr(refresh, "FULL_BUILD_START_YEAR", 2024)
+    mod("tpmod_rows_mixed", rows_code(0, good=9, bad=1))
+    monkeypatch.setenv("THREAT_PLUGINS", "tpmod_rows_mixed:RowsTest")
+    feeds = build_feeds({2024: ["CVE-2024-0001"]})
+    refresh.refresh(tmp_path, session=feeds.build())
+
+    conn = store.open_read(current_db(tmp_path))
+    try:
+        meta = store.get_meta(conn)
+        assert json.loads(meta["plugin_rowp_skipped"]) == {
+            "values": 1, "ids": 1,
+        }
+    finally:
+        conn.close()
+
+
+def test_csv_stores_skipped_counts(tmp_path, monkeypatch):
+    monkeypatch.setattr(refresh, "FULL_BUILD_START_YEAR", 2024)
+    write_csv(
+        tmp_path, "owners.csv",
+        "cve,Count:number,Owner\n"
+        "CVE-2024-0001,abc,Acme\n"  # one bad value
+        "CVE-2024-0002,5,Globex\n",
+    )
+    feeds = build_feeds({2024: ["CVE-2024-0001", "CVE-2024-0002"]})
+    refresh.refresh(tmp_path, session=feeds.build())
+
+    conn = store.open_read(current_db(tmp_path))
+    try:
+        meta = store.get_meta(conn)
+        assert json.loads(meta["plugin_csv_owners_skipped"]) == {
+            "values": 1, "ids": 0,
+        }
+    finally:
+        conn.close()
+
+
+def test_nvd_values_plugin_has_no_skipped_counts(tmp_path, monkeypatch, mod):
+    # plugins that read the NVD feeds have no skipped count
+    monkeypatch.setattr(refresh, "FULL_BUILD_START_YEAR", 2024)
+    mod("tpmod_nvd_ok", NVD_OK_CODE)
+    monkeypatch.setenv("THREAT_PLUGINS", "tpmod_nvd_ok:NvdTest")
+    feeds = build_feeds({2024: ["CVE-2024-0001"]})
+    refresh.refresh(tmp_path, session=feeds.build())
+
+    conn = store.open_read(current_db(tmp_path))
+    try:
+        assert "plugin_nvdtest_skipped" not in store.get_meta(conn)
+    finally:
+        conn.close()
+
+
+def test_failed_update_keeps_the_last_good_skipped(tmp_path, monkeypatch, mod):
+    monkeypatch.setattr(refresh, "FULL_BUILD_START_YEAR", 2024)
+    mod("tpmod_rows_mixed", rows_code(0, good=9, bad=1))
+    monkeypatch.setenv("THREAT_PLUGINS", "tpmod_rows_mixed:RowsTest")
+    feeds = build_feeds({2024: ["CVE-2024-0001"]})
+    refresh.refresh(tmp_path, session=feeds.build())  # skipped 1 value, 1 id
+
+    # the plugin now fails in the middle: the last good count stays
+    mod("tpmod_rows_fail", rows_code(5, fail_at=2))
+    monkeypatch.setenv("THREAT_PLUGINS", "tpmod_rows_fail:RowsTest")
+    refresh.refresh(tmp_path, session=feeds.build())
+
+    conn = store.open_read(current_db(tmp_path))
+    try:
+        assert json.loads(store.get_meta(conn)["plugin_rowp_skipped"]) == {
+            "values": 1, "ids": 1,
+        }
+        assert source_row(conn, "rowp")["status"] == "stale"
+    finally:
+        conn.close()
+
+
+def test_removed_source_takes_its_skipped_key(tmp_path, monkeypatch):
+    monkeypatch.setattr(refresh, "FULL_BUILD_START_YEAR", 2024)
+    feeds = build_feeds({2024: ["CVE-2024-0001"]})
+    path = write_csv(
+        tmp_path, "owners.csv",
+        "cve,Count:number\nCVE-2024-0001,abc\nCVE-2024-0002,5\n",
+    )
+    refresh.refresh(tmp_path, session=feeds.build())
+    conn = store.open_read(current_db(tmp_path))
+    try:
+        assert "plugin_csv_owners_skipped" in store.get_meta(conn)
+    finally:
+        conn.close()
+
+    path.unlink()
+    refresh.refresh(tmp_path, session=feeds.build())
+    conn = store.open_read(current_db(tmp_path))
+    try:
+        assert "plugin_csv_owners_skipped" not in store.get_meta(conn)
+    finally:
+        conn.close()
+
+
+def test_skipped_key_carried_over_in_a_full_build(tmp_path, monkeypatch):
+    # a full (not fast) build seeds the skipped count of the sources it
+    # knows; here the file then fails, so the carried count is what shows
+    monkeypatch.setattr(refresh, "FULL_BUILD_START_YEAR", 2024)
+    feeds = build_feeds({2024: ["CVE-2024-0001"]})
+    write_csv(
+        tmp_path, "owners.csv",
+        "cve,Count:number\nCVE-2024-0001,abc\nCVE-2024-0002,5\n",
+    )
+    refresh.refresh(tmp_path, session=feeds.build())  # skipped values=1
+
+    # age the schema_version so the next refresh is a full build, and break
+    # the file (no valid CVE id) so its update fails and keeps the old data
+    conn = sqlite3.connect(str(current_db(tmp_path)))
+    conn.execute("UPDATE meta SET value = '1' WHERE key = 'schema_version'")
+    conn.commit()
+    conn.close()
+    write_csv(tmp_path, "owners.csv", "cve,Count:number\nbroken\n")
+    refresh.refresh(tmp_path, session=feeds.build())  # full build, succeeds
+
+    conn = store.open_read(current_db(tmp_path))
+    try:
+        row = source_row(conn, "csv_owners")
+        assert row["status"] == "stale"  # the older value is kept
+        # the skipped count carried over from the previous build
+        assert json.loads(
+            store.get_meta(conn)["plugin_csv_owners_skipped"]
+        ) == {"values": 1, "ids": 0}
+    finally:
+        conn.close()
+
+
+def test_not_loaded_counts_the_plugins_that_could_not_load(tmp_path, monkeypatch):
+    monkeypatch.setattr(refresh, "FULL_BUILD_START_YEAR", 2024)
+    feeds = build_feeds({2024: ["CVE-2024-0001"]})
+    monkeypatch.setenv(
+        "THREAT_PLUGINS", "tpmod_never_written:Missing,also_missing:Nope"
+    )
+    refresh.refresh(tmp_path, session=feeds.build())  # succeeds
+
+    conn = store.open_read(current_db(tmp_path))
+    try:
+        assert store.get_meta(conn)["plugins_not_loaded"] == "2"
+    finally:
+        conn.close()
+
+
+def test_not_loaded_is_zero_when_everything_loads(tmp_path, monkeypatch, mod):
+    monkeypatch.setattr(refresh, "FULL_BUILD_START_YEAR", 2024)
+    mod("tpmod_rows_one", ROWS_ONE_METRIC_CODE)
+    monkeypatch.setenv("THREAT_PLUGINS", "tpmod_rows_one:RowsTest")
+    feeds = build_feeds({2024: ["CVE-2024-0001"]})
+    refresh.refresh(tmp_path, session=feeds.build())
+
+    conn = store.open_read(current_db(tmp_path))
+    try:
+        assert store.get_meta(conn)["plugins_not_loaded"] == "0"
+    finally:
+        conn.close()
+
+
+ROWS_CRASH_CODE = """
+import cve_prioritizer_serve.plugins as plugins
+
+
+class RowsTest(plugins.Plugin):
+    id = "rowp"
+    name = "Rows test"
+    metrics = (plugins.Metric("count", "Count", "number"),)
+
+    def rows(self, ctx):
+        # a data file that is not there: the crash an administrator must
+        # be able to read in the log
+        with open("definitely_missing_file.txt", encoding="utf-8") as handle:
+            for line in handle:
+                yield "CVE-2024-0001", {"count": 1}
+"""
+
+
+def test_plugin_crash_logs_a_traceback(tmp_path, monkeypatch, mod):
+    monkeypatch.setattr(refresh, "FULL_BUILD_START_YEAR", 2024)
+    mod("tpmod_crash", ROWS_CRASH_CODE)
+    monkeypatch.setenv("THREAT_PLUGINS", "tpmod_crash:RowsTest")
+    feeds = build_feeds({2024: ["CVE-2024-0001"]})
+    lines = []
+    refresh.refresh(tmp_path, session=feeds.build(), log=lines.append)  # goes on
+
+    joined = "\n".join(lines)
+    assert "FileNotFoundError" in joined  # the crash is named
+    assert "Traceback" in joined  # and the full traceback is in the log
+    assert "definitely_missing_file.txt" in joined  # with the file name
+
+    # the /sources error text stays short: the type name, never the traceback
+    conn = store.open_read(current_db(tmp_path))
+    try:
+        row = source_row(conn, "rowp")
+        assert row["status"] == "no_data"  # no prior values
+        assert row["error"] == "FileNotFoundError in rowp"
+        assert "Traceback" not in row["error"]
+        assert "\\" not in row["error"] and "/" not in row["error"]
     finally:
         conn.close()
 
@@ -1247,6 +1735,72 @@ def test_unexpected_flush_error_marks_only_that_plugin(tmp_path, monkeypatch, mo
         rows = source_row(conn, "rowp")
         assert rows["status"] == "ok"  # the other plugin is untouched
         assert rows["cves"] == 5
+    finally:
+        conn.close()
+
+
+def test_flush_nvd_year_fails_after_writing_keeps_old_values(tmp_path, monkeypatch, mod):
+    # the real _flush_nvd_year writes a first batch of values, then fails on
+    # the second: the savepoint rollback keeps the old values, the new year
+    # hash is not stored, and the next refresh works the year out again
+    monkeypatch.setattr(refresh, "FULL_BUILD_START_YEAR", 2024)
+    mod("tpmod_nvd_ok", NVD_OK_CODE)
+    monkeypatch.setenv("THREAT_PLUGINS", "tpmod_nvd_ok:NvdTest")
+    feeds = build_feeds({2024: ["CVE-2024-0001"]})
+    refresh.refresh(tmp_path, session=feeds.build())  # old value + hash
+
+    # a connection proxy whose second source_values batch raises, once; the
+    # real _flush_nvd_year runs against it, so the first batch is really
+    # written before the failure
+    real_flush = runner._flush_nvd_year
+    state = {"sv_calls": 0, "done": False}
+
+    class FailingConn:
+        def __init__(self, conn):
+            self._conn = conn
+
+        def executemany(self, sql, *args, **kwargs):
+            if "source_values" in sql and not state["done"]:
+                state["sv_calls"] += 1
+                if state["sv_calls"] >= 2:
+                    state["done"] = True
+                    raise RuntimeError("flush fails after the first batch")
+            return self._conn.executemany(sql, *args, **kwargs)
+
+        def __getattr__(self, name):
+            return getattr(self._conn, name)
+
+    def failing_flush(conn, plugin_state, rows, year, stored_sha, log):
+        return real_flush(FailingConn(conn), plugin_state, rows, year,
+                          stored_sha, log)
+
+    monkeypatch.setattr(runner, "_flush_nvd_year", failing_flush)
+
+    # more than one insert batch in the flush: 1201 CVEs, batches of 1000
+    many = ["CVE-2024-0001"] + [f"CVE-2024-{i:04d}" for i in range(100, 1300)]
+    feeds.years[2024] = many
+    refresh.refresh(tmp_path, session=feeds.build())  # succeeds, plugin stale
+
+    conn = store.open_read(current_db(tmp_path))
+    try:
+        row = source_row(conn, "nvdtest")
+        assert row["status"] == "stale"
+        assert "RuntimeError" in row["error"]
+        # the old value stayed; the written batch was rolled back
+        assert plugin_values(conn, "nvdtest") == {"CVE-2024-0001": 13}
+        # the new year hash was not stored (the old one no longer matches)
+        meta = store.get_meta(conn)
+        assert meta["plugin_nvdtest_sha_2024"] != meta["nvd_sha_2024"]
+    finally:
+        conn.close()
+
+    # the next refresh works the year out again and succeeds
+    refresh.refresh(tmp_path, session=feeds.build())
+    conn = store.open_read(current_db(tmp_path))
+    try:
+        assert source_row(conn, "nvdtest")["status"] == "ok"
+        meta = store.get_meta(conn)
+        assert meta["plugin_nvdtest_sha_2024"] == meta["nvd_sha_2024"]
     finally:
         conn.close()
 

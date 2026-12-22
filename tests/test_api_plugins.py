@@ -104,20 +104,22 @@ def test_sources_shape(plugin_client):
     response = plugin_client.get("/api/v1/sources")
     assert response.status_code == 200
     body = response.json()
-    assert set(body) == {"sources"}
+    assert set(body) == {"sources", "not_loaded"}
+    assert body["not_loaded"] == 0  # the snapshot has no not_loaded key
     sources = body["sources"]
     # built-in sources first, then plugins by id
     assert [s["id"] for s in sources] == ["nvd", "epss", "kev", "nvd_extra"]
     nvd = sources[0]
     assert set(nvd) == {
         "id", "name", "description", "url", "licence", "builtin", "status",
-        "updated_at", "cves", "error", "metrics",
+        "updated_at", "cves", "error", "skipped", "metrics",
     }
     assert nvd["builtin"] is True
     assert nvd["status"] == "ok"
     assert nvd["updated_at"] == BUILT_AT
     assert nvd["cves"] == 2  # the row count of the snapshot
     assert nvd["error"] is None
+    assert nvd["skipped"] is None  # built-in sources have no skipped count
     metric_ids = [m["id"] for m in nvd["metrics"]]
     assert metric_ids == ["cvss.score", "published"]
     for metric in nvd["metrics"]:
@@ -150,6 +152,8 @@ def test_sources_shape(plugin_client):
     assert extra["updated_at"] == BUILT_AT
     assert extra["cves"] == 1
     assert extra["error"] is None
+    # nvd_extra reads the NVD feeds: no skipped count before a first update
+    assert extra["skipped"] is None
     # the manifest carries the THREAT_PLUGINS spec; the answer must not
     assert "spec" not in extra
     assert set(extra["metrics"][0]) == {
@@ -215,6 +219,48 @@ def test_sources_counts_computed_once_per_snapshot(plugin_data_dir, monkeypatch)
     for _ in range(3):
         assert client.get("/api/v1/sources").status_code == 200
     assert len(calls) == 1
+
+
+def test_sources_skipped_counts_and_not_loaded(tmp_path):
+    # a CSV source carries its skipped counts; not_loaded is a top-level count
+    db = tmp_path / "threat-20261222T000000Z.db"
+    conn = store.connect_new(db)
+    store.insert_cves(conn, [{
+        "id": "CVE-2021-44228", "feed_year": 2021, "status": "ok",
+        "published": None, "modified": None, "vendor": None, "product": None,
+        "description": None, "metrics": None, "kev_added": None,
+    }])
+    cost_nums = store.register_source_metrics(conn, "csv_cost", ["cost"])
+    store.set_source_row(
+        conn, "csv_cost",
+        json.dumps({"id": "csv_cost", "name": "cost", "description": "",
+                    "url": None, "licence": "", "version": 1,
+                    "metrics": [{"id": "cost", "label": "Cost", "type": "number",
+                                 "help": "", "scale": "linear", "values": []}]}),
+        1, "ok", BUILT_AT, 1, None,
+    )
+    conn.execute(
+        "INSERT OR REPLACE INTO source_values (cve, metric, value) "
+        "VALUES (?,?,?)",
+        ("CVE-2021-44228", cost_nums["cost"], 5),
+    )
+    store.set_meta_many(conn, {
+        "built_at": BUILT_AT, "cve_count": "1",
+        "schema_version": store.SCHEMA_VERSION, "partial": "false",
+        "plugin_csv_cost_skipped": '{"values": 2, "ids": 1}',
+        "plugins_not_loaded": "3",
+    })
+    conn.close()
+    (tmp_path / "current.txt").write_text(db.name, encoding="utf-8")
+
+    client = TestClient(api.create_app(make_settings(tmp_path)))
+    response = client.get("/api/v1/sources")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["not_loaded"] == 3
+    by_id = {s["id"]: s for s in body["sources"]}
+    assert by_id["csv_cost"]["skipped"] == {"values": 2, "ids": 1}
+    assert by_id["nvd"]["skipped"] is None  # built-in source
 
 
 # ---------------------------------------------------------------- score metrics
@@ -427,6 +473,68 @@ def test_cve_detail_extra_empty_when_nothing_known(plugin_client):
     # an unknown id is still 404
     response = plugin_client.get("/api/v1/cves/CVE-2099-00001")
     assert response.status_code == 404
+
+
+def test_flags_leave_as_json_true_and_false(tmp_path):
+    # a flag metric, one CVE true and one false: the answers must carry the
+    # JSON literals true and false on the response text, never 1 and 0
+    # (in Python 1 == True, so a dict comparison would not catch it)
+    db = tmp_path / "threat-20261222T000000Z.db"
+    conn = store.connect_new(db)
+    store.insert_cves(conn, [
+        {"id": "CVE-2021-44228", "feed_year": 2021, "status": "ok",
+         "published": None, "modified": None, "vendor": None, "product": None,
+         "description": None, "metrics": None, "kev_added": None},
+        {"id": "CVE-2020-00001", "feed_year": 2020, "status": "ok",
+         "published": None, "modified": None, "vendor": None, "product": None,
+         "description": None, "metrics": None, "kev_added": None},
+    ])
+    nums = store.register_source_metrics(conn, "nvd_extra", ["exploit_link"])
+    store.set_source_row(
+        conn, "nvd_extra",
+        json.dumps({"id": "nvd_extra", "name": "CISA", "description": "",
+                    "url": None, "licence": "", "version": 1,
+                    "metrics": [{"id": "exploit_link", "label": "Exploit link",
+                                 "type": "flag", "help": "", "scale": None,
+                                 "values": []}]}),
+        1, "ok", BUILT_AT, 2, None,
+    )
+    conn.execute(
+        "INSERT OR REPLACE INTO source_values (cve, metric, value) "
+        "VALUES (?,?,?)",
+        ("CVE-2021-44228", nums["exploit_link"], 1),
+    )
+    conn.execute(
+        "INSERT OR REPLACE INTO source_values (cve, metric, value) "
+        "VALUES (?,?,?)",
+        ("CVE-2020-00001", nums["exploit_link"], 0),
+    )
+    store.set_meta_many(conn, {"built_at": BUILT_AT, "cve_count": "2",
+                               "schema_version": store.SCHEMA_VERSION,
+                               "partial": "false"})
+    conn.close()
+    (tmp_path / "current.txt").write_text(db.name, encoding="utf-8")
+
+    client = TestClient(api.create_app(make_settings(tmp_path)))
+
+    # /score: the flag leaves as true and false in the answer text
+    response = client.post(
+        "/api/v1/score",
+        json={"cves": ["CVE-2021-44228", "CVE-2020-00001"],
+              "metrics": ["nvd_extra.exploit_link"]},
+    )
+    assert response.status_code == 200
+    text = response.text
+    assert '"nvd_extra.exploit_link":true' in text
+    assert '"nvd_extra.exploit_link":false' in text
+    assert '"nvd_extra.exploit_link":1' not in text
+    assert '"nvd_extra.exploit_link":0' not in text
+
+    # /cves/{id}: true for one CVE, false for the other
+    assert '"nvd_extra.exploit_link":true' in client.get(
+        "/api/v1/cves/CVE-2021-44228").text
+    assert '"nvd_extra.exploit_link":false' in client.get(
+        "/api/v1/cves/CVE-2020-00001").text
 
 
 # ---------------------------------------------------------------- no plugin code

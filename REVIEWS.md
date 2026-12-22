@@ -48,9 +48,25 @@ Tried without a finding: `ctx.download` is https-only, size-capped and lands in 
 | Low | A metric a plugin no longer has left its rows in `source_values`, and SQLite can give that number to another metric later | Fixed: `delete_source_metrics_except` deletes the values of the dropped metrics first, in the store function itself |
 | Low | A source that never had data turned from `no_data` to `stale` at the second failure | Fixed: `stale` only when there are values |
 
+### Independent review of the data plugins
+
+| Severity | Finding | Result |
+|---|---|---|
+| Medium | The CSV error messages did not lead an Excel user to the repair: a semicolon export was told "first column must be cve" and a Windows-1252 file "file cannot be read" | Fixed: the separator (comma, semicolon, tab) is chosen from the header line; none fitting gives "first column must be cve (separator: comma, semicolon or tab)"; a non-UTF-8 file gives `file is not UTF-8 (in Excel save as "CSV UTF-8")`; a semicolon file takes a decimal comma; dates stay YYYY-MM-DD; the README is updated |
+| Medium | Invalid CSV cells were dropped silently and the API could not tell them from an empty cell | Fixed: `GET /sources` shows `skipped` `{"values", "ids"}` for each CSV and rows source, kept in the meta table, carried over in a full build and deleted with the source; a failed update keeps the last good count; the README says bad cells are counted as `skipped` |
+| Medium | With `--auto-refresh` the refresh log lines were lost: `_auto_refresh_loop` called `refresh()` without a log | Fixed: the loop passes a log that writes to the module logger and the server start shows the INFO lines on the console; checked by starting the server on a temporary data folder with a patched refresh |
+| Medium | The data-safety guards had no effective regression tests: five deliberate breaks left all tests passing | Fixed: a test for each gap (rows, nvd year and CSV over-half-bad, a CSV breaking mid-file after more than one batch, a flush failing after writing, flag `true`/`false`); each was seen failing by breaking the code by hand and then restored |
+| Low | A crashing plugin left only the exception type name; no traceback anywhere | Fixed: the traceback goes to the refresh log (rows, `nvd_values` and the flush); the `/sources` error text stays short; the README notes the log may hold values from the plugin's data |
+| Low | The README example never said where `owners.txt` lives | Fixed: one sentence: it is opened relative to the folder the server or the refresh was started from |
+| Low | A header-only CSV became an `ok` source with zero values | Fixed: "file has no rows" (`no_data`, or `stale` with older values); a file whose every row has an invalid CVE id gets "no valid CVE id" |
+| Low | No containment check in `custom/`: a linked file from outside was served | Fixed: a `*.csv` whose `resolve()` leaves `custom/` is refused, "file is outside the custom folder", and not opened; a hard link cannot be recognised (README); tested with a patched `resolve` |
+| Low | An undocumented 128 KiB per-cell limit; one oversized cell failed the file with "file cannot be read" | Fixed: a cell over the CSV field limit gets "a cell is too long"; the README lists the cell limit |
+| Low | The contract's "flag leaves as true/false" was not test-enforced (in Python `1 == True`) | Fixed: a test checks the `/score` and `/cves/{id}` response text for the JSON literals `true` and `false`, never `1` and `0` |
+| Low | A hash-less feed whose cached file was replaced split the import from the plugin phase | Fixed: a feed without a hash always needs work, so the plugin works the year out again and its values follow the file; tested |
+
 ### Checks
 
-- 309 tests pass on Windows with Python 3.13 (the suite had 172 before this feature). The regression tests for the maintainer findings were written first and seen failing: 12 of them failed before the fixes (OverflowError, refused second CSV file, RefreshError on a damaged feed, removed source of an unimportable package plugin, 500 on a surrogate metric, leftover rows of a dropped metric, `no_data` turning `stale`).
+- 346 tests pass on Windows with Python 3.13 (the suite had 172 before this feature). The regression tests for the maintainer findings were written first and seen failing: 12 of them failed before the fixes (OverflowError, refused second CSV file, RefreshError on a damaged feed, removed source of an unimportable package plugin, 500 on a surrogate metric, leftover rows of a dropped metric, `no_data` turning `stale`). The tests behind the independent review's guard gaps were each seen failing by breaking the code by hand, then the code was put back.
 - The suite was 29 s because one test wrote 500 MB to exercise the download size cap; it patches the limit now (`--durations` showed it at 24.5 s of 31 s).
 - Real refresh with the existing cache (`THREAT_PLUGINS=nvd_extra,metasploit`): fast path, 0 re-imports, 450,712 CVEs in 36.2 s; build 445,001,728 → 493,486,080 bytes.
 - Metric shares of the 450,712 CVEs: network 94.22%, weakness 81.42%, exploitation/automatable/impact 53.87% each, patch_link 21.91%, exploit_link 19.74%, metasploit.modules 0.72% (3,239 CVEs).

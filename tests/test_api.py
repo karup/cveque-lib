@@ -623,7 +623,7 @@ def test_auto_refresh_loop_refreshes_when_needed(data_dir):
         calls.append("check")
         return True
 
-    def fake_refresh(_dir):
+    def fake_refresh(_dir, log=None):
         calls.append("refresh")
         raise RuntimeError("feed unavailable")
 
@@ -635,6 +635,39 @@ def test_auto_refresh_loop_refreshes_when_needed(data_dir):
     assert calls == ["check", "refresh"]
     assert app.state.refreshing is False
     assert app.state.last_refresh_error == "Refresh failed"
+
+
+def test_auto_refresh_loop_passes_a_log_to_refresh(data_dir, caplog):
+    # the refresh log lines must reach the module logger, not be dropped
+    import logging
+
+    app = api.create_app(make_settings(data_dir, auto_refresh=False))
+    received = {}
+
+    class StopLoop(Exception):
+        pass
+
+    def fake_sleep(_seconds):
+        raise StopLoop()
+
+    def fake_refresh(_dir, log=None):
+        received["log"] = log
+        if log is not None:
+            log("feed 2024: 5 cves imported")
+
+    caplog.set_level(logging.INFO)
+    with pytest.raises(StopLoop):
+        api._auto_refresh_loop(
+            app, app.state.settings,
+            sleep=fake_sleep, check=lambda _dir: True, do_refresh=fake_refresh,
+        )
+    assert received["log"] is not None  # a log was passed
+    assert any(
+        record.name == "cve_prioritizer_serve.api"
+        and record.levelno == logging.INFO
+        and "feed 2024" in record.getMessage()
+        for record in caplog.records
+    )  # and it writes to the module logger at INFO
 
 
 def test_error_sentence_mapping():
@@ -664,7 +697,7 @@ def test_refresh_error_never_leaks_raw_text(data_dir):
     def fake_sleep(_seconds):
         raise StopLoop()
 
-    def do_refresh(_dir):
+    def do_refresh(_dir, log=None):
         raise RuntimeError("feed unavailable at C:\\secret\\path\\x.db")
 
     with pytest.raises(StopLoop):
@@ -691,7 +724,7 @@ def test_loop_rechecks_every_hour(data_dir):
         api._auto_refresh_loop(
             app, app.state.settings,
             sleep=fake_sleep, check=lambda _dir: False,
-            do_refresh=lambda _dir: None,
+            do_refresh=lambda _dir, log=None: None,
         )
     assert slept == [3600]  # every hour, not every 24 h
 
@@ -706,7 +739,7 @@ def test_loop_retries_sooner_without_data(tmp_path):
         slept.append(seconds)
         raise StopLoop()
 
-    def failing_refresh(_dir):
+    def failing_refresh(_dir, log=None):
         raise RuntimeError("feed unavailable")
 
     app = api.create_app(make_settings(tmp_path, auto_refresh=False))

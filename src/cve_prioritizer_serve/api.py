@@ -223,14 +223,19 @@ def _auto_refresh_loop(app, settings, *, sleep=time.sleep,
     every hour (needs_refresh decides whether work is due), or every five
     minutes while there is no data to serve at all. Runs on a
     background thread; requests keep working meanwhile because readers
-    follow current.txt and the swap is atomic."""
+    follow current.txt and the swap is atomic. The refresh log goes to the
+    module logger, so with --auto-refresh the lines reach the server log
+    instead of being dropped."""
+    def log(message):
+        logger.info(message)
+
     while True:
         try:
             if check(settings.data_dir):
                 app.state.refreshing = True
                 app.state.last_refresh_error = None
                 try:
-                    do_refresh(settings.data_dir)
+                    do_refresh(settings.data_dir, log=log)
                 except Exception as exc:  # noqa: BLE001 - keep serving old data
                     logger.warning("refresh failed", exc_info=True)
                     app.state.last_refresh_error = _error_sentence(exc)

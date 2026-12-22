@@ -3,15 +3,17 @@
 No network: downloads go through the fake session from conftest.
 """
 
+import csv
 import importlib
 import sys
+from pathlib import Path
 
 import pytest
 from conftest import FakeSession
 
 from cve_prioritizer_serve import plugins, sources
 from cve_prioritizer_serve.plugins import Plugin, PluginContext, PluginError
-from cve_prioritizer_serve.plugins import clean_value, check_plugin
+from cve_prioritizer_serve.plugins import clean_value, check_plugin, csv_source
 
 
 # ---------------------------------------------------------------- helpers
@@ -572,3 +574,174 @@ def test_server_command_exits_2_on_bad_plugins_one_line(monkeypatch, capsys):
     lines = [line for line in err.splitlines() if line.strip()]
     assert len(lines) == 1
     assert "THREAT_PLUGINS" in lines[0]
+
+
+# ---------------------------------------------------------------- CSV parsing
+
+
+def csv_file(tmp_path, name, content):
+    custom = tmp_path / "custom"
+    custom.mkdir(exist_ok=True)
+    path = custom / name
+    data = content.encode("utf-8") if isinstance(content, str) else content
+    path.write_bytes(data)
+    return path
+
+
+UTF8_MESSAGE = 'file is not UTF-8 (in Excel save as "CSV UTF-8")'
+
+
+def test_csv_separator_chosen_from_the_header(tmp_path):
+    # comma, semicolon and tab all work; the first cell must be "cve"
+    for text, expected in [
+        ("cve,Owner\nCVE-2024-0001,Acme\n", {"owner": "Acme"}),
+        ("cve;Owner\nCVE-2024-0001;Acme\n", {"owner": "Acme"}),
+        ("cve\tOwner\nCVE-2024-0001\tAcme\n", {"owner": "Acme"}),
+    ]:
+        path = csv_file(tmp_path, "a.csv", text)
+        metrics, rows, stats = csv_source.parse_csv(path)
+        assert [m.id for m in metrics] == ["owner"]
+        assert list(rows) == [("CVE-2024-0001", expected)]
+        assert stats["rows"] == 1
+
+
+def test_csv_quoted_header_cell_still_works(tmp_path):
+    path = csv_file(tmp_path, "a.csv", '"cve",Owner\nCVE-2024-0001,Acme\n')
+    metrics, rows, stats = csv_source.parse_csv(path)
+    assert list(rows) == [("CVE-2024-0001", {"owner": "Acme"})]
+
+
+def test_csv_no_usable_separator_message(tmp_path):
+    # a space is no separator: the first column is not "cve" with one of
+    # comma, semicolon or tab
+    path = csv_file(tmp_path, "a.csv", "cve Owner\nCVE-2024-0001 Acme\n")
+    with pytest.raises(csv_source.CsvError) as exc:
+        csv_source.parse_csv(path)
+    assert str(exc.value) == (
+        "first column must be cve (separator: comma, semicolon or tab)"
+    )
+
+
+def test_csv_first_column_must_be_cve(tmp_path):
+    path = csv_file(tmp_path, "a.csv", "id,Owner\nCVE-2024-0001,Acme\n")
+    with pytest.raises(csv_source.CsvError) as exc:
+        csv_source.parse_csv(path)
+    assert "first column must be cve" in str(exc.value)
+
+
+def test_csv_decimal_comma_only_in_a_semicolon_file(tmp_path):
+    path = csv_file(
+        tmp_path, "a.csv",
+        "cve;Cost:number;Rate:percent\nCVE-2024-0001;1,5;0,5\n",
+    )
+    metrics, rows, stats = csv_source.parse_csv(path)
+    assert list(rows) == [("CVE-2024-0001", {"cost": 1.5, "rate": 0.5})]
+    assert stats["bad_values"] == 0
+
+
+def test_csv_decimal_comma_is_bad_in_a_comma_file(tmp_path):
+    # "1,5" quoted in a comma file stays a bad value (it could mean 1500)
+    path = csv_file(
+        tmp_path, "a.csv", 'cve,Cost:number\nCVE-2024-0001,"1,5"\n',
+    )
+    metrics, rows, stats = csv_source.parse_csv(path)
+    list(rows)
+    assert stats["bad_values"] == 1
+
+
+def test_csv_decimal_comma_is_bad_in_a_tab_file(tmp_path):
+    path = csv_file(
+        tmp_path, "a.csv", "cve\tCost:number\nCVE-2024-0001\t\"1,5\"\n",
+    )
+    metrics, rows, stats = csv_source.parse_csv(path)
+    list(rows)
+    assert stats["bad_values"] == 1
+
+
+def test_csv_european_thousands_form_is_bad(tmp_path):
+    # 1.234,5 is not a number even in a semicolon file
+    path = csv_file(
+        tmp_path, "a.csv", "cve;Cost:number\nCVE-2024-0001;1.234,5\n",
+    )
+    metrics, rows, stats = csv_source.parse_csv(path)
+    list(rows)
+    assert stats["bad_values"] == 1
+
+
+def test_csv_not_utf8_in_the_header(tmp_path):
+    path = csv_file(tmp_path, "a.csv", b"cve,\xff Owner\n")
+    with pytest.raises(csv_source.CsvError) as exc:
+        csv_source.parse_csv(path)
+    assert str(exc.value) == UTF8_MESSAGE
+
+
+def test_csv_not_utf8_in_the_middle(tmp_path):
+    # a valid header and many valid rows, then a bad byte: the file is not
+    # UTF-8 and the message names the encoding, wherever it surfaces
+    lines = ["cve,Owner\n"]
+    lines += [f"CVE-2024-{i:04d},Owner{i}\n" for i in range(600)]
+    data = "".join(lines).encode("utf-8") + b"CVE-2024-0999,\xff\n"
+    path = csv_file(tmp_path, "a.csv", data)
+    with pytest.raises(csv_source.CsvError) as exc:
+        metrics, rows, stats = csv_source.parse_csv(path)
+        list(rows)
+    assert str(exc.value) == UTF8_MESSAGE
+
+
+def test_csv_cell_over_the_limit(tmp_path):
+    limit = csv.field_size_limit()
+    path = csv_file(
+        tmp_path, "a.csv",
+        "cve,Owner\nCVE-2024-0001," + "x" * (limit + 1) + "\n",
+    )
+    metrics, rows, stats = csv_source.parse_csv(path)
+    with pytest.raises(csv_source.CsvError) as exc:
+        list(rows)
+    assert str(exc.value) == "a cell is too long"
+
+
+def test_csv_header_only_has_no_rows(tmp_path):
+    path = csv_file(tmp_path, "a.csv", "cve,Owner\n")
+    metrics, rows, stats = csv_source.parse_csv(path)
+    with pytest.raises(csv_source.CsvError) as exc:
+        list(rows)
+    assert str(exc.value) == "file has no rows"
+
+
+def test_csv_every_row_an_invalid_cve_id(tmp_path):
+    path = csv_file(
+        tmp_path, "a.csv", "cve,Owner\nnot-a-cve,Acme\nalso-bad,Globex\n",
+    )
+    metrics, rows, stats = csv_source.parse_csv(path)
+    with pytest.raises(csv_source.CsvError) as exc:
+        list(rows)
+    assert str(exc.value) == "no valid CVE id"
+
+
+def test_csv_file_outside_the_custom_folder_is_refused(tmp_path, monkeypatch):
+    # a link to a place outside custom/ is not opened; resolve is patched
+    # because Windows may not allow creating symlinks
+    custom = tmp_path / "custom"
+    custom.mkdir()
+    path = custom / "a.csv"
+    path.write_bytes(b"cve,Owner\nCVE-2024-0001,Acme\n")
+    real_resolve = Path.resolve
+
+    def fake_resolve(self, *args, **kwargs):
+        if self.name == "a.csv":
+            return tmp_path / "elsewhere" / "a.csv"
+        return real_resolve(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "resolve", fake_resolve)
+    with pytest.raises(csv_source.CsvError) as exc:
+        csv_source.parse_csv(path, custom_dir=custom)
+    assert str(exc.value) == "file is outside the custom folder"
+
+
+def test_csv_file_inside_the_custom_folder_is_kept(tmp_path):
+    custom = tmp_path / "custom"
+    custom.mkdir()
+    path = custom / "a.csv"
+    path.write_bytes(b"cve,Owner\nCVE-2024-0001,Acme\n")
+    metrics, rows, stats = csv_source.parse_csv(path, custom_dir=custom)
+    assert list(rows) == [("CVE-2024-0001", {"owner": "Acme"})]

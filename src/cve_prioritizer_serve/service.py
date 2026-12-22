@@ -280,7 +280,38 @@ def cve_detail(conn, cve_id, *, cvss_threshold, epss_threshold, cvss_version):
     return result
 
 
-def _plugin_source_entry(row):
+def _skipped_from_meta(meta, source_id):
+    """The skipped counts of one source as GET /sources shows them, or
+    None: built-in sources, plugins that read the NVD feeds and a source
+    before its first good update have no count."""
+    raw = meta.get(f"plugin_{source_id}_skipped")
+    if not raw:
+        return None
+    try:
+        data = json.loads(raw)
+    except (ValueError, TypeError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    values = data.get("values")
+    ids = data.get("ids")
+    if not isinstance(values, int) or isinstance(values, bool):
+        return None
+    if not isinstance(ids, int) or isinstance(ids, bool):
+        return None
+    return {"values": values, "ids": ids}
+
+
+def _not_loaded_from_meta(meta):
+    """How many configured plugins could not be loaded at the last refresh;
+    a snapshot without the key gives 0."""
+    try:
+        return int(meta.get("plugins_not_loaded"))
+    except (TypeError, ValueError):
+        return 0
+
+
+def _plugin_source_entry(row, skipped=None):
     """One plugin source from its stored manifest; the API reads only the
     database, never plugin code."""
     manifest = {}
@@ -321,12 +352,14 @@ def _plugin_source_entry(row):
         "updated_at": row["updated_at"],
         "cves": row["cves"] if row["cves"] is not None else 0,
         "error": row["error"],
+        "skipped": skipped,
         "metrics": metrics,
     }
 
 
 def sources_response(conn, *, built_at, counts):
     """The GET /sources body: built-in sources first, then plugins by id."""
+    meta = store.get_meta(conn)
     sources = []
     for entry in BUILTIN_SOURCES:
         sources.append({
@@ -340,6 +373,7 @@ def sources_response(conn, *, built_at, counts):
             "updated_at": built_at,
             "cves": counts[_BUILTIN_CVES_KEY[entry["id"]]],
             "error": None,
+            "skipped": None,
             "metrics": [
                 {
                     "id": metric["id"],
@@ -352,5 +386,8 @@ def sources_response(conn, *, built_at, counts):
                 for metric in entry["metrics"]
             ],
         })
-    sources.extend(_plugin_source_entry(row) for row in store.load_sources(conn))
-    return {"sources": sources}
+    for row in store.load_sources(conn):
+        sources.append(
+            _plugin_source_entry(row, _skipped_from_meta(meta, row["id"]))
+        )
+    return {"sources": sources, "not_loaded": _not_loaded_from_meta(meta)}

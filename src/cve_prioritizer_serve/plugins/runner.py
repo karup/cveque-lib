@@ -15,6 +15,7 @@ transaction.
 import gzip
 import json
 import sqlite3
+import traceback
 from contextlib import suppress
 from pathlib import Path
 
@@ -126,6 +127,31 @@ def _log_skips(log, source_id, bad_values, bad_ids):
         )
 
 
+def _set_skipped(conn, source_id, bad_values, bad_ids) -> None:
+    """Store the skipped counts of a good update in the meta table, the way
+    GET /sources shows them. The runner owns the transaction; this does not
+    commit. A failed update never reaches this, so the last good count stays.
+    """
+    conn.execute(
+        "INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)",
+        (
+            f"plugin_{source_id}_skipped",
+            json.dumps({"values": bad_values, "ids": bad_ids}),
+        ),
+    )
+
+
+def _log_traceback(log, source_id, exc) -> None:
+    """An unexpected plugin crash: its traceback goes to the refresh log so
+    an administrator can see the file and the line, while the /sources error
+    text stays short. Expected "unusable data" messages (PluginRunError,
+    CsvError) are already logged and get no traceback. A traceback can hold
+    values from the plugin's data, which the README warns about."""
+    if isinstance(exc, (PluginRunError, csv_source.CsvError)):
+        return
+    log(f"plugin {source_id} crashed:\n{traceback.format_exc()}")
+
+
 def _mark_failure(conn, source_id, manifest, version, exc, log) -> int:
     """After a rollback: the values stay as stale; a source without values
     is no_data, at the first failure and at every one after it."""
@@ -174,9 +200,10 @@ def _remove_source(conn, source_id, log) -> None:
     )
     conn.execute("DELETE FROM source_metrics WHERE source = ?", (source_id,))
     conn.execute("DELETE FROM sources WHERE id = ?", (source_id,))
-    prefix = f"plugin_{source_id}_sha_"
+    sha_prefix = f"plugin_{source_id}_sha_"
+    skipped_key = f"plugin_{source_id}_skipped"
     for key in [row[0] for row in conn.execute("SELECT key FROM meta")]:
-        if key.startswith(prefix):
+        if key.startswith(sha_prefix) or key == skipped_key:
             conn.execute("DELETE FROM meta WHERE key = ?", (key,))
 
 
@@ -214,7 +241,7 @@ def run_plugin_phase(conn, *, data_dir, cache_dir, prev_path,
             years_built=years_built, session=session, log=log,
             built_at=built_at, plugins=plugins, spec_by_id=spec_by_id,
             load_failed_specs=load_failed_specs,
-            csv_by_id=csv_by_id, csv_order=csv_order,
+            csv_by_id=csv_by_id, csv_order=csv_order, custom_dir=custom_dir,
         )
         conn.execute("COMMIT")
         return counts
@@ -228,7 +255,16 @@ def run_plugin_phase(conn, *, data_dir, cache_dir, prev_path,
 
 def _run_phase(conn, *, cache_dir, prev_path, years_built,
                session, log, built_at, plugins, spec_by_id,
-               load_failed_specs, csv_by_id, csv_order):
+               load_failed_specs, csv_by_id, csv_order, custom_dir):
+    # the number of configured plugins that could not be loaded; the specs
+    # and the reasons go to the log (resolve_specs already logged them),
+    # never into the API. Written on every refresh, so a fast build does not
+    # keep the previous count.
+    conn.execute(
+        "INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)",
+        ("plugins_not_loaded", str(len(load_failed_specs))),
+    )
+
     expected = {plugin.id for plugin in plugins} | set(csv_by_id)
 
     # 1. older data of the sources this refresh knows (a full build starts
@@ -276,7 +312,8 @@ def _run_phase(conn, *, cache_dir, prev_path, years_built,
     #    that was skipped above.
     for source_id in csv_order:
         counts[source_id] = _run_one_csv(
-            conn, source_id, csv_by_id[source_id], log=log, built_at=built_at,
+            conn, source_id, csv_by_id[source_id], log=log,
+            built_at=built_at, custom_dir=custom_dir,
         )
 
     # 6. sources no longer named: their rows, line and meta keys go
@@ -311,9 +348,10 @@ def _seed_previous(conn, prev_path, expected, failed_specs, log) -> None:
             prev_meta = store.get_meta(prev)
             for source_id in seed_ids:
                 store.seed_source_from(prev, conn, source_id)
-                prefix = f"plugin_{source_id}_sha_"
+                sha_prefix = f"plugin_{source_id}_sha_"
+                skipped_key = f"plugin_{source_id}_skipped"
                 for key, value in prev_meta.items():
-                    if key.startswith(prefix):
+                    if key.startswith(sha_prefix) or key == skipped_key:
                         conn.execute(
                             "INSERT OR REPLACE INTO meta (key, value) "
                             "VALUES (?, ?)",
@@ -348,6 +386,7 @@ def _run_rows_plugin(conn, plugin, spec, *, cache_dir, session, log,
         with suppress(sqlite3.Error):
             conn.execute(f'ROLLBACK TO "{savepoint}"')
             conn.execute(f'RELEASE "{savepoint}"')
+        _log_traceback(log, plugin_id, exc)
         return _mark_failure(
             conn, plugin_id, _plugin_manifest(plugin, spec), plugin.version,
             exc, log,
@@ -411,6 +450,7 @@ def _rows_plugin_work(conn, plugin, spec, *, cache_dir, session, log,
         conn, plugin_id, _plugin_manifest(plugin, spec), plugin.version,
         "ok", built_at, cves, None,
     )
+    _set_skipped(conn, plugin_id, bad, bad_ids)
     _log_skips(log, plugin_id, bad, bad_ids)
     return cves
 
@@ -516,6 +556,7 @@ def _run_nvd_plugins(conn, plugins, spec_by_id, *, cache_dir, session, log,
                 state.failed = True
                 state.error = exc
                 log(f"plugin {pid}: {type(exc).__name__} in year {year}")
+                _log_traceback(log, pid, exc)
 
     counts = {}
     for state in states.values():
@@ -553,6 +594,7 @@ def _compute_nvd_year(gz_path, active, year, log):
                     state.error = exc
                     log(f"plugin {state.pid}: {type(exc).__name__} "
                         f"in nvd_values, year {year}")
+                    _log_traceback(log, state.pid, exc)
                     continue
                 if not isinstance(values, dict):
                     values = {}
@@ -576,8 +618,12 @@ def _compute_nvd_year(gz_path, active, year, log):
 
 
 def _year_needs_work(state, year, meta, meta_sha) -> bool:
-    """True when this plugin has not yet worked out that feed year."""
+    """True when this plugin has not yet worked out that feed year. A feed
+    without a hash (meta_sha empty) always needs work: its cached file can
+    change without a trace, so the year is worked out again every time."""
     if state.reprocess_all:
+        return True
+    if not meta_sha:
         return True
     return meta.get(f"plugin_{state.pid}_sha_{year}") != meta_sha
 
@@ -651,12 +697,12 @@ def _finalize_nvd(conn, state, built_at, log) -> int:
 # ---------------------------------------------------------------- CSV sources
 
 
-def _run_one_csv(conn, source_id, path, *, log, built_at) -> int:
+def _run_one_csv(conn, source_id, path, *, log, built_at, custom_dir=None) -> int:
     savepoint = f"sp_{source_id}"
     conn.execute(f'SAVEPOINT "{savepoint}"')
     manifest = None
     try:
-        metrics, rows, stats = csv_source.parse_csv(path)
+        metrics, rows, stats = csv_source.parse_csv(path, custom_dir=custom_dir)
         manifest = json.dumps(
             {
                 "id": source_id,
@@ -716,6 +762,7 @@ def _run_one_csv(conn, source_id, path, *, log, built_at) -> int:
         store.set_source_row(
             conn, source_id, manifest, 1, "ok", built_at, cves, None
         )
+        _set_skipped(conn, source_id, bad_values, stats["bad_ids"])
         conn.execute(f'RELEASE "{savepoint}"')
         _log_skips(log, source_id, bad_values, stats["bad_ids"])
         return cves

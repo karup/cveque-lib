@@ -22,13 +22,18 @@ Where the data comes from and which metrics each source adds. Built-in sources f
       "url": "https://nvd.nist.gov" | null, "licence": "…", "builtin": false,
       "status": "ok" | "stale" | "no_data", "updated_at": "2026-12-21T08:15:10Z" | null,
       "cves": 212000, "error": null | "short safe text",
+      "skipped": {"values": 2, "ids": 0} | null,
       "metrics": [{"id": "nvd_extra.exploitation", "label": "Exploitation", "help": "…",
         "type": "category", "scale": null, "field": "extra",
-        "values": [{"value": "none", "label": "None known"}, …]}]}]}
+        "values": [{"value": "none", "label": "None known"}, …]}]}],
+     "not_loaded": 0}
 
 `type` is `number`, `percent` (0 to 1), `date`, `flag` (true or false), `category` or `text`. `values` is only there for
 `category`, ordered from low to high. `scale` is `linear` or `log` for `number`, else null.
 `field` says where a Result holds the value: `extra` for plugins, a path such as `cvss.score` for built-in ones.
+`skipped` counts what the last good update left out: values that do not fit their type and rows without a valid CVE id.
+null for built-in sources, for plugins that read the NVD feeds, and before the first good update.
+`not_loaded` is the number of configured plugins that could not be loaded; the server log says which and why.
 `stale` means the last update of this source failed and older data is shown. Plugins never change a priority.
 503 `no_data` when there is no snapshot.
 
