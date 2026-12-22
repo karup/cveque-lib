@@ -26,7 +26,7 @@ from pathlib import Path
 
 import pytest
 
-from cve_prioritizer_lib import (
+from cveque_lib import (
     Library,
     LibraryError,
     Settings,
@@ -36,9 +36,9 @@ from cve_prioritizer_lib import (
     store,
     versions,
 )
-from cve_prioritizer_lib import export as export_module
-from cve_prioritizer_lib import export_cases
-from cve_prioritizer_lib.rules import prioritize
+from cveque_lib import export as export_module
+from cveque_lib import export_cases
+from cveque_lib.rules import prioritize
 
 # The priority codes and flag bits of scores.bin, as docs/data-files.md
 # defines them; the tests hold them independently of the module.
@@ -1043,7 +1043,7 @@ def test_cli_export(snapshot, tmp_path, capsys):
     # one run through the real command line: python -m ...
     out = tmp_path / "cli-out"
     result = subprocess.run(
-        [sys.executable, "-m", "cve_prioritizer_lib", "export", str(out),
+        [sys.executable, "-m", "cveque_lib", "export", str(out),
          "--data-dir", str(snapshot)],
         capture_output=True, text=True,
     )
@@ -1055,7 +1055,7 @@ def test_cli_export(snapshot, tmp_path, capsys):
 
 def test_cli_export_without_a_snapshot(tmp_path, capsys):
     # the same wiring, in process: exit 1, one safe line, no paths
-    from cve_prioritizer_lib.__main__ import main
+    from cveque_lib.__main__ import main
 
     code = main(["export", str(tmp_path / "out2"),
                  "--data-dir", str(tmp_path / "nothing")])

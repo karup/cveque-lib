@@ -10,8 +10,8 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
-from cve_prioritizer_serve import app as api
-from cve_prioritizer_lib import environment
+from cveque_api import app as api
+from cveque_lib import environment
 from .test_api import make_settings
 
 
@@ -561,7 +561,7 @@ def test_load_environment_stops_on_a_broken_file(tmp_path, monkeypatch):
 
 
 def test_check_environment_command_fine(capsys):
-    from cve_prioritizer_lib.__main__ import main
+    from cveque_lib.__main__ import main
     code = main(["check-environment"])
     assert code == 0
     out = capsys.readouterr().out
@@ -569,7 +569,7 @@ def test_check_environment_command_fine(capsys):
 
 
 def test_check_environment_command_broken(tmp_path, capsys):
-    from cve_prioritizer_lib.__main__ import main
+    from cveque_lib.__main__ import main
     (tmp_path / "decision.json").write_text(
         json.dumps({"name": "x", "source": "y", "licence": "z", "rows": []}),
         encoding="utf-8",

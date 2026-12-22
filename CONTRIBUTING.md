@@ -36,8 +36,8 @@ the server locally for manual testing, follow the Quick start in README.md.
 
 ## Rules that matter to outsiders
 
-- The library (`lib/`, `cve_prioritizer_lib`) does all work; the API
-  (`api/`, `cve_prioritizer_serve`) only passes through. The API imports
+- The library (`lib/`, `cveque_lib`) does all work; the API
+  (`api/`, `cveque_api`) only passes through. The API imports
   only the public library names and names no database table or CVE field.
 - The API contract in `docs/api-contract.md` is fixed. Do not change request
   or response shapes in a pull request. Open an issue first; contract

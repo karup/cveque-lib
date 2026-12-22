@@ -10,11 +10,11 @@ import json
 
 from fastapi.testclient import TestClient
 
-from cve_prioritizer_serve import app as api
-from cve_prioritizer_serve.settings import Settings as ApiSettings
-from cve_prioritizer_lib import Library
-from cve_prioritizer_lib import operations
-from cve_prioritizer_lib.config import Settings as LibSettings
+from cveque_api import app as api
+from cveque_api.settings import Settings as ApiSettings
+from cveque_lib import Library
+from cveque_lib import operations
+from cveque_lib.config import Settings as LibSettings
 
 # The JSON Schema draft the schemas follow: a type per keyword, as used here.
 _SCHEMA_TYPES = {"object", "array", "string", "number", "integer", "boolean"}

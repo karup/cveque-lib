@@ -13,9 +13,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-LIB_SRC = Path(__file__).resolve().parent.parent / "src" / "cve_prioritizer_lib"
+LIB_SRC = Path(__file__).resolve().parent.parent / "src" / "cveque_lib"
 
-BLOCKED = ("fastapi", "starlette", "uvicorn", "cve_prioritizer_serve")
+BLOCKED = ("fastapi", "starlette", "uvicorn", "cveque_api")
 
 # The core (CVE_Prioritizer) installs itself as the package ``scripts``;
 # rules.py is the one file of the library that may import it.
@@ -97,7 +97,7 @@ def test_library_imports_and_answers_with_the_web_blocked():
         "import sys",
         "for name in " + repr(BLOCKED) + ":",
         "    sys.modules[name] = None",
-        "from cve_prioritizer_lib import Library, Settings",
+        "from cveque_lib import Library, Settings",
         "lib = Library(Settings(data_dir='definitely-not-here'))",
         "answer = lib.health()",
         "assert answer['status'] == 'no_data', answer",

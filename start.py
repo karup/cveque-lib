@@ -11,8 +11,11 @@ creates ``.venv`` and hands over to it. The server it starts always has
 automatic refresh, writes the data files after every refresh (THREAT_EXPORT
 on) and serves them at /data/.
 
-The site: --site, else THREAT_SITE_DIR, else ../cve_prioritizer_view/site
-when it has an index.html, else API only, and it says so. Binds to
+The site: --site, else THREAT_SITE_DIR, else ../cveque-view/site or
+../cve_prioritizer_view/site when it has an index.html, else API only,
+and it says so. An existing .venv with the old package names is
+migrated: the two old distributions are uninstalled and the new names
+installed, without deleting .venv. Binds to
 127.0.0.1 only; --host with anything else warns that there is no login.
 Errors are one sentence each: Python too old, no network, disk full,
 folder not writable.
@@ -38,12 +41,16 @@ DEFAULT_PORT = 8765
 PORT_TRIES = 10  # the wanted port and the next nine
 CORE_DIR = REPO.parent / "CVE_Prioritizer"
 CORE_URL = "https://github.com/karup/CVE_Prioritizer"  # the address the README gives
-SITE_CANDIDATE = REPO.parent / "cve_prioritizer_view" / "site"
+SITE_CANDIDATES = (
+    REPO.parent / "cveque-view" / "site",            # the new name, first
+    REPO.parent / "cve_prioritizer_view" / "site",   # the folder before the rename
+)
 NETWORK_TARGET = ("pypi.org", 443)
 NETWORK_TIMEOUT = 3
 ANSWER_TIMEOUT = 60
 STOP_GRACE = 1.0  # the child got the same Ctrl+C; this is the second chance
 DATA_DIR = REPO / "data"
+OLD_DIST_NAMES = ("cve-prioritizer-lib", "cve-prioritizer-serve")
 
 
 # ---------------------------------------------------------------- the errors
@@ -121,7 +128,7 @@ def packages_installed():
     py = venv_python()
     if not py.is_file():
         return False
-    code = "import scripts, cve_prioritizer_lib, cve_prioritizer_serve"
+    code = "import scripts, cveque_lib, cveque_api"
     result = subprocess.run(
         [str(py), "-B", "-c", code], capture_output=True,
     )
@@ -149,21 +156,87 @@ def install_packages(log=print):
     )
 
 
+# ---------------------------------------------------------------- the rename
+# The two packages were renamed (the library cveque_lib, the API
+# cveque_api). An existing .venv can still hold the old distributions;
+# start.py notices, uninstalls the two old ones and installs the new
+# names, without deleting .venv: the core, the dependencies and the
+# download cache all stay. The old editable installs also left an
+# egg-info in the source folders the venv's path entries point at; it
+# goes with the names, or the old names would be "installed" forever.
+
+def _log_line(line):
+    print(line, flush=True)
+
+
+STALE_EGG_INFO = (
+    REPO / "lib" / "src" / "cve_prioritizer_lib.egg-info",
+    REPO / "api" / "src" / "cve_prioritizer_serve.egg-info",
+)
+
+
+def old_packages_installed():
+    """True when the venv still holds the two old distributions (the
+    names before the rename), installed, broken, or as stale egg-info."""
+    py = venv_python()
+    if not py.is_file():
+        return False
+    code = (
+        "import importlib.metadata as m\n"
+        "names = {(d.metadata['Name'] or '').lower().replace('_', '-')\n"
+        "         for d in m.distributions()}\n"
+        f"raise SystemExit(0 if names & {set(OLD_DIST_NAMES)!r} else 1)\n"
+    )
+    result = subprocess.run([str(py), "-B", "-c", code], capture_output=True)
+    return result.returncode == 0
+
+
+def uninstall_old_packages(log=_log_line):
+    """The two old distributions out of the .venv, and the stale egg-info
+    they left in the source folders; nothing else of the venv goes."""
+    log("uninstalling the old package names (the rename)")
+    subprocess.run(
+        [str(venv_python()), "-m", "pip", "uninstall", "-y", *OLD_DIST_NAMES],
+    )
+    for stale in STALE_EGG_INFO:
+        if stale.is_dir():
+            shutil.rmtree(stale, ignore_errors=True)
+
+
+def prepare_venv(log=_log_line):
+    """The .venv ready for the new names: created when missing, the old
+    names uninstalled when they are still there (the rename), the
+    packages installed when they are not. Returns the one-sentence
+    network error, or None."""
+    if not venv_ready():
+        log("creating .venv (the first time only)")
+        create_venv()
+    elif old_packages_installed():
+        uninstall_old_packages(log)
+    if not packages_installed():
+        if not network_ok():
+            return ("No network: the first start must download the packages; "
+                    "connect and try again.")
+        install_packages(log)
+    return None
+
+
 # ---------------------------------------------------------------- the site
 
-def find_site(cli_site=None, env=None, candidate=None):
+def find_site(cli_site=None, env=None, candidates=None):
     """(folder or None, what was found): the --site argument, else
     THREAT_SITE_DIR, else the web page repository next door when it has
-    an index.html, else None (API only)."""
+    an index.html (the new name first, then the folder before the
+    rename), else None (API only)."""
     env = os.environ if env is None else env
     if cli_site:
         return Path(cli_site), "the --site argument"
     from_env = (env.get("THREAT_SITE_DIR") or "").strip()
     if from_env:
         return Path(from_env), "THREAT_SITE_DIR"
-    candidate = Path(candidate) if candidate else SITE_CANDIDATE
-    if (candidate / "index.html").is_file():
-        return candidate, "the web page repository next door"
+    for candidate in candidates or SITE_CANDIDATES:
+        if (Path(candidate) / "index.html").is_file():
+            return Path(candidate), "the web page repository next door"
     return None, "no site folder found: API only"
 
 
@@ -224,7 +297,7 @@ def start_server(port, site, host):
     env = dict(os.environ)
     env.setdefault("THREAT_EXPORT", "on")
     cmd = [
-        str(venv_python()), "-m", "cve_prioritizer_serve",
+        str(venv_python()), "-m", "cveque_api",
         "--host", host, "--port", str(port), "--auto-refresh",
     ]
     if site is not None:
@@ -340,9 +413,12 @@ def run_check(args, network_probe=None):
     print(f"folder writable: {'ok' if writable else 'no'}")
     print(f".venv: {'present' if venv_ready() else 'missing, start.py will create it'}")
     if venv_ready():
+        old = old_packages_installed()
         installed = packages_installed()
-        print("packages: " + ("core, library and API installed" if installed
-                              else "missing, start.py will install them"))
+        print("packages: " + (
+            "the old names are installed; start.py will replace them" if old
+            else "core, library and API installed" if installed
+            else "missing, start.py will install them"))
     else:
         print("packages: missing, start.py will install them")
     what, where = core_source()
@@ -405,18 +481,10 @@ def main(argv=None) -> int:
     if args.check:
         return run_check(args)
 
-    if not venv_ready():
-        print("creating .venv (the first time only)", flush=True)
-        create_venv()
-    if not packages_installed():
-        if not network_ok():
-            print(
-                "No network: the first start must download the packages; "
-                "connect and try again.",
-                file=sys.stderr, flush=True,
-            )
-            return 2
-        install_packages()
+    problem = prepare_venv()
+    if problem:
+        print(problem, file=sys.stderr, flush=True)
+        return 2
 
     site, note = find_site(args.site)
     if site is not None and not (site / "index.html").is_file():

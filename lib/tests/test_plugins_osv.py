@@ -16,9 +16,9 @@ from .support import (
     osv_zip,
 )
 
-from cve_prioritizer_lib import refresh, store
-from cve_prioritizer_lib.plugins import loader
-from cve_prioritizer_lib.plugins import osv
+from cveque_lib import refresh, store
+from cveque_lib.plugins import loader
+from cveque_lib.plugins import osv
 
 
 # ---------------------------------------------------------------- helpers
@@ -63,7 +63,7 @@ def build_conn(tmp_path):
 
 def run_phase(conn, tmp_path, *, session, prev_path=None,
               built_at="2026-12-22T00:00:00Z"):
-    from cve_prioritizer_lib.plugins import runner
+    from cveque_lib.plugins import runner
 
     return runner.run_plugin_phase(
         conn,

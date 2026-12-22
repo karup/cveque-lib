@@ -131,7 +131,7 @@ class FakeFeeds:
         self.epss_ids = ["CVE-2021-44228"]
 
     def build(self) -> FakeSession:
-        from cve_prioritizer_lib import sources
+        from cveque_lib import sources
 
         routes = {}
         years = dict(self.years)

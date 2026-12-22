@@ -9,8 +9,8 @@ from datetime import datetime, timezone
 import pytest
 from fastapi.testclient import TestClient
 
-from cve_prioritizer_serve import app as api
-from cve_prioritizer_lib import store
+from cveque_api import app as api
+from cveque_lib import store
 from .test_api import LOG4J_METRICS, make_settings
 
 BUILT_AT = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -556,7 +556,7 @@ def test_no_plugin_code_runs_during_requests(plugin_data_dir, monkeypatch, tmp_p
     )
     poison = tmp_path / "tpmod_poison.py"
     poison.write_text(
-        "import cve_prioritizer_serve.plugins as plugins\n"
+        "import cveque_api.plugins as plugins\n"
         "class Poison(plugins.Plugin):\n"
         "    id = 'poison'\n"
         "    name = 'Poison'\n"

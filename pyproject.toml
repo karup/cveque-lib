@@ -1,5 +1,5 @@
-# Workspace root: not a package. The two packages live in lib/ (cve_prioritizer_lib)
-# and api/ (cve_prioritizer_serve), each with its own pyproject.toml. This file
+# Workspace root: not a package. The two packages live in lib/ (cveque_lib)
+# and api/ (cveque_api), each with its own pyproject.toml. This file
 # only holds the pytest config so "python -m pytest" from the root runs both
 # suites together.
 

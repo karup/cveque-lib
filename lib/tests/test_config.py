@@ -2,8 +2,8 @@
 
 import pytest
 
-from cve_prioritizer_lib import refresh as refresh_module
-from cve_prioritizer_lib.config import ConfigError, load_settings
+from cveque_lib import refresh as refresh_module
+from cveque_lib.config import ConfigError, load_settings
 
 # The values the library config owns: the scoring defaults and the request
 # limits. The HTTP-only values (host, port, site, CORS, body size) are tested

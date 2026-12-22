@@ -1,6 +1,6 @@
 """The CVE prioritization library: the front door.
 
-    from cve_prioritizer_lib import Library, Settings, LibraryError
+    from cveque_lib import Library, Settings, LibraryError
 
     lib = Library(Settings(data_dir="data"))
     lib.score(cves=["CVE-2021-44228"], facts=True)
@@ -8,7 +8,7 @@
 The library does all the work: it checks and converts input, applies the
 limits, opens the snapshot, works out ``stale``, the counts, the ``notice``
 and the wording, and runs the refresh loop. Every answer is a plain dict
-ready for JSON. The HTTP API (``cve_prioritizer_serve``) only passes through.
+ready for JSON. The HTTP API (``cveque_api``) only passes through.
 
 Importing this package, or making a ``Library``, starts nothing, logs nothing
 to the console and touches no network and no environment variable; only

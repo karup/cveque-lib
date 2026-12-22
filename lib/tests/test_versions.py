@@ -2,7 +2,7 @@
 
 import pytest
 
-from cve_prioritizer_lib import versions
+from cveque_lib import versions
 
 
 def row(**over):

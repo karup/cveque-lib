@@ -10,9 +10,9 @@ snapshot is opened, so no data is needed here. No network.
 
 import pytest
 
-from cve_prioritizer_lib import Library, Settings
-from cve_prioritizer_lib.errors import LibraryError
-from cve_prioritizer_lib.operations import operations
+from cveque_lib import Library, Settings
+from cveque_lib.errors import LibraryError
+from cveque_lib.operations import operations
 
 
 class Wrong:

@@ -10,10 +10,10 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from cve_prioritizer_serve import app as api
-from cve_prioritizer_serve.settings import Settings as ApiSettings
-from cve_prioritizer_lib import NVD_NOTICE, service, store
-from cve_prioritizer_lib.config import Settings as LibSettings
+from cveque_api import app as api
+from cveque_api.settings import Settings as ApiSettings
+from cveque_lib import NVD_NOTICE, service, store
+from cveque_lib.config import Settings as LibSettings
 
 LOG4J_METRICS = {
     "cvssMetricV31": [
@@ -484,7 +484,7 @@ def test_pointer_to_plain_inner_build_still_served(data_dir):
 def test_corrupt_current_build_answers_no_data(data_dir, monkeypatch):
     from .support import FakeFeeds
 
-    from cve_prioritizer_lib import refresh as refresh_module
+    from cveque_lib import refresh as refresh_module
 
     db = data_dir / "threat-20261222T000000Z.db"
     db.write_bytes(b"this is not a sqlite database" * 100)
@@ -703,7 +703,7 @@ def test_auto_refresh_loop_passes_a_log_to_refresh(data_dir, caplog):
         )
     assert received["log"] is not None  # a log was passed
     assert any(
-        record.name == "cve_prioritizer_lib"
+        record.name == "cveque_lib"
         and record.levelno == logging.INFO
         and "feed 2024" in record.getMessage()
         for record in caplog.records
@@ -711,9 +711,9 @@ def test_auto_refresh_loop_passes_a_log_to_refresh(data_dir, caplog):
 
 
 def test_error_sentence_mapping():
-    from cve_prioritizer_lib import _error_sentence
-    from cve_prioritizer_lib import refresh as refresh_module
-    from cve_prioritizer_lib import sources as sources_module
+    from cveque_lib import _error_sentence
+    from cveque_lib import refresh as refresh_module
+    from cveque_lib import sources as sources_module
 
     assert (
         _error_sentence(sources_module.SourceError("x")) == "Download failed"
@@ -949,7 +949,7 @@ def test_site_dir_must_exist_with_index(data_dir, tmp_path):
 
 
 def test_cli_site_validation(tmp_path):
-    from cve_prioritizer_serve import __main__ as cli
+    from cveque_api import __main__ as cli
 
     assert cli.main(["--site", str(tmp_path / "nope")]) == 2
     empty = tmp_path / "s"
@@ -958,12 +958,12 @@ def test_cli_site_validation(tmp_path):
 
 
 def test_cli_flags_override_settings(tmp_path, monkeypatch):
-    from cve_prioritizer_serve import __main__ as cli
+    from cveque_api import __main__ as cli
 
     monkeypatch.setenv("THREAT_DATA_DIR", str(tmp_path / "empty"))
     # keep the background thread from starting; the flag is what we check
     monkeypatch.setattr(
-        "cve_prioritizer_lib.Library.start_auto_refresh",
+        "cveque_lib.Library.start_auto_refresh",
         lambda self, **kwargs: None,
     )
     recorded = {}
@@ -1026,7 +1026,7 @@ def test_health_refreshing_true_without_data_and_auto_refresh(tmp_path, monkeypa
         time.sleep(30)  # daemon thread: pretend the first build is running
 
     monkeypatch.setattr(
-        "cve_prioritizer_lib.Library._auto_refresh_loop", fake_loop
+        "cveque_lib.Library._auto_refresh_loop", fake_loop
     )
     app = api.create_app(make_settings(tmp_path / "empty", auto_refresh=True))
     assert app.state.library.refreshing is True
@@ -1038,7 +1038,7 @@ def test_health_refreshing_true_without_data_and_auto_refresh(tmp_path, monkeypa
 
 def test_health_refreshing_false_when_data_fresh(data_dir, monkeypatch):
     monkeypatch.setattr(
-        "cve_prioritizer_lib.Library._auto_refresh_loop",
+        "cveque_lib.Library._auto_refresh_loop",
         lambda self, *args, **kwargs: None,
     )
     app = api.create_app(make_settings(data_dir, auto_refresh=True))
@@ -1046,7 +1046,7 @@ def test_health_refreshing_false_when_data_fresh(data_dir, monkeypatch):
 
 
 def test_load_settings_site_dir_and_default_port(monkeypatch):
-    from cve_prioritizer_serve.settings import load_settings
+    from cveque_api.settings import load_settings
 
     monkeypatch.delenv("THREAT_PORT", raising=False)
     monkeypatch.delenv("THREAT_SITE_DIR", raising=False)

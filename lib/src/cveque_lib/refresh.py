@@ -3,7 +3,7 @@
 Builds a new SQLite file, validates it, then atomically swaps the
 current.txt pointer. The live file is never modified. Run with:
 
-    python -m cve_prioritizer_lib refresh [--years 2024,2025] [--data-dir DIR]
+    python -m cveque_lib refresh [--years 2024,2025] [--data-dir DIR]
 """
 
 import argparse
@@ -544,7 +544,7 @@ def main(argv=None) -> int:
     from .config import ConfigError, load_settings
 
     parser = argparse.ArgumentParser(
-        prog="python -m cve_prioritizer_lib refresh",
+        prog="python -m cveque_lib refresh",
         description="Build or refresh the local CVE snapshot.",
     )
     parser.add_argument(

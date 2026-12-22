@@ -1,9 +1,9 @@
-# cve_prioritizer_serve
+# CVEQue
 
 A read-only HTTP API that answers "which of these CVEs should I patch
 first?" from a local snapshot of NVD, EPSS and CISA KEV data. The work is
-done by the library `cve_prioritizer_lib` (snapshot, refresh, scoring,
-facts, decision table, plugins); `cve_prioritizer_serve` is a thin HTTP
+done by the library `cveque_lib` (snapshot, refresh, scoring,
+facts, decision table, plugins); `cveque_api` is a thin HTTP
 layer over it, and the library works on its own, without a web server. A
 companion web page lives in the
 [cve_prioritizer_view](https://github.com/karup/cve_prioritizer_view)
@@ -50,8 +50,8 @@ cd cve_prioritizer_serve
 python -m venv .venv
 .venv\Scripts\python -m pip install -e ..\CVE_Prioritizer
 .venv\Scripts\python -m pip install -e .\lib -e .\api
-.venv\Scripts\python -m cve_prioritizer_lib refresh
-.venv\Scripts\python -m cve_prioritizer_serve --site ..\cve_prioritizer_view\site
+.venv\Scripts\python -m cveque_lib refresh
+.venv\Scripts\python -m cveque_api --site ..\cve_prioritizer_view\site
 ```
 
 ### macOS and Linux
@@ -67,8 +67,8 @@ cd cve_prioritizer_serve
 python3 -m venv .venv
 .venv/bin/python -m pip install -e ../CVE_Prioritizer
 .venv/bin/python -m pip install -e ./lib -e ./api
-.venv/bin/python -m cve_prioritizer_lib refresh
-.venv/bin/python -m cve_prioritizer_serve --site ../cve_prioritizer_view/site
+.venv/bin/python -m cveque_lib refresh
+.venv/bin/python -m cveque_api --site ../cve_prioritizer_view/site
 ```
 
 Then open http://127.0.0.1:8765. The server answers `no_data` until the
@@ -77,7 +77,7 @@ refresh step has completed.
 Notes on the first run:
 
 - For a small development build instead of the full snapshot:
-  `python -m cve_prioritizer_lib refresh --years 2024 --data-dir data-test`.
+  `python -m cveque_lib refresh --years 2024 --data-dir data-test`.
 
 - The refresh downloads about 280 MB of public feeds, and on its first
   run about 310 MB more for the `osv` plugin (eight ecosystem dumps,
@@ -148,7 +148,7 @@ Environment variables (all optional):
 | `THREAT_EXPORT` | off | write the data files to `<data>/files/` after every good refresh and serve them read-only at `/data/`; `start.py` sets it on |
 | `THREAT_PLUGINS` | `nvd_extra,osv` | comma-separated plugin specs: a shipped name (`nvd_extra`, `osv`, `metasploit`) or `package.module:ClassName`; an empty value means none |
 
-Command line flags for `python -m cve_prioritizer_serve`: `--site DIR`,
+Command line flags for `python -m cveque_api`: `--site DIR`,
 `--host`, `--port`, `--auto-refresh`. Flags override the environment.
 
 Request bodies are limited to 1 MiB. Responses over 1 KB are gzipped.
@@ -200,12 +200,12 @@ and get no row.
 
 ## Use the library
 
-The HTTP API is a thin layer over `cve_prioritizer_lib`. Other projects
+The HTTP API is a thin layer over `cveque_lib`. Other projects
 use the library without a web server, and an MCP server will be a second
 thin layer on it. The front door:
 
 ```python
-from cve_prioritizer_lib import Library, Settings
+from cveque_lib import Library, Settings
 
 lib = Library(Settings(data_dir="data"))  # or Settings.from_env()
 lib.refresh(log=print)                    # build the snapshot once
@@ -244,7 +244,7 @@ an export at the start is exported in the background while the page
 answers.
 
 ```
-python -m cve_prioritizer_lib export out
+python -m cveque_lib export out
 ```
 
 or `lib.export("out")` from Python. The set is `index.json`, the map of
@@ -333,10 +333,10 @@ groups and the file parsers. It works without a snapshot and carries an ETag,
 so the page revalidates it with a 304.
 
 The table and the building blocks are data in
-`lib/src/cve_prioritizer_lib/environment/`, with a guide (`README.md`
+`lib/src/cveque_lib/environment/`, with a guide (`README.md`
 there). After a change, run:
 
-    python -m cve_prioritizer_lib check-environment
+    python -m cveque_lib check-environment
 
 It checks every field, runs the `stops` examples through the rules and reports
 every problem at once.
@@ -455,7 +455,7 @@ name it `owners:OwnerPlugin` in `THREAT_PLUGINS`:
 ```python
 # owners.py: put it somewhere on PYTHONPATH, then use
 # THREAT_PLUGINS=owners:OwnerPlugin
-import cve_prioritizer_lib.plugins as plugins
+import cveque_lib.plugins as plugins
 
 
 class OwnerPlugin(plugins.Plugin):
@@ -560,3 +560,8 @@ Priority rules come from CVE_Prioritizer by TURROKS,
 <https://github.com/TURROKS/CVE_Prioritizer>. This project uses the fork
 at <https://github.com/karup/CVE_Prioritizer>, under its BSD 3-Clause
 licence.
+
+Built on CVE_Prioritizer by Mario Rojas Chinchilla (BSD 3-Clause).
+
+CVE is a trademark of The MITRE Corporation. CVEQue is not affiliated
+with MITRE or the CVE Program.

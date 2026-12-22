@@ -5,7 +5,7 @@ The SSVC assessment lives inside the metrics object of the NVD CVE
 (metrics.ssvcV203[].ssvcData.options[]), as in the real feeds.
 """
 
-from cve_prioritizer_lib.plugins.nvd_extra import NvdExtraPlugin
+from cveque_lib.plugins.nvd_extra import NvdExtraPlugin
 
 
 def ssvc_entry(timestamp, **options):

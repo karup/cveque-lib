@@ -3,6 +3,95 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: the new name (task 25), 2026-12-22
+
+The rename: the product is CVEQue; the library package is `cveque_lib`
+(distribution `cveque-lib`, command `python -m cveque_lib`, folder
+`lib/src/cveque_lib`), the API package is `cveque_api` (distribution
+`cveque-api`, command `python -m cveque_api`, folder
+`api/src/cveque_api`). The core (`CVE_Prioritizer`, imported as
+`scripts`) keeps its name: it is the fork of the original project. A pure
+rename: the settings (`THREAT_*`), the data folder, the snapshot files
+and the format of the exported files keep their names, so existing data
+keeps working. The two folders moved with `git mv` (history follows); the
+old names remain only in the GitHub addresses, the repository folder
+paths, the history entries, the licence texts and the places
+`api/tests/test_names.py` lists with their reasons. Self-review by the
+developer who wrote the code, from the three seats; every finding below
+was checked against the code, measured on the real snapshot or run.
+
+### Product (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| Info | The product name "CVE Prioritizer" (spaced) existed in no tracked file: the product identity lived in the package names and the README title | The README title is now "# CVEQue", the FastAPI title "CVEQue", and the rule-7 footer was added; the name test scans the spaced form too, so it cannot sneak in later |
+| Info | The export could have held the old product name as a value (rule 4: tell the lead before changing) | Checked over the whole real export (718 files): the old name is nowhere in it; nothing to ask about. The equality check confirms it: the new export's `index.json` is byte-identical to the old code's, 0 hash differences, so no reader sees any change |
+| Low | The author string "cve_prioritizer contributors" (both pyprojects and the LICENSE) | Kept: the licence texts stay as they are (rule 7), and changing only the pyprojects would part the two; the string uses the core's name, not an old package name |
+| Low | The product is CVEQue while the repository folder and the GitHub address stay `cve_prioritizer_serve` until the lead renames them | The clone lines, the `cd` lines, the CI paths and the pyproject URLs keep the folder name (rule 2); the Try it flow works either way, and the page is found in `../cveque-view/site` first and `../cve_prioritizer_view/site` second (both tested, end to end and in unit tests) |
+| Info | Existing data must keep working (rule 4) | Verified on the real data: the serve run used the existing `data/` (health ok, `/data/index.json` 200 with 717 files, the page 200); nothing in the settings, the data folder, the snapshot files or the export format was renamed |
+
+### Security (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| Info | The migration uninstalls packages from the .venv | Only the two fixed distribution names (constants in `start.py`); the rest of the .venv (the core, the dependencies, the download cache) stays and `.venv` is not deleted; the detection snippet is fixed text, never built from input |
+| Low | The old editable installs left `egg-info` metadata in `lib/src` and `api/src`, which the venv's path entries expose: the old names would look "installed" forever and `start.py` would migrate on every start | Found mid-task (`pip list` still showed the old names after a successful uninstall); fixed: the migration deletes the two stale egg-info folders with the names, and the test covers it. Verified after: `pip list` shows only the core and the two new packages, and `--check` is right |
+| Info | The rename could have changed an answer | It changed none: the recorded requests were re-recorded with the renamed tool and the fixture file is byte-identical (git diff empty); the fixture holds no old name |
+| Info | The migration needs the network | It does not: pip installs the two local packages, every dependency is already in the .venv (the run shows only "Requirement already satisfied"); the network check and its one-sentence error are unchanged |
+
+### Code (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| Medium | A bulk rename over 55 files could have broken the folder paths and GitHub addresses that must keep the old name (the `cd` lines, the clone URLs, the CI paths, the pyproject URLs) | Handled: the bulk pass skips the CI file and the history files; the folder paths and URLs in README, CONTRIBUTING and the pyprojects were restored by hand; the rule-8 test enforces the policy and passes: 10 allowed places, each with its reason, and a stale-entry guard so the list cannot grow quietly |
+| Low | The old editable installs left plain `.pth` path entries (`lib/src`, `api/src`), so the new names resolved through the old hooks while pip still listed the old distributions | Found by `--check` mid-task ("packages: installed" while the old names were still there); fixed: the migration uninstalls the old distributions (which removes the old hooks) and installs the new names; `--check` now reports "the old names are installed; start.py will replace them" whenever the old names are present, whatever the imports do |
+| Low | The logger names in `__main__` (`_configure_console_logging`) had to follow the package roots | Functional, not cosmetic: the auto-refresh INFO lines attach to the `cveque_api` and `cveque_lib` loggers; the tuple was checked against the new package roots |
+| Info | The plugin interface (rule 5) | The shipped plugins resolve through `__package__`, so they follow the folder rename by themselves; there are no entry-point groups; a user's `package.module:Class` spec needs the new name now, and nothing is released, so there is no compatibility layer |
+| Info | The venv's `python.exe` on this machine is a launcher that re-execs the base interpreter (task 24's finding) | The migration runs the venv's own pip through it, as every venv command does; verified by the real migration's output |
+| Info | The name test scans `git ls-files` | Untracked leftovers (the egg-info folders, `data/`) are outside its scope by design; the rule says tracked files |
+
+### Checks
+
+- The suites after the rename: library 525 pass in 12.26 s, API 348 pass in
+  9.85 s, both together 873 pass in 20.51 s and 20.68 s (the together run
+  sits at the 20 s limit as it did at task 24; the 12 tests added here are
+  not among the slowest). The README's library and plugin examples are
+  tests too (`test_readme_library.py`, `test_readme_plugin.py`): they ran
+  the renamed examples and passed. The recorded responses replayed from
+  the byte-identical fixture. No network in any test.
+- The migration on this repo's own .venv, run by `start.py` itself:
+  "Successfully uninstalled cve_prioritizer_lib-0.1.0" and
+  "cve_prioritizer_serve-0.1.0", then "Successfully installed cveque-api-0.1.0
+  cveque-lib-0.1.0"; the core reinstalled identically (cve-prioritizer
+  1.10.2); `.venv` was kept. After: `pip list` shows only the core and the
+  two new packages; `old_packages_installed()` False;
+  `packages_installed()` True.
+- The serve run on the existing data (`python start.py --no-open`): the
+  answer (migration included) in 11.6 s; the page 200 (15,768 bytes);
+  `/data/index.json` 200, `no-cache`, 717 files; health ok. The stop: the
+  launcher exited on the signal in 0.0 s (exit 3221225786), the whole
+  stack was down and the port closed in 1.11 s; nothing survived.
+- The export equality: the baseline (old code, before the rename) wrote
+  718 files / 693,141,652 bytes in 39.5 s; the new command wrote 718
+  files / 693,141,652 bytes in 33.2 s. The `index.json` files are
+  byte-identical; every hash and size in the index is equal (0
+  differences); the file sets on disk are equal (sidecars included). No
+  difference to explain: the export never held the old name.
+- Rule 3, both ways: with a stub `../cveque-view/site` present, `--check`
+  reported the new folder first; without it, it fell back to
+  `../cve_prioritizer_view/site` (the stub was deleted after the check).
+  The unit tests cover the order and both branches.
+- `--check` before the migration said "the old names are installed;
+  start.py will replace them"; after it, "core, library and API
+  installed". The re-recorded fixture: 61 requests, byte-identical.
+- The name test: 2 pass (the scan and the stale-entry guard); the allowed
+  list holds 10 places, each with its reason.
+
+### Maintainer check
+
+- 873 tests pass in a separate run. The changes to `start.py` were read in full: the migration removes two fixed, git-ignored folders and nothing else.
+- What still has the old name is the repository folder, its GitHub address, and the code that replaces the old packages.
+
 ## Unreleased: one command to start, the data files at /data/ (task 24), 2026-12-22
 
 `python start.py` and `python start.py --check` at the repo root, standard library only, on the system's Python 3.11 or newer: the first start makes `.venv`, installs the core from `../CVE_Prioritizer` when that folder exists (else the address the README gives) and the library and API, and starts the server with automatic refresh and `THREAT_EXPORT` on; later starts go at once. It prints one address line when the server answers, opens the browser unless `--no-open`, says so and tries the next nine ports when the port is taken, warns that there is no login for `--host` anything but 127.0.0.1, and gives the four task errors one sentence each (Python too old, no network, disk full with about 2 GB checked first, folder not writable). The server writes the export to `<data>/files/` after every good refresh, and at the start when a snapshot has no export (in the background; the page answers meanwhile). `/data/` serves the set read-only: `index.json` with no-cache and its ETag, the hashed files with `public, max-age=31536000, immutable`, files over 1 KB sent from the `.gz` sidecars the export writes, everything else 404, no listing, no way out of the folder. The served folder is written in place, because a folder with an open file cannot be renamed on Windows: the new files go in beside the old, the previous index is kept as `index.prev.json`, `index.json` is replaced last with retries, and the files neither index names are deleted. Self-review by the developer who wrote the code, from the three seats; every finding below was checked against the code or measured on the real snapshot.

@@ -24,7 +24,7 @@ from .support import (
     simple_cve,
 )
 
-from cve_prioritizer_lib import refresh, sources, store
+from cveque_lib import refresh, sources, store
 
 
 def current_db(tmp_path):

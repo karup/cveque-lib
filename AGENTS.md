@@ -1,6 +1,6 @@
-# cve_prioritizer_serve
+# CVEQue
 
-HTTP API over a local snapshot of NVD, EPSS and CISA KEV data. Python 3.11 or newer, FastAPI, SQLite. Two packages: `lib/` is `cve_prioritizer_lib` (the library, no web framework), `api/` is `cve_prioritizer_serve` (the thin HTTP layer).
+HTTP API over a local snapshot of NVD, EPSS and CISA KEV data. Python 3.11 or newer, FastAPI, SQLite. Two packages: `lib/` is `cveque_lib` (the library, no web framework), `api/` is `cveque_api` (the thin HTTP layer).
 
 - The library does all work; the API only passes through: a request becomes one library call (`lib.run`) and the library's answer goes out. No `if` about a value, no database, no loop over results in the API.
 - The API imports only the public library names (`Library`, `LibraryError`, the config); the library imports no web name. Both are kept by tests: `lib/tests/test_boundaries.py`, `api/tests/test_boundaries.py`.

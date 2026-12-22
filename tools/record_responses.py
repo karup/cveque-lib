@@ -20,10 +20,10 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from cve_prioritizer_serve import app as api  # noqa: E402
-from cve_prioritizer_serve.settings import Settings as ApiSettings  # noqa: E402
-from cve_prioritizer_lib import store  # noqa: E402
-from cve_prioritizer_lib.config import Settings as LibSettings  # noqa: E402
+from cveque_api import app as api  # noqa: E402
+from cveque_api.settings import Settings as ApiSettings  # noqa: E402
+from cveque_lib import store  # noqa: E402
+from cveque_lib.config import Settings as LibSettings  # noqa: E402
 
 REPO = Path(__file__).resolve().parent.parent
 FIXTURE = REPO / "api" / "tests" / "fixtures" / "recorded_responses.json"

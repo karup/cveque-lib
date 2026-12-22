@@ -1,11 +1,11 @@
 """Run the API server.
 
-    python -m cve_prioritizer_serve [--site DIR] [--host HOST] [--port PORT]
+    python -m cveque_api [--site DIR] [--host HOST] [--port PORT]
                                     [--auto-refresh]
 
 The refresh and the environment checker live in the library:
-``python -m cve_prioritizer_lib refresh`` and
-``python -m cve_prioritizer_lib check-environment``.
+``python -m cveque_lib refresh`` and
+``python -m cveque_lib check-environment``.
 """
 
 import argparse
@@ -26,7 +26,7 @@ def _configure_console_logging() -> None:
     dropped. Called once when the server starts."""
     handler = logging.StreamHandler(sys.stderr)
     handler.setFormatter(logging.Formatter("%(message)s"))
-    for name in ("cve_prioritizer_serve", "cve_prioritizer_lib"):
+    for name in ("cveque_api", "cveque_lib"):
         pkg = logging.getLogger(name)
         if not pkg.handlers:
             pkg.addHandler(handler)
@@ -36,7 +36,7 @@ def _configure_console_logging() -> None:
 def main(argv=None) -> int:
     raw = list(sys.argv[1:] if argv is None else list(argv))
     _configure_console_logging()
-    parser = argparse.ArgumentParser(prog="python -m cve_prioritizer_serve")
+    parser = argparse.ArgumentParser(prog="python -m cveque_api")
     parser.add_argument(
         "--site", default=None,
         help="folder to serve at / (must be an existing folder with index.html)",

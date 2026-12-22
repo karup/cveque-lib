@@ -5,7 +5,7 @@ files, so a web page can rank a list of CVEs and look up products with no
 server. It is the same data the API serves, in another form:
 
     lib.export("out")                          # from Python
-    python -m cve_prioritizer_lib export out   # from the command line
+    python -m cveque_lib export out   # from the command line
 
 This document describes every file of the set. It is complete on its own:
 the priority rules and the version comparison rules are here in full, and

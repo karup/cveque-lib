@@ -12,8 +12,8 @@ from datetime import datetime, timezone
 import pytest
 from fastapi.testclient import TestClient
 
-from cve_prioritizer_serve import app as api
-from cve_prioritizer_lib import facts, store
+from cveque_api import app as api
+from cveque_lib import facts, store
 from .test_api import make_settings
 
 

@@ -9,8 +9,8 @@ import re
 import sys
 from pathlib import Path
 
-from cve_prioritizer_lib import plugins
-from cve_prioritizer_lib.plugins import loader
+from cveque_lib import plugins
+from cveque_lib.plugins import loader
 
 README = Path(__file__).resolve().parent.parent.parent / "README.md"
 

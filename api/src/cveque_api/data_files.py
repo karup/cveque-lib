@@ -26,7 +26,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 from starlette.concurrency import run_in_threadpool
 
-from cve_prioritizer_lib import LibraryError
+from cveque_lib import LibraryError
 
 from .web import etag_matches
 

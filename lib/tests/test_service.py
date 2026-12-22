@@ -7,7 +7,7 @@ import json
 
 import pytest
 
-from cve_prioritizer_lib import service, store
+from cveque_lib import service, store
 
 
 @pytest.fixture

@@ -1,11 +1,11 @@
 """Run the refresh, export the data as plain files, or check the
 environment data.
 
-    python -m cve_prioritizer_lib refresh [--years 2024,2025] [--data-dir DIR]
-    python -m cve_prioritizer_lib export FOLDER [--data-dir DIR]
-    python -m cve_prioritizer_lib check-environment [folder]
+    python -m cveque_lib refresh [--years 2024,2025] [--data-dir DIR]
+    python -m cveque_lib export FOLDER [--data-dir DIR]
+    python -m cveque_lib check-environment [folder]
 
-The HTTP server is a separate package: ``python -m cve_prioritizer_serve``.
+The HTTP server is a separate package: ``python -m cveque_api``.
 """
 
 import sys
@@ -44,7 +44,7 @@ def _export(argv) -> int:
     from .errors import LibraryError
 
     parser = argparse.ArgumentParser(
-        prog="python -m cve_prioritizer_lib export",
+        prog="python -m cveque_lib export",
         description=(
             "Write the snapshot and the environment as plain static files."
         ),
@@ -86,7 +86,7 @@ def main(argv=None) -> int:
     if raw[:1] == ["export"]:
         return _export(raw[1:])
     print(
-        "usage: python -m cve_prioritizer_lib "
+        "usage: python -m cveque_lib "
         "refresh | export | check-environment",
         file=sys.stderr,
         flush=True,

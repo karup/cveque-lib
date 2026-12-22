@@ -11,9 +11,9 @@ from pathlib import Path
 import pytest
 from .support import FakeSession
 
-from cve_prioritizer_lib import plugins, sources
-from cve_prioritizer_lib.plugins import Plugin, PluginContext, PluginError
-from cve_prioritizer_lib.plugins import clean_value, check_plugin, csv_source
+from cveque_lib import plugins, sources
+from cveque_lib.plugins import Plugin, PluginContext, PluginError
+from cveque_lib.plugins import clean_value, check_plugin, csv_source
 
 
 # ---------------------------------------------------------------- helpers
@@ -88,13 +88,13 @@ GOOD_NVD = (
 
 
 def test_check_plugin_accepts_rows_plugin(mod):
-    mod_name = mod("tpmod_good1", "import cve_prioritizer_lib.plugins as plugins\nclass P(plugins.Plugin):\n" + GOOD_ROWS)
+    mod_name = mod("tpmod_good1", "import cveque_lib.plugins as plugins\nclass P(plugins.Plugin):\n" + GOOD_ROWS)
     module = importlib.import_module(mod_name)
     check_plugin(module.P())  # must not raise
 
 
 def test_check_plugin_accepts_nvd_plugin(mod):
-    mod_name = mod("tpmod_good2", "import cve_prioritizer_lib.plugins as plugins\nclass P(plugins.Plugin):\n" + GOOD_NVD)
+    mod_name = mod("tpmod_good2", "import cveque_lib.plugins as plugins\nclass P(plugins.Plugin):\n" + GOOD_NVD)
     module = importlib.import_module(mod_name)
     check_plugin(module.P())  # must not raise
 
@@ -364,7 +364,7 @@ def test_context_download_uses_the_size_limit(tmp_path, monkeypatch):
 
 
 def test_parse_specs_splits_and_strips():
-    from cve_prioritizer_lib.plugins import loader
+    from cveque_lib.plugins import loader
 
     assert loader.parse_specs("a, b ,, c") == ("a", "b", "c")
     assert loader.parse_specs("") == ()
@@ -374,7 +374,7 @@ def test_parse_specs_splits_and_strips():
 
 
 def test_default_is_nvd_extra_and_osv():
-    from cve_prioritizer_lib.plugins import loader
+    from cveque_lib.plugins import loader
 
     assert loader.DEFAULT_PLUGINS == "nvd_extra,osv"
     assert loader.read_specs_env({}) == ("nvd_extra", "osv")
@@ -388,7 +388,7 @@ def test_default_is_nvd_extra_and_osv():
 
 
 def test_shipped_dictionary_is_fixed():
-    from cve_prioritizer_lib.plugins import loader
+    from cveque_lib.plugins import loader
 
     assert set(loader.SHIPPED) == {"nvd_extra", "metasploit", "osv"}
     for spec in loader.SHIPPED:
@@ -397,7 +397,7 @@ def test_shipped_dictionary_is_fixed():
 
 
 def test_load_shipped_plugins_without_network():
-    from cve_prioritizer_lib.plugins import loader
+    from cveque_lib.plugins import loader
 
     lines = []
     found = loader.load_plugins(
@@ -412,7 +412,7 @@ def test_load_shipped_plugins_without_network():
 
 
 def test_shipped_nvd_extra_metadata():
-    from cve_prioritizer_lib.plugins import loader
+    from cveque_lib.plugins import loader
 
     (plugin,) = loader.load_plugins(("nvd_extra",))
     assert plugin.name == "CISA assessment and links"
@@ -423,7 +423,7 @@ def test_shipped_nvd_extra_metadata():
 
 
 def test_shipped_osv_metadata():
-    from cve_prioritizer_lib.plugins import loader
+    from cveque_lib.plugins import loader
 
     (plugin,) = loader.load_plugins(("osv",))
     assert plugin.name == "OSV package names"
@@ -438,7 +438,7 @@ def test_shipped_osv_metadata():
 
 
 def test_load_unknown_plain_name_logs_and_continues(tmp_path):
-    from cve_prioritizer_lib.plugins import loader
+    from cveque_lib.plugins import loader
 
     lines = []
     assert loader.load_plugins(("no_such_plugin_xyz",), log=lines.append) == []
@@ -446,7 +446,7 @@ def test_load_unknown_plain_name_logs_and_continues(tmp_path):
 
 
 def test_load_import_failure_logs_and_continues(tmp_path, mod):
-    from cve_prioritizer_lib.plugins import loader
+    from cveque_lib.plugins import loader
 
     mod_name = mod("tpmod_broken", "raise RuntimeError('cannot import')\n")
     lines = []
@@ -455,10 +455,10 @@ def test_load_import_failure_logs_and_continues(tmp_path, mod):
 
 
 def test_load_check_failure_logs_and_continues(tmp_path, mod):
-    from cve_prioritizer_lib.plugins import loader
+    from cveque_lib.plugins import loader
 
     code = (
-        "import cve_prioritizer_lib.plugins as plugins\n"
+        "import cveque_lib.plugins as plugins\n"
         "class Bad(plugins.Plugin):\n"
         "    id = 'badid'\n"
         "    name = ''\n"
@@ -472,11 +472,11 @@ def test_load_check_failure_logs_and_continues(tmp_path, mod):
 
 
 def test_load_rejects_reserved_ids(tmp_path, mod):
-    from cve_prioritizer_lib.plugins import loader
+    from cveque_lib.plugins import loader
 
     for reserved in ("nvd", "epss", "kev", "csv_mine"):
         mod_name = mod(f"tpmod_res_{reserved.replace('_', 'x')}",
-                       f"import cve_prioritizer_lib.plugins as plugins\n"
+                       f"import cveque_lib.plugins as plugins\n"
                        f"class P(plugins.Plugin):\n"
                        f"    id = '{reserved}'\n"
                        f"    name = 'P'\n"
@@ -488,10 +488,10 @@ def test_load_rejects_reserved_ids(tmp_path, mod):
 
 
 def test_load_duplicate_ids_keep_the_first(tmp_path, mod):
-    from cve_prioritizer_lib.plugins import loader
+    from cveque_lib.plugins import loader
 
     code = (
-        "import cve_prioritizer_lib.plugins as plugins\n"
+        "import cveque_lib.plugins as plugins\n"
         "class P(plugins.Plugin):\n"
         "    id = 'same'\n"
         "    name = 'P'\n"
@@ -508,10 +508,10 @@ def test_load_duplicate_ids_keep_the_first(tmp_path, mod):
 
 
 def test_load_package_module_class_spec(tmp_path, mod):
-    from cve_prioritizer_lib.plugins import loader
+    from cveque_lib.plugins import loader
 
     code = (
-        "import cve_prioritizer_lib.plugins as plugins\n"
+        "import cveque_lib.plugins as plugins\n"
         "class Owner(plugins.Plugin):\n"
         "    id = 'owners'\n"
         "    name = 'Asset owner'\n"
@@ -525,7 +525,7 @@ def test_load_package_module_class_spec(tmp_path, mod):
 
 
 def test_load_empty_list_is_no_plugins():
-    from cve_prioritizer_lib.plugins import loader
+    from cveque_lib.plugins import loader
 
     assert loader.load_plugins(()) == []
 
@@ -534,7 +534,7 @@ def test_load_empty_list_is_no_plugins():
 
 
 def test_settings_plugins_default_and_parsing():
-    from cve_prioritizer_lib.config import Settings, load_settings
+    from cveque_lib.config import Settings, load_settings
 
     assert Settings().plugins == ("nvd_extra", "osv")
     assert load_settings({}).plugins == ("nvd_extra", "osv")
@@ -549,7 +549,7 @@ def test_settings_plugins_default_and_parsing():
     "a b:C",
 ])
 def test_settings_plugins_bad_forms_raise_config_error(value):
-    from cve_prioritizer_lib.config import ConfigError, load_settings
+    from cveque_lib.config import ConfigError, load_settings
 
     with pytest.raises(ConfigError) as exc_info:
         load_settings({"THREAT_PLUGINS": value})
@@ -558,7 +558,7 @@ def test_settings_plugins_bad_forms_raise_config_error(value):
 
 
 def test_settings_plugins_good_forms():
-    from cve_prioritizer_lib.config import load_settings
+    from cveque_lib.config import load_settings
 
     assert load_settings({"THREAT_PLUGINS": "a.b:C"}).plugins == ("a.b:C",)
     assert load_settings({"THREAT_PLUGINS": "my_pkg.mod_x:Cls_1"}).plugins == (
@@ -567,7 +567,7 @@ def test_settings_plugins_good_forms():
 
 
 def test_refresh_command_exits_2_on_bad_plugins_one_line(monkeypatch, capsys):
-    from cve_prioritizer_lib import refresh as refresh_module
+    from cveque_lib import refresh as refresh_module
 
     monkeypatch.setenv("THREAT_PLUGINS", "foo/bar")
     code = refresh_module.main([])

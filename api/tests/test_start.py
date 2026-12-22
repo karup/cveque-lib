@@ -101,7 +101,137 @@ def test_core_source_from_the_address(start, monkeypatch, tmp_path):
     assert where == "git+https://github.com/karup/CVE_Prioritizer"
 
 
+# ---------------------------------------------------------------- the rename
+
+def test_old_packages_detection(start, monkeypatch):
+    seen = {}
+
+    class FakeResult:
+        def __init__(self, returncode):
+            self.returncode = returncode
+
+    def fake_run(cmd, **kwargs):
+        seen["cmd"] = cmd
+        return FakeResult(seen.get("rc", 1))
+
+    monkeypatch.setattr(start, "venv_python", lambda: Path(sys.executable))
+    monkeypatch.setattr(start.subprocess, "run", fake_run)
+    seen["rc"] = 0
+    assert start.old_packages_installed() is True
+    seen["rc"] = 1
+    assert start.old_packages_installed() is False
+    code = seen["cmd"][-1]
+    assert "cve-prioritizer-lib" in code
+    assert "cve-prioritizer-serve" in code
+
+
+def test_old_packages_without_a_venv(start, monkeypatch):
+    monkeypatch.setattr(
+        start, "venv_python", lambda: start.REPO / "no-such-python.exe"
+    )
+    assert start.old_packages_installed() is False
+
+
+def test_uninstall_old_packages(start, monkeypatch, tmp_path):
+    seen = []
+
+    class FakeResult:
+        returncode = 0
+
+    def fake_run(cmd, **kwargs):
+        seen.append(cmd)
+        return FakeResult()
+
+    stale = tmp_path / "cve_prioritizer_lib.egg-info"
+    stale.mkdir()  # the old editable install's leftover metadata
+    monkeypatch.setattr(start, "venv_python", lambda: Path(sys.executable))
+    monkeypatch.setattr(start.subprocess, "run", fake_run)
+    monkeypatch.setattr(start, "STALE_EGG_INFO", (stale,))
+    start.uninstall_old_packages(log=lambda line: None)
+    assert len(seen) == 1
+    joined = " ".join(seen[0])
+    assert "uninstall" in joined
+    assert "cve-prioritizer-lib" in joined
+    assert "cve-prioritizer-serve" in joined
+    assert not stale.exists()  # the stale metadata goes with the names
+
+
+def test_prepare_venv_migrates_the_old_names(start, monkeypatch):
+    calls = []
+    monkeypatch.setattr(start, "venv_ready", lambda: True)
+    monkeypatch.setattr(start, "old_packages_installed", lambda: True)
+    monkeypatch.setattr(
+        start, "uninstall_old_packages",
+        lambda log=None: calls.append("uninstall"),
+    )
+    monkeypatch.setattr(start, "packages_installed", lambda: False)
+    monkeypatch.setattr(start, "network_ok", lambda: True)
+    monkeypatch.setattr(
+        start, "install_packages", lambda log=None: calls.append("install")
+    )
+    assert start.prepare_venv(log=lambda line: None) is None
+    assert calls == ["uninstall", "install"]
+
+
+def test_prepare_venv_fresh_venv(start, monkeypatch):
+    calls = []
+    monkeypatch.setattr(start, "venv_ready", lambda: False)
+    monkeypatch.setattr(start, "create_venv", lambda: calls.append("create"))
+    monkeypatch.setattr(
+        start, "old_packages_installed",
+        lambda: calls.append("old") or True,
+    )
+    monkeypatch.setattr(
+        start, "uninstall_old_packages",
+        lambda log=None: calls.append("uninstall"),
+    )
+    monkeypatch.setattr(start, "packages_installed", lambda: False)
+    monkeypatch.setattr(start, "network_ok", lambda: True)
+    monkeypatch.setattr(
+        start, "install_packages", lambda log=None: calls.append("install")
+    )
+    assert start.prepare_venv(log=lambda line: None) is None
+    assert calls == ["create", "install"]  # a fresh venv has no old names
+
+
+def test_prepare_venv_up_to_date(start, monkeypatch):
+    calls = []
+    monkeypatch.setattr(start, "venv_ready", lambda: True)
+    monkeypatch.setattr(
+        start, "old_packages_installed",
+        lambda: calls.append("old") or False,
+    )
+    monkeypatch.setattr(
+        start, "uninstall_old_packages",
+        lambda log=None: calls.append("uninstall"),
+    )
+    monkeypatch.setattr(start, "packages_installed", lambda: True)
+    monkeypatch.setattr(
+        start, "network_ok", lambda: calls.append("network") or True
+    )
+    monkeypatch.setattr(
+        start, "install_packages", lambda log=None: calls.append("install")
+    )
+    assert start.prepare_venv(log=lambda line: None) is None
+    assert calls == ["old"]  # checked, nothing old, nothing to do
+
+
+def test_prepare_venv_no_network(start, monkeypatch):
+    monkeypatch.setattr(start, "venv_ready", lambda: True)
+    monkeypatch.setattr(start, "old_packages_installed", lambda: False)
+    monkeypatch.setattr(start, "packages_installed", lambda: False)
+    monkeypatch.setattr(start, "network_ok", lambda: False)
+    problem = start.prepare_venv(log=lambda line: None)
+    assert problem and "No network" in problem
+
+
 # ---------------------------------------------------------------- finding the site
+
+def test_site_candidates_order(start):
+    # rule 3 of the rename: the new name first, the folder before it second
+    names = [path.parent.name for path in start.SITE_CANDIDATES]
+    assert names == ["cveque-view", "cve_prioritizer_view"]
+
 
 def test_find_site_the_argument_wins(start, tmp_path):
     site = tmp_path / "site"
@@ -109,7 +239,7 @@ def test_find_site_the_argument_wins(start, tmp_path):
     (site / "index.html").write_text("<html></html>", encoding="utf-8")
     found, note = start.find_site(
         cli_site=str(site), env={"THREAT_SITE_DIR": str(tmp_path / "no")},
-        candidate=tmp_path / "no2",
+        candidates=[tmp_path / "no2"],
     )
     assert found == site
     assert note == "the --site argument"
@@ -124,24 +254,50 @@ def test_find_site_the_environment(start, tmp_path):
     assert note == "THREAT_SITE_DIR"
 
 
-def test_find_site_the_neighbour_folder(start, tmp_path):
-    site = tmp_path / "view" / "site"
-    site.mkdir(parents=True)
-    (site / "index.html").write_text("<html></html>", encoding="utf-8")
-    found, note = start.find_site(env={}, candidate=site)
-    assert found == site
+def test_find_site_the_new_name_first(start, tmp_path):
+    # both page repositories next door: the new name wins
+    new = tmp_path / "cveque-view" / "site"
+    old = tmp_path / "cve_prioritizer_view" / "site"
+    for site in (new, old):
+        site.mkdir(parents=True)
+        (site / "index.html").write_text("<html></html>", encoding="utf-8")
+    found, note = start.find_site(env={}, candidates=[new, old])
+    assert found == new
     assert "next door" in note
 
 
+def test_find_site_the_old_name_second(start, tmp_path):
+    # only the folder before the rename exists: it is found
+    old = tmp_path / "cve_prioritizer_view" / "site"
+    old.mkdir(parents=True)
+    (old / "index.html").write_text("<html></html>", encoding="utf-8")
+    missing = tmp_path / "cveque-view" / "site"
+    found, _note = start.find_site(env={}, candidates=[missing, old])
+    assert found == old
+
+
+def test_find_site_the_default_candidates(start, monkeypatch, tmp_path):
+    # the module's own candidates, in order
+    new = tmp_path / "cveque-view" / "site"
+    old = tmp_path / "cve_prioritizer_view" / "site"
+    for site in (new, old):
+        site.mkdir(parents=True)
+        (site / "index.html").write_text("<html></html>", encoding="utf-8")
+    monkeypatch.setattr(start, "SITE_CANDIDATES", (new, old))
+    found, _note = start.find_site(env={})
+    assert found == new
+
+
 def test_find_site_without_one(start, tmp_path):
-    found, note = start.find_site(env={}, candidate=tmp_path / "nothing")
+    found, note = start.find_site(env={},
+                                  candidates=[tmp_path / "nothing"])
     assert found is None
     assert note == "no site folder found: API only"
 
 
 def test_find_site_a_folder_without_index_html(start, tmp_path):
     # an empty folder is not a site: the neighbour rule looks for index.html
-    found, _note = start.find_site(env={}, candidate=tmp_path)
+    found, _note = start.find_site(env={}, candidates=[tmp_path])
     assert found is None
 
 

@@ -4,7 +4,7 @@ import sqlite3
 
 import pytest
 
-from cve_prioritizer_lib import store
+from cveque_lib import store
 
 
 def make_row(cve_id, feed_year=2024, **over):

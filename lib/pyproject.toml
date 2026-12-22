@@ -3,7 +3,7 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "cve_prioritizer_lib"
+name = "cveque-lib"
 version = "0.1.0"
 description = "CVE prioritization library: snapshot store, refresh, scoring, facts and the decision table"
 license = "BSD-3-Clause"
@@ -21,7 +21,7 @@ classifiers = [
     "Topic :: Security",
 ]
 # No web framework here: the library works without one and the HTTP API is a
-# thin layer on top (cve_prioritizer_serve).
+# thin layer on top (cveque_api).
 dependencies = [
     "requests>=2.34",
     "ijson>=3.6",
@@ -41,7 +41,7 @@ where = ["src"]
 # The environment data ships with the package: the decision table, the
 # entities and the parsers are read at start and served by the API.
 [tool.setuptools.package-data]
-cve_prioritizer_lib = [
+cveque_lib = [
     "environment/*.json",
     "environment/parsers/*.json",
     "environment/README.md",

@@ -16,7 +16,7 @@ from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from cve_prioritizer_lib import Library, LibraryError
+from cveque_lib import Library, LibraryError
 
 from .settings import load_settings
 from .data_files import (
@@ -156,7 +156,7 @@ def create_app(settings=None, library=None) -> FastAPI:
             )
 
     app = FastAPI(
-        title="cve_prioritizer_serve", version="0.1.0",
+        title="CVEQue", version="0.1.0",
         docs_url=None, redoc_url=None, openapi_url=None,
     )
     app.state.settings = settings

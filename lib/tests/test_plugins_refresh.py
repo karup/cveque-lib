@@ -11,8 +11,8 @@ from pathlib import Path
 import pytest
 from .support import FakeFeeds, cve_payload, make_gz, simple_cve
 
-from cve_prioritizer_lib import refresh, sources, store
-from cve_prioritizer_lib.plugins import csv_source, runner
+from cveque_lib import refresh, sources, store
+from cveque_lib.plugins import csv_source, runner
 
 
 def current_db(tmp_path):
@@ -42,7 +42,7 @@ def mod(tmp_path, monkeypatch):
 
 
 NVD_OK_CODE = """
-import cve_prioritizer_lib.plugins as plugins
+import cveque_lib.plugins as plugins
 
 
 class NvdTest(plugins.Plugin):
@@ -55,7 +55,7 @@ class NvdTest(plugins.Plugin):
 """
 
 NVD_FAIL_FIRST_CODE = """
-import cve_prioritizer_lib.plugins as plugins
+import cveque_lib.plugins as plugins
 
 
 class NvdTest(plugins.Plugin):
@@ -68,7 +68,7 @@ class NvdTest(plugins.Plugin):
 """
 
 NVD_HALF_BAD_CODE = """
-import cve_prioritizer_lib.plugins as plugins
+import cveque_lib.plugins as plugins
 
 
 class NvdTest(plugins.Plugin):
@@ -84,7 +84,7 @@ class NvdTest(plugins.Plugin):
 """
 
 ROWS_OK_CODE = """
-import cve_prioritizer_lib.plugins as plugins
+import cveque_lib.plugins as plugins
 
 
 class RowsTest(plugins.Plugin):
@@ -98,7 +98,7 @@ class RowsTest(plugins.Plugin):
 """
 
 ROWS_FAIL_MID_CODE = """
-import cve_prioritizer_lib.plugins as plugins
+import cveque_lib.plugins as plugins
 
 
 class RowsTest(plugins.Plugin):
@@ -114,7 +114,7 @@ class RowsTest(plugins.Plugin):
 """
 
 ROWS_BAD_CODE = """
-import cve_prioritizer_lib.plugins as plugins
+import cveque_lib.plugins as plugins
 
 
 class RowsTest(plugins.Plugin):
@@ -131,7 +131,7 @@ class RowsTest(plugins.Plugin):
 """
 
 ROWS_DOWNLOAD_CODE = """
-import cve_prioritizer_lib.plugins as plugins
+import cveque_lib.plugins as plugins
 
 
 class RowsTest(plugins.Plugin):
@@ -147,7 +147,7 @@ class RowsTest(plugins.Plugin):
 """
 
 VER1_CODE = """
-import cve_prioritizer_lib.plugins as plugins
+import cveque_lib.plugins as plugins
 
 
 class VerTest(plugins.Plugin):
@@ -161,7 +161,7 @@ class VerTest(plugins.Plugin):
 """
 
 VER2_CODE = """
-import cve_prioritizer_lib.plugins as plugins
+import cveque_lib.plugins as plugins
 
 
 class VerTest(plugins.Plugin):
@@ -175,7 +175,7 @@ class VerTest(plugins.Plugin):
 """
 
 KI_CODE = """
-import cve_prioritizer_lib.plugins as plugins
+import cveque_lib.plugins as plugins
 
 
 class KiTest(plugins.Plugin):
@@ -189,7 +189,7 @@ class KiTest(plugins.Plugin):
 """
 
 ROWS_HUGE_CODE = """
-import cve_prioritizer_lib.plugins as plugins
+import cveque_lib.plugins as plugins
 
 
 class RowsTest(plugins.Plugin):
@@ -203,7 +203,7 @@ class RowsTest(plugins.Plugin):
 """
 
 NVD_V2_CODE = """
-import cve_prioritizer_lib.plugins as plugins
+import cveque_lib.plugins as plugins
 
 
 class NvdTest(plugins.Plugin):
@@ -217,7 +217,7 @@ class NvdTest(plugins.Plugin):
 """
 
 PKG_PLUGIN_CODE = """
-import cve_prioritizer_lib.plugins as plugins
+import cveque_lib.plugins as plugins
 
 
 class PlugX(plugins.Plugin):
@@ -230,7 +230,7 @@ class PlugX(plugins.Plugin):
 """
 
 ROWS_TWO_METRICS_CODE = """
-import cve_prioritizer_lib.plugins as plugins
+import cveque_lib.plugins as plugins
 
 
 class RowsTest(plugins.Plugin):
@@ -245,7 +245,7 @@ class RowsTest(plugins.Plugin):
 """
 
 ROWS_ONE_METRIC_CODE = """
-import cve_prioritizer_lib.plugins as plugins
+import cveque_lib.plugins as plugins
 
 
 class RowsTest(plugins.Plugin):
@@ -1562,7 +1562,7 @@ def test_not_loaded_is_zero_when_everything_loads(tmp_path, monkeypatch, mod):
 
 
 ROWS_CRASH_CODE = """
-import cve_prioritizer_lib.plugins as plugins
+import cveque_lib.plugins as plugins
 
 
 class RowsTest(plugins.Plugin):

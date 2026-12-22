@@ -13,8 +13,8 @@ from datetime import datetime, timezone
 import pytest
 from fastapi.testclient import TestClient
 
-from cve_prioritizer_serve import app as api
-from cve_prioritizer_lib import service, store, versions
+from cveque_api import app as api
+from cveque_lib import service, store, versions
 from .test_api import make_settings
 
 
@@ -551,11 +551,11 @@ def test_lookup_too_many_refuses_never_cuts(client, monkeypatch):
 
 
 def test_lookup_too_many_systems_and_products(client, monkeypatch):
-    monkeypatch.setattr("cve_prioritizer_lib.operations.MAX_SYSTEMS", 2)
+    monkeypatch.setattr("cveque_lib.operations.MAX_SYSTEMS", 2)
     systems = [{"ref": f"t{i}", "products": ["f5:nginx"]} for i in range(3)]
     assert lookup(client, systems).status_code == 422
-    monkeypatch.setattr("cve_prioritizer_lib.operations.MAX_SYSTEMS", 100)
-    monkeypatch.setattr("cve_prioritizer_lib.operations.MAX_PRODUCTS", 1)
+    monkeypatch.setattr("cveque_lib.operations.MAX_SYSTEMS", 100)
+    monkeypatch.setattr("cveque_lib.operations.MAX_PRODUCTS", 1)
     systems = [{"ref": "t1", "products": ["f5:nginx", "nginx:nginx"]}]
     assert lookup(client, systems).status_code == 422
 

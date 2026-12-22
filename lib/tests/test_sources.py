@@ -9,7 +9,7 @@ import zlib
 
 import pytest
 
-from cve_prioritizer_lib import sources
+from cveque_lib import sources
 
 
 # ---------------------------------------------------------------- helpers

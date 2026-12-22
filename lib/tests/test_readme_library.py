@@ -8,8 +8,8 @@ example runs against a small snapshot without the network.
 import re
 from pathlib import Path
 
-from cve_prioritizer_lib import Library
-from cve_prioritizer_lib import refresh as refresh_module
+from cveque_lib import Library
+from cveque_lib import refresh as refresh_module
 
 from .support import FakeFeeds
 

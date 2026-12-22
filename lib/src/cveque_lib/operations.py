@@ -10,7 +10,7 @@ so they exist once, here.
 ``operation.json_schema()`` gives a JSON Schema for the input, which is what
 an MCP tool needs. Unknown fields are ignored, as the HTTP API ignores them.
 
-The checks raise :class:`~cve_prioritizer_lib.errors.LibraryError` with a
+The checks raise :class:`~cveque_lib.errors.LibraryError` with a
 contract code and a message that never quotes what the user sent.
 """
 

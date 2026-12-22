@@ -7,7 +7,7 @@ plain words a weakness allows (`does.json`) and the first page's layouts
 (`layouts.json`) all live in this folder, as data; there is no code
 to write. After every change run, from the repository:
 
-    python -m cve_prioritizer_lib check-environment
+    python -m cveque_lib check-environment
 
 It checks every field and runs the examples through the rules below, and
 reports every problem at once. Give it a folder to check a copy of these files
@@ -102,7 +102,7 @@ Give it this file and `entities.json`, and this request:
 > change existing entries.
 > Do not add `stops` unless the entity really blocks attacks for nearly every
 > product of its kind.
-> Run `python -m cve_prioritizer_lib check-environment` until it reports no
+> Run `python -m cveque_lib check-environment` until it reports no
 > problems. For every value, trait and `stops` you set, give me one sentence
 > saying why.
 

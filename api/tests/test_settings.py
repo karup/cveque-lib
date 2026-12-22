@@ -8,8 +8,8 @@ value of either ends the start with one line.
 
 import pytest
 
-from cve_prioritizer_serve import __main__ as cli_module
-from cve_prioritizer_serve.settings import ConfigError, load_settings
+from cveque_api import __main__ as cli_module
+from cveque_api.settings import ConfigError, load_settings
 
 BAD_VALUES = [
     ("THREAT_PORT", "abc"),

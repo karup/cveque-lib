@@ -81,7 +81,7 @@ What the page needs to judge CVEs for the systems a user drew. The drawing itsel
      "weakness_groups": {…}, "entities": […], "products": […], "parsers": […], "layouts": […]}
 
 `days` null means "at the next upgrade". `triage` means: look for signs of compromise too. The fields of `entities`, `products`
-and `parsers` are described in `lib/src/cve_prioritizer_lib/environment/README.md`. Has an `ETag`; `If-None-Match` gives 304.
+and `parsers` are described in `lib/src/cveque_lib/environment/README.md`. Has an `ETag`; `If-None-Match` gives 304.
 
 `layouts` are pictures of a typical setup for the first page: `{"id": "saas", "name": "SaaS", "top": "Internet", "use": "…" | null, "by": "kind" | "way", "rows": [[{"name": "Email", "accepts": ["mail"], "size": 2}]]}`.
 `accepts` holds values of `kind` or `way` from `GET /overview`. A layout only arranges CVEs, it never changes a priority.

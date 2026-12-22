@@ -12,14 +12,14 @@ import sqlite3
 
 import pytest
 
-from cve_prioritizer_lib import (
+from cveque_lib import (
     Library,
     LibraryError,
     environment,
     overview,
     store,
 )
-from cve_prioritizer_lib.config import Settings
+from cveque_lib.config import Settings
 
 # NVD 2.0 metrics, the shape select_cvss reads
 VECTOR_DIRECT = "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"
@@ -611,7 +611,7 @@ def test_library_overview_without_a_snapshot(tmp_path):
 
 
 def test_operations_knows_the_overview():
-    from cve_prioritizer_lib import operations
+    from cveque_lib import operations
     op = operations.operation("overview")
     assert op is not None
     assert op.method == "overview"

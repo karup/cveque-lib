@@ -8,10 +8,10 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
-from cve_prioritizer_serve import app as api
-from cve_prioritizer_serve.settings import Settings as ApiSettings
-from cve_prioritizer_lib import environment, overview, store
-from cve_prioritizer_lib.config import Settings as LibSettings
+from cveque_api import app as api
+from cveque_api.settings import Settings as ApiSettings
+from cveque_lib import environment, overview, store
+from cveque_lib.config import Settings as LibSettings
 
 VECTOR = "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"
 

@@ -8,8 +8,8 @@ candidates. No network, no plugin code: the manifests are built here.
 import json
 import sqlite3
 
-from cve_prioritizer_lib import facts, service, store
-from cve_prioritizer_lib.plugins import loader
+from cveque_lib import facts, service, store
+from cveque_lib.plugins import loader
 
 
 # ---------------------------------------------------------------- helpers

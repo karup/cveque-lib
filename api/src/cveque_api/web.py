@@ -11,7 +11,7 @@ from starlette.responses import FileResponse, Response
 from starlette.routing import Match, Mount
 from starlette.staticfiles import StaticFiles
 
-from cve_prioritizer_lib import LibraryError
+from cveque_lib import LibraryError
 
 GZIP_MIN_SIZE = 1024  # compress responses over 1 KB
 

@@ -19,16 +19,16 @@ from .support import (
     FakeSession,
 )
 
-from cve_prioritizer_lib import refresh, service, sources, store
-from cve_prioritizer_lib import plugins as plugins_pkg
-from cve_prioritizer_lib.plugins import (
+from cveque_lib import refresh, service, sources, store
+from cveque_lib import plugins as plugins_pkg
+from cveque_lib.plugins import (
     Plugin,
     PluginContext,
     PluginError,
     check_plugin,
 )
-from cve_prioritizer_lib.plugins import records as records_module
-from cve_prioritizer_lib.plugins import runner
+from cveque_lib.plugins import records as records_module
+from cveque_lib.plugins import runner
 
 
 # ---------------------------------------------------------------- helpers
@@ -230,7 +230,7 @@ def test_check_plugin_rejects_bad_refresh_hours():
 
 
 RECORDS_OK_CODE = """
-import cve_prioritizer_lib.plugins as plugins
+import cveque_lib.plugins as plugins
 
 
 class RecTest(plugins.Plugin):
@@ -244,7 +244,7 @@ class RecTest(plugins.Plugin):
 """
 
 RECORDS_FAIL_MID_CODE = """
-import cve_prioritizer_lib.plugins as plugins
+import cveque_lib.plugins as plugins
 
 
 class RecTest(plugins.Plugin):
@@ -260,7 +260,7 @@ class RecTest(plugins.Plugin):
 """
 
 RECORDS_MIXED_CODE = """
-import cve_prioritizer_lib.plugins as plugins
+import cveque_lib.plugins as plugins
 
 
 class RecTest(plugins.Plugin):
@@ -281,7 +281,7 @@ class RecTest(plugins.Plugin):
 """
 
 RECORDS_ONE_CODE = """
-import cve_prioritizer_lib.plugins as plugins
+import cveque_lib.plugins as plugins
 
 
 class RecTest(plugins.Plugin):
@@ -466,7 +466,7 @@ def test_records_plugin_under_half_the_previous_fails(tmp_path, monkeypatch,
 
 
 FRESH_ROWS_CODE = """
-import cve_prioritizer_lib.plugins as plugins
+import cveque_lib.plugins as plugins
 
 
 class FreshRows(plugins.Plugin):
@@ -481,7 +481,7 @@ class FreshRows(plugins.Plugin):
 """
 
 FRESH_NVD_CODE = """
-import cve_prioritizer_lib.plugins as plugins
+import cveque_lib.plugins as plugins
 
 
 class FreshNvd(plugins.Plugin):
@@ -495,7 +495,7 @@ class FreshNvd(plugins.Plugin):
 """
 
 FRESH_RECORDS_CODE = """
-import cve_prioritizer_lib.plugins as plugins
+import cveque_lib.plugins as plugins
 
 
 class FreshRec(plugins.Plugin):
@@ -661,7 +661,7 @@ def test_records_plugin_through_refresh_and_fast_skip(tmp_path, monkeypatch,
     # that skips it because its data is younger than refresh_hours
     monkeypatch.setattr(refresh, "FULL_BUILD_START_YEAR", 2024)
     code = """
-import cve_prioritizer_lib.plugins as plugins
+import cveque_lib.plugins as plugins
 
 
 class RecE2E(plugins.Plugin):

@@ -132,6 +132,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The name: the product is **CVEQue**. The library package is
+  `cveque_lib` (distribution `cveque-lib`, command
+  `python -m cveque_lib`), the API package is `cveque_api`
+  (distribution `cveque-api`, command `python -m cveque_api`), and the
+  folders follow (`lib/src/cveque_lib`, `api/src/cveque_api`). The core
+  (`CVE_Prioritizer`, imported as `scripts`) keeps its name: it is the
+  fork of the original project. A pure rename, no change in behaviour:
+  the settings (`THREAT_*`), the data folder, the snapshot files and the
+  format of the exported files keep their names, so existing data keeps
+  working, and the export of one snapshot is byte-identical before and
+  after (the hashes in `index.json` compared). `start.py` finds the page
+  in `../cveque-view/site` first and then in the folder before the
+  rename, `../cve_prioritizer_view/site`. An existing `.venv` with the
+  old packages is migrated: `start.py` uninstalls the two old
+  distributions and installs the new names, without deleting `.venv`.
+  The old names remain only in the GitHub addresses, the repository
+  folder paths, the history entries of this file and `REVIEWS.md`, the
+  licence texts, and the places `api/tests/test_names.py` lists with
+  their reasons.
 - The recorded requests of `api/tests/fixtures/recorded_responses.json`
   were re-recorded for `GET /overview`'s arrival: only the four
   environment-derived entries changed (`environment`,

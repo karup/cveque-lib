@@ -14,7 +14,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from cve_prioritizer_lib.config import (
+from cveque_lib.config import (
     ConfigError,
     Settings as LibSettings,
     load_settings as load_lib_settings,

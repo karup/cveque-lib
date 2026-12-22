@@ -10,10 +10,10 @@ import ast
 import re
 from pathlib import Path
 
-API_SRC = Path(__file__).resolve().parent.parent / "src" / "cve_prioritizer_serve"
+API_SRC = Path(__file__).resolve().parent.parent / "src" / "cveque_api"
 
 # The public library names the API may import: the front door
-# (cve_prioritizer_lib.__all__) and the configuration module.
+# (cveque_lib.__all__) and the configuration module.
 FRONT_DOOR = frozenset({"Library", "Settings", "LibraryError"})
 CONFIG_PUBLIC = frozenset({"Settings", "ConfigError", "load_settings"})
 
@@ -90,19 +90,19 @@ def test_api_imports_only_the_public_library_names():
                     name = alias.name
                     if name.split(".")[0] in NEVER:
                         problems.append(f"{path.name}: imports {name}")
-                    elif name.split(".")[0] == "cve_prioritizer_lib":
-                        if name not in ("cve_prioritizer_lib",
-                                        "cve_prioritizer_lib.config"):
+                    elif name.split(".")[0] == "cveque_lib":
+                        if name not in ("cveque_lib",
+                                        "cveque_lib.config"):
                             problems.append(f"{path.name}: imports {name}")
             elif isinstance(node, ast.ImportFrom) and node.level == 0:
                 module = node.module or ""
                 root = module.split(".")[0]
                 if root in NEVER:
                     problems.append(f"{path.name}: imports from {module}")
-                elif root == "cve_prioritizer_lib":
-                    if module == "cve_prioritizer_lib":
+                elif root == "cveque_lib":
+                    if module == "cveque_lib":
                         allowed = FRONT_DOOR
-                    elif module == "cve_prioritizer_lib.config":
+                    elif module == "cveque_lib.config":
                         allowed = CONFIG_PUBLIC
                     else:
                         problems.append(f"{path.name}: imports from {module}")

@@ -2,7 +2,7 @@
 role map, the name exceptions. Hand-built data pins the order down; the
 shipped data is tested in test_overview.py. No network, no snapshot."""
 
-from cve_prioritizer_lib.places import Places
+from cveque_lib.places import Places
 
 
 def build():
