@@ -1,7 +1,8 @@
 """Map snapshot rows to contract Results.
 
 All priority rules come from the installed core library (scripts.scoring);
-nothing is reimplemented here.
+nothing is reimplemented here. Plugin values are read from the snapshot
+only; this module never loads or runs plugin code.
 """
 
 import json
@@ -14,6 +15,54 @@ from . import store
 # ID format per the contract: ^CVE-\d{4}-\d{4,19}$ with re.ASCII and fullmatch.
 CVE_ID_RE = re.compile(r"^CVE-\d{4}-\d{4,19}$", re.ASCII)
 INVALID_MAX_LEN = 64
+
+# The built-in sources and their metrics, per the contract. A built-in
+# metric id equals its field. Plugin sources come from the snapshot.
+BUILTIN_SOURCES = (
+    {
+        "id": "nvd",
+        "name": "NVD",
+        "description": "National Vulnerability Database CVE records",
+        "url": "https://nvd.nist.gov",
+        "licence": "Public domain",
+        "metrics": (
+            {"id": "cvss.score", "label": "Severity (CVSS)", "type": "number",
+             "help": "The CVSS base score, 0 to 10", "scale": "linear"},
+            {"id": "published", "label": "Published", "type": "date",
+             "help": "When NVD published the record", "scale": None},
+        ),
+    },
+    {
+        "id": "epss",
+        "name": "EPSS",
+        "description": "Exploit Prediction Scoring System",
+        "url": "https://epss.empiricalsecurity.com/",
+        "licence": "",
+        "metrics": (
+            {"id": "epss.score", "label": "Likelihood (EPSS)", "type": "percent",
+             "help": "The probability of exploitation within 30 days",
+             "scale": None},
+        ),
+    },
+    {
+        "id": "kev",
+        "name": "CISA KEV",
+        "description": "CISA Known Exploited Vulnerabilities catalogue",
+        "url": "https://www.cisa.gov/known-exploited-vulnerabilities-catalog",
+        "licence": "Public domain",
+        "metrics": (
+            {"id": "kev.added", "label": "Added to KEV", "type": "date",
+             "help": "The date CISA added the CVE", "scale": None},
+            {"id": "kev.due", "label": "CISA due date", "type": "date",
+             "help": "The federal due date to address it", "scale": None},
+            {"id": "kev.ransomware", "label": "Used by ransomware",
+             "type": "flag",
+             "help": "CISA reports known ransomware campaign use",
+             "scale": None},
+        ),
+    },
+)
+_BUILTIN_CVES_KEY = {"nvd": 0, "epss": 1, "kev": 2}  # into the counts tuple
 
 
 # The only characters UTF-8 cannot encode are lone surrogates; replace them
@@ -126,17 +175,55 @@ def build_result(cve_id, cve_row, epss_row, kev_row, *,
         },
         "vendor": vendor,
         "product": product,
+        "published": None if cve_row is None else cve_row.get("published"),
     }
 
 
-def score_ids(conn, ids, *, cvss_threshold, epss_threshold, cvss_version):
-    """One Result per id, in order. Lookups are chunked by the store."""
+def _extra_value(value, metric_type):
+    """A stored plugin value the way the contract shows it. null means
+    unknown, never "no"."""
+    if value is None:
+        return None
+    if metric_type == "flag":
+        return bool(value)
+    return value
+
+
+def extra_for_metrics(conn, ids, metrics):
+    """{cve: {full metric id: value or None}} for requested plugin metrics.
+
+    Lookups are chunked by the store; unknown values are null.
+    """
+    types = store.source_metric_types(conn)
+    numbers = store.resolve_metric_nums(conn, metrics)
+    raw = store.lookup_extra_values(conn, ids, numbers.values())
+    return {
+        cve_id: {
+            full: _extra_value(
+                raw.get(cve_id, {}).get(numbers.get(full)), types.get(full)
+            )
+            for full in metrics
+        }
+        for cve_id in ids
+    }
+
+
+def score_ids(conn, ids, *, cvss_threshold, epss_threshold, cvss_version,
+              metrics=None):
+    """One Result per id, in order. Lookups are chunked by the store.
+
+    metrics names plugin metrics ("<source>.<metric>") to add as "extra";
+    None means the answers carry no "extra" at all. Plugin values never
+    change a priority.
+    """
     ids = list(ids)
     cves = store.lookup_cves(conn, ids)
     epss = store.lookup_epss(conn, ids)
     kev = store.lookup_kev(conn, ids)
-    return [
-        build_result(
+    extra = None if not metrics else extra_for_metrics(conn, ids, metrics)
+    results = []
+    for cve_id in ids:
+        result = build_result(
             cve_id,
             cves.get(cve_id),
             epss.get(cve_id),
@@ -145,8 +232,10 @@ def score_ids(conn, ids, *, cvss_threshold, epss_threshold, cvss_version):
             epss_threshold=epss_threshold,
             cvss_version=cvss_version,
         )
-        for cve_id in ids
-    ]
+        if extra is not None:
+            result["extra"] = extra[cve_id]
+        results.append(result)
+    return results
 
 
 def summarize(results):
@@ -165,7 +254,8 @@ def summarize(results):
 
 
 def cve_detail(conn, cve_id, *, cvss_threshold, epss_threshold, cvss_version):
-    """Result plus description/published/modified, or None when unknown."""
+    """Result plus description/modified and every plugin metric known for
+    this CVE, or None when unknown."""
     cve_row = store.fetch_cve(conn, cve_id)
     if cve_row is None:
         return None
@@ -181,6 +271,86 @@ def cve_detail(conn, cve_id, *, cvss_threshold, epss_threshold, cvss_version):
         cvss_version=cvss_version,
     )
     result["description"] = cve_row.get("description")
-    result["published"] = cve_row.get("published")
     result["modified"] = cve_row.get("modified")
+    types = store.source_metric_types(conn)
+    result["extra"] = {
+        full: _extra_value(value, types.get(full))
+        for full, value in store.lookup_all_extra_values(conn, cve_id).items()
+    }
     return result
+
+
+def _plugin_source_entry(row):
+    """One plugin source from its stored manifest; the API reads only the
+    database, never plugin code."""
+    manifest = {}
+    if row["manifest"]:
+        try:
+            loaded = json.loads(row["manifest"])
+            if isinstance(loaded, dict):
+                manifest = loaded
+        except (ValueError, TypeError):
+            manifest = {}
+    metrics = []
+    for metric in manifest.get("metrics") or []:
+        if not isinstance(metric, dict) or not metric.get("id"):
+            continue
+        entry = {
+            "id": f"{row['id']}.{metric['id']}",
+            "label": metric.get("label") or metric["id"],
+            "help": metric.get("help") or "",
+            "type": metric.get("type") or "text",
+            "scale": metric.get("scale"),
+            "field": "extra",
+        }
+        if metric.get("type") == "category":
+            entry["values"] = [
+                {"value": pair[0], "label": pair[1]}
+                for pair in (metric.get("values") or [])
+                if isinstance(pair, (list, tuple)) and len(pair) == 2
+            ]
+        metrics.append(entry)
+    return {
+        "id": row["id"],
+        "name": manifest.get("name") or row["id"],
+        "description": manifest.get("description") or "",
+        "url": manifest.get("url"),
+        "licence": manifest.get("licence") or "",
+        "builtin": False,
+        "status": row["status"] or "no_data",
+        "updated_at": row["updated_at"],
+        "cves": row["cves"] if row["cves"] is not None else 0,
+        "error": row["error"],
+        "metrics": metrics,
+    }
+
+
+def sources_response(conn, *, built_at, counts):
+    """The GET /sources body: built-in sources first, then plugins by id."""
+    sources = []
+    for entry in BUILTIN_SOURCES:
+        sources.append({
+            "id": entry["id"],
+            "name": entry["name"],
+            "description": entry["description"],
+            "url": entry["url"],
+            "licence": entry["licence"],
+            "builtin": True,
+            "status": "ok",
+            "updated_at": built_at,
+            "cves": counts[_BUILTIN_CVES_KEY[entry["id"]]],
+            "error": None,
+            "metrics": [
+                {
+                    "id": metric["id"],
+                    "label": metric["label"],
+                    "help": metric["help"],
+                    "type": metric["type"],
+                    "scale": metric["scale"],
+                    "field": metric["id"],
+                }
+                for metric in entry["metrics"]
+            ],
+        })
+    sources.extend(_plugin_source_entry(row) for row in store.load_sources(conn))
+    return {"sources": sources}

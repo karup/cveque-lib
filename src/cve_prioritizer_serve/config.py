@@ -8,6 +8,13 @@ from pathlib import Path
 
 _ORIGIN_RE = re.compile(r"^https?://[^/\s:]+(:\d+)?$")
 
+# THREAT_PLUGINS: a plain name (a shipped plugin) or package.module:ClassName.
+_PLUGIN_PLAIN_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+_PLUGIN_MODULE_RE = re.compile(
+    r"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*:[A-Za-z_][A-Za-z0-9_]*$"
+)
+DEFAULT_PLUGINS = "nvd_extra"
+
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8765  # 8000 is often taken on developer machines
 DEFAULT_MAX_CVES = 10000
@@ -103,6 +110,27 @@ def _env_origins(env: dict) -> tuple:
     return origins
 
 
+def _env_plugins(env: dict) -> tuple:
+    """THREAT_PLUGINS: comma list of plain names or package.module:ClassName.
+
+    The form is checked here only; importing and checking the plugins
+    happens in the refresh. An empty value means no plugins.
+    """
+    raw = env.get("THREAT_PLUGINS")
+    if raw is None:
+        raw = DEFAULT_PLUGINS
+    specs = tuple(part.strip() for part in raw.split(",") if part.strip())
+    for spec in specs:
+        if not (
+            _PLUGIN_PLAIN_RE.fullmatch(spec) or _PLUGIN_MODULE_RE.fullmatch(spec)
+        ):
+            raise ConfigError(
+                "THREAT_PLUGINS: allowed a plain name or package.module:"
+                f"ClassName per entry, got {spec!r}"
+            )
+    return specs
+
+
 def _env_path(env: dict, name: str):
     raw = env.get(name, "")
     raw = raw.strip() if isinstance(raw, str) else ""
@@ -121,6 +149,7 @@ class Settings:
     epss_threshold: float = DEFAULT_EPSS_THRESHOLD
     cvss_version: int = DEFAULT_CVSS_VERSION
     site_dir: object = None  # Path | None: folder served at / when set
+    plugins: tuple = (DEFAULT_PLUGINS,)  # THREAT_PLUGINS specs
 
 
 def load_settings(env: dict | None = None) -> Settings:
@@ -147,4 +176,5 @@ def load_settings(env: dict | None = None) -> Settings:
             env, "THREAT_CVSS_VERSION", DEFAULT_CVSS_VERSION, (3, 4)
         ),
         site_dir=_env_path(env, "THREAT_SITE_DIR"),
+        plugins=_env_plugins(env),
     )

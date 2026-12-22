@@ -162,7 +162,7 @@ def test_score_contract_shape(client):
     result = body["results"][0]
     assert set(result) == {
         "cve", "priority", "reason", "status", "cvss", "epss", "kev",
-        "vendor", "product",
+        "vendor", "product", "published",
     }
     assert result["status"] == "ok"
     assert result["priority"] == "P1+"  # in KEV
@@ -171,6 +171,7 @@ def test_score_contract_shape(client):
     assert result["kev"]["ransomware"] is True
     assert result["vendor"] == "apache"
     assert result["product"] == "log4j"
+    assert result["published"] == "2021-12-10T06:45Z"
     assert body["summary"] == {
         "submitted": 2, "P1+": 1, "P1": 0, "P2": 0, "P3": 0, "P4": 0,
         "Unscored": 1,
@@ -321,11 +322,13 @@ def test_cve_detail_shape(client):
     body = response.json()
     assert set(body) == {
         "cve", "priority", "reason", "status", "cvss", "epss", "kev",
-        "vendor", "product", "description", "published", "modified",
+        "vendor", "product", "published", "description", "modified", "extra",
     }
     assert body["description"].startswith("Apache Log4j2")
     assert body["published"] == "2021-12-10T06:45Z"
     assert body["priority"] == "P1+"
+    # no plugin values in this snapshot: extra is empty
+    assert body["extra"] == {}
 
 
 def test_cve_detail_query_options(client):

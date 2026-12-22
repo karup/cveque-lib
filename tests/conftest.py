@@ -22,6 +22,13 @@ def no_network_no_real_data(monkeypatch, tmp_path_factory):
     monkeypatch.setenv("THREAT_DATA_DIR", str(tmp_path_factory.mktemp("data")))
 
 
+@pytest.fixture(autouse=True)
+def no_plugins_by_default(monkeypatch):
+    """Tests start without plugins; plugin tests set THREAT_PLUGINS."""
+    monkeypatch.setenv("THREAT_PLUGINS", "")
+
+
+
 class FakeResponse:
     def __init__(self, chunks, status_code=200):
         if isinstance(chunks, (bytes, bytearray)):

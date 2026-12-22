@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Data plugins: a plugin adds values per CVE while the snapshot is
+  refreshed and writes into it; requests read the snapshot and never load
+  or run plugin code, and plugin data never changes a priority. Shipped:
+  `nvd_extra` (CISA assessment and links, the default) and `metasploit`
+  (module counts). Every `<data dir>/custom/*.csv` becomes a source of
+  its own. New `GET /api/v1/sources`; `POST /score` accepts `metrics`;
+  Results carry `published` and `extra`. `THREAT_PLUGINS` selects the
+  plugins; a failing plugin keeps the older data and the refresh goes on.
 - Read-only HTTP API over a local snapshot of NVD, EPSS and CISA KEV data.
   Endpoints: `GET /api/v1/health`, `GET /api/v1/meta`, `POST /api/v1/score`,
   `GET /api/v1/cves/{id}`.

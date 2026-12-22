@@ -274,6 +274,23 @@ def create_app(settings=None) -> FastAPI:
         """
         return read_pointer(settings.data_dir)
 
+    # Built-in source row counts, worked out once per snapshot, not per
+    # request. Keyed by the build path; a new build recomputes.
+    counts_cache = {"path": None, "counts": None}
+
+    def builtin_counts(conn):
+        path = db_file()
+        if counts_cache["path"] == path and counts_cache["counts"] is not None:
+            return counts_cache["counts"]
+        counts = (
+            store.count_cves(conn),
+            store.count_epss(conn),
+            store.count_kev(conn),
+        )
+        counts_cache["path"] = path
+        counts_cache["counts"] = counts
+        return counts
+
     def open_db():
         path = db_file()
         if path is None:
@@ -414,6 +431,20 @@ def create_app(settings=None) -> FastAPI:
             "notice": NVD_NOTICE,
         }
 
+    @app.api_route("/api/v1/sources", methods=["GET", "HEAD"])
+    def sources():
+        """Where the data comes from and which metrics each source adds."""
+        conn = require_db()
+        try:
+            snapshot = store.get_meta(conn)
+            return service.sources_response(
+                conn,
+                built_at=snapshot.get("built_at"),
+                counts=builtin_counts(conn),
+            )
+        finally:
+            conn.close()
+
     @app.post("/api/v1/score")
     async def score(request: Request):
         try:
@@ -446,16 +477,41 @@ def create_app(settings=None) -> FastAPI:
             payload.get("cvss_version", settings.cvss_version),
             "cvss_version", as_int=True, allowed={3, 4},
         )
+        metrics_option = payload.get("metrics")
+        metrics = None
+        if metrics_option is not None:
+            if not isinstance(metrics_option, list):
+                raise ApiError(
+                    422, "validation", "'metrics' must be a list of strings"
+                )
+            if len(metrics_option) > 20:
+                raise ApiError(
+                    422, "validation", "at most 20 metrics per request"
+                )
+            for item in metrics_option:
+                if not isinstance(item, str):
+                    raise ApiError(
+                        422, "validation", "'metrics' must be a list of strings"
+                    )
+            # duplicates ignored, request order kept
+            metrics = list(dict.fromkeys(metrics_option))
 
         def work():
             conn = require_db()
             try:
                 valid, invalid = service.normalize_ids(submitted)
+                if metrics:
+                    known = store.resolve_metric_nums(conn, metrics)
+                    if len(known) != len(metrics):
+                        raise ApiError(
+                            422, "validation", "unknown plugin metric"
+                        )
                 results = service.score_ids(
                     conn, valid,
                     cvss_threshold=cvss_threshold,
                     epss_threshold=epss_threshold,
                     cvss_version=cvss_version,
+                    metrics=metrics or None,
                 )
                 snapshot = store.get_meta(conn)
             finally:

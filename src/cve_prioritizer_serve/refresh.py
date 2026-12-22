@@ -18,6 +18,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from . import sources, store
+from .plugins import runner as plugins_runner
 
 POINTER_NAME = "current.txt"
 LOCK_NAME = "refresh.lock"
@@ -388,6 +389,20 @@ def refresh(data_dir, *, years=None, session=None, log=None) -> dict:
                     "partial": "true" if years is not None else "false",
                     "cve_count": store.count_cves(conn),
                 },
+            )
+
+            # plugins and CSV sources run here: after the bulk import and
+            # before the final checks; a single plugin's failure never stops
+            # the refresh (the runner marks it stale and goes on)
+            summary["plugin_cves"] = plugins_runner.run_plugin_phase(
+                conn,
+                data_dir=data_dir,
+                cache_dir=cache_dir,
+                prev_path=None if fast else prev_path,
+                years_built=_year_list(years, started.year),
+                session=session,
+                log=log,
+                built_at=started.strftime(BUILT_AT_FORMAT),
             )
 
             # validation before the pointer swap

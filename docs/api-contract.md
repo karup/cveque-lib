@@ -15,10 +15,30 @@ All answers come from the local snapshot, so scoring is synchronous: no job IDs 
      "notice": "This product uses data from the NVD API but is not endorsed or certified by the NVD."}
 `stale` is true when built_at is more than 48 h old.
 
+## GET /sources
+Where the data comes from and which metrics each source adds. Built-in sources first, then plugins by id.
+
+    {"sources": [{"id": "nvd_extra", "name": "CISA assessment and links", "description": "…",
+      "url": "https://nvd.nist.gov" | null, "licence": "…", "builtin": false,
+      "status": "ok" | "stale" | "no_data", "updated_at": "2026-12-21T08:15:10Z" | null,
+      "cves": 212000, "error": null | "short safe text",
+      "metrics": [{"id": "nvd_extra.exploitation", "label": "Exploitation", "help": "…",
+        "type": "category", "scale": null, "field": "extra",
+        "values": [{"value": "none", "label": "None known"}, …]}]}]}
+
+`type` is `number`, `percent` (0 to 1), `date`, `flag` (true or false), `category` or `text`. `values` is only there for
+`category`, ordered from low to high. `scale` is `linear` or `log` for `number`, else null.
+`field` says where a Result holds the value: `extra` for plugins, a path such as `cvss.score` for built-in ones.
+`stale` means the last update of this source failed and older data is shown. Plugins never change a priority.
+503 `no_data` when there is no snapshot.
+
 ## POST /score
 Request (only `cves` is required):
 
-    {"cves": ["CVE-2021-44228"], "cvss_threshold": 6.0, "epss_threshold": 0.2, "cvss_version": 3}
+    {"cves": ["CVE-2021-44228"], "cvss_threshold": 6.0, "epss_threshold": 0.2, "cvss_version": 3,
+     "metrics": ["nvd_extra.exploitation"]}
+
+`metrics` (optional, at most 20) names plugin metrics to add to each Result. An unknown one gives 422.
 
 IDs are trimmed, uppercased and deduplicated. Response:
 
@@ -36,10 +56,13 @@ Invalid strings are cut to 64 characters.
      "cvss": {"score": 10.0, "version": "3.1", "severity": "CRITICAL", "vector": "…", "source": "…"} | null,
      "epss": {"score": 0.99999, "percentile": 1.0} | null,
      "kev": {"added": "2021-12-10", "due": "2021-12-24", "ransomware": true, "name": "…"} | null,
-     "vendor": "Apache" | null, "product": "Log4j2" | null}
+     "vendor": "Apache" | null, "product": "Log4j2" | null, "published": "2021-12-10T10:15:09.143" | null,
+     "extra": {"nvd_extra.exploitation": "active" | null}}
+
+`extra` is only there when the request names `metrics`, and then has each of them. null means unknown, never "no".
 
 ## GET /cves/{id}
-A Result plus `description`, `published`, `modified`; accepts the same three options as query
+A Result plus `description`, `modified` and an `extra` with every plugin metric known for this CVE; accepts the same three options as query
 parameters. 404 when unknown, 422 when malformed.
 
 ## Errors

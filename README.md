@@ -123,6 +123,7 @@ Environment variables (all optional):
 | `THREAT_EPSS_THRESHOLD` | `0.2` | default EPSS threshold |
 | `THREAT_CVSS_VERSION` | `3` | default CVSS version (3 or 4) |
 | `THREAT_SITE_DIR` | unset | folder with an `index.html` served at `/` |
+| `THREAT_PLUGINS` | `nvd_extra` | comma-separated plugin specs: a shipped name (`nvd_extra`, `metasploit`) or `package.module:ClassName`; an empty value means none |
 
 Command line flags for `python -m cve_prioritizer_serve`: `--site DIR`,
 `--host`, `--port`, `--auto-refresh`. Flags override the environment.
@@ -180,6 +181,108 @@ and get no row.
 
 This product uses data from the NVD API but is not endorsed or certified
 by the NVD.
+
+## Add your own data
+
+Plugins add values per CVE ("CISA says: exploited", "3 Metasploit
+modules", "owner: Finance"). They run only while the snapshot is refreshed
+and write into it; requests read the snapshot and never load or run plugin
+code, and plugin data never changes a priority.
+
+Two plugins ship with the server:
+
+- `nvd_extra` (default): the CISA SSVC assessment, exploit and patch
+  links, the attack vector and the first weakness, from the NVD record.
+- `metasploit`: how many Metasploit modules name the CVE. Not in the
+  default list; use `THREAT_PLUGINS=nvd_extra,metasploit` to add it.
+
+`GET /api/v1/sources` shows every source and its metrics. `POST /score`
+with `"metrics": ["nvd_extra.exploitation", ...]` (at most 20, plugin
+metrics only) adds their values to each Result as `extra`;
+`GET /cves/{id}` carries every plugin value known for that CVE.
+
+### The CSV way
+
+Drop a UTF-8 CSV file (with or without BOM) into `<data dir>/custom/`.
+It becomes a source of its own at the next refresh; no setting is needed.
+The first column is `cve`; each other column header is `label` or
+`label:type`, the type one of `text` (the default), `number`, `percent`,
+`date` or `flag` (yes/no, true/false, 1/0). An empty cell is no value;
+the last line wins for a repeated CVE. Limits: 50 MB, 20 columns,
+500,000 rows. A file over a limit, without a `cve` column or unreadable
+is shown as `stale` (older data kept) or `no_data` with a reason. Two
+files may cover the same CVEs: `cost.csv` and `owner.csv` for the same
+CVEs is the normal case, and both values come back. Two file names that
+map to one source id (`a b.csv` and `a_b.csv`) collide: the second file
+is skipped. A removed file removes its source.
+
+```csv
+cve,Owner,Priority:number
+CVE-2021-44228,Finance,1
+CVE-2024-3094,Operations,2
+```
+
+The source id is `csv_` + the file name in lower case with other
+characters as `_`; the name is the file name without `.csv`.
+
+### A Python plugin
+
+A plugin is a class with an id, a name, metrics and exactly one of two
+methods: `rows(ctx)` (its own download; yields `(cve_id, {metric id:
+value})` and replaces everything it wrote before) or `nvd_values(cve)`
+(values from one NVD CVE object, worked out per feed year). This complete
+example reads a file of product owners; put it somewhere on PYTHONPATH and
+name it `owners:OwnerPlugin` in `THREAT_PLUGINS`:
+
+```python
+# owners.py: put it somewhere on PYTHONPATH, then use
+# THREAT_PLUGINS=owners:OwnerPlugin
+import cve_prioritizer_serve.plugins as plugins
+
+
+class OwnerPlugin(plugins.Plugin):
+    id = "owners"
+    name = "Asset owner"
+    description = "Who owns each product, from our asset list"
+    version = 1  # raise it when every CVE must be worked out again
+    metrics = (plugins.Metric("owner", "Owner", "text",
+                              help="The team responsible"),)
+
+    def rows(self, ctx):
+        # owners.txt holds one "CVE-2021-44228: Finance" line per CVE
+        ctx.log("reading owners.txt")
+        with open("owners.txt", encoding="utf-8") as handle:
+            for line in handle:
+                cve_id, _, owner = line.partition(":")
+                yield cve_id.strip(), {"owner": owner.strip()}
+```
+
+The example above is also a test file (`tests/test_readme_plugin.py`
+runs it), so it keeps working.
+
+Rules a plugin must follow: ids match `^[a-z][a-z0-9_]{1,31}$`; 1 to 20
+metrics; labels up to 40 characters; help up to 200; urls https-only.
+Values are checked per type: number (finite), percent (0 to 1), flag
+(true/false only), date (a real YYYY-MM-DD), category (one of its values),
+text (up to 200 characters). A single bad value is skipped and counted,
+with one log line per plugin; more than half bad fails the plugin and
+keeps the older data (`stale`). `ctx.download(url)` goes through the same
+https-only download with its size limit, into `cache/plugins/<id>/`. An
+import that fails, or a plugin that is refused, is logged as one line and
+does not stop the refresh.
+
+### Settings
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `THREAT_PLUGINS` | `nvd_extra` | comma-separated specs: a shipped name or `package.module:ClassName`; empty means none |
+
+A plugin has the same rights as the server itself, so name only code you
+trust: while the refresh runs, a plugin can read files and download
+https URLs. On a server that others can reach, everything in `custom/` is
+visible to them: the values of every CSV file come back through the API.
+Plugin code runs only in the refresh job; the API never imports or runs
+it.
 
 ## Privacy
 
