@@ -14,9 +14,11 @@ check every answer against the library that serves the same data today.
 No network, no real data.
 """
 
+import gzip
 import hashlib
 import json
 import os
+import sqlite3
 import struct
 import subprocess
 import sys
@@ -330,13 +332,38 @@ def test_files_map_matches_the_disk(exported):
     on_disk = sorted(
         path.relative_to(exported).as_posix()
         for path in Path(exported).rglob("*")
-        if path.is_file() and path.name != "index.json"
+        if path.is_file()
+        and path.name != "index.json"
+        and not path.name.endswith(".gz")  # the sidecars are not listed
     )
     assert sorted(index["files"]) == on_disk
     for name, entry in index["files"].items():
         data = (Path(exported) / name).read_bytes()
         assert entry["bytes"] == len(data)
         assert entry["sha256"] == hashlib.sha256(data).hexdigest()
+
+
+def test_gzip_sidecars(exported):
+    # every file over 1 KB has a .gz beside it that decodes to the file,
+    # and no file of 1 KB or less has one; the sidecars are not listed
+    index = load_index(exported)
+    sidecars = 0
+    for name, entry in index["files"].items():
+        data = (Path(exported) / name).read_bytes()
+        sidecar = Path(exported) / (name + ".gz")
+        if entry["bytes"] > 1024:
+            assert sidecar.is_file(), name
+            assert gzip.decompress(sidecar.read_bytes()) == data, name
+            sidecars += 1
+        else:
+            assert not sidecar.exists(), name
+    assert sidecars > 0
+    # no sidecar stands for a file the index does not list; index.json
+    # is the one file the index does not list itself
+    listed = set(index["files"])
+    for path in Path(exported).rglob("*.gz"):
+        stem = path.relative_to(exported).as_posix()[: -len(".gz")]
+        assert stem in listed or stem == "index.json", stem
 
 
 def test_every_file_name_carries_its_hash(exported):
@@ -822,6 +849,180 @@ def test_export_without_a_snapshot(tmp_path):
     lib = Library(Settings(data_dir=tmp_path / "empty", auto_refresh=False))
     with pytest.raises(LibraryError) as excinfo:
         lib.export(tmp_path / "out")
+    assert excinfo.value.code == "no_data"
+
+
+# ---------------------------------------------------------------- in place
+
+def test_in_place_first_export(snapshot, tmp_path):
+    lib = Library(Settings(data_dir=snapshot, auto_refresh=False))
+    out = tmp_path / "served"
+    summary = lib.export_in_place(out)
+    assert summary["files"] > 10
+    index = json.loads((out / "index.json").read_text(encoding="utf-8"))
+    for name, entry in index["files"].items():
+        data = (out / name).read_bytes()
+        assert entry["bytes"] == len(data), name
+        assert entry["sha256"] == hashlib.sha256(data).hexdigest(), name
+    assert not (out / "index.prev.json").exists()  # nothing before it
+    # no temporary file is left behind
+    assert not any(
+        path.name.endswith((".part", ".part.gz"))
+        for path in out.rglob("*")
+    )
+    # index.json carries its sidecar too, when it is over 1 KB
+    raw = (out / "index.json").read_bytes()
+    if len(raw) > 1024:
+        assert gzip.decompress((out / "index.json.gz").read_bytes()) == raw
+
+
+def test_in_place_matches_the_swap_mode(snapshot, tmp_path):
+    # the same set, written the other way: the same bytes under the names
+    lib = Library(Settings(data_dir=snapshot, auto_refresh=False))
+    served = tmp_path / "served"
+    swapped = tmp_path / "swapped"
+    lib.export_in_place(served)
+    lib.export(swapped)
+    in_place_index = json.loads(
+        (served / "index.json").read_text(encoding="utf-8")
+    )
+    swap_index = json.loads(
+        (swapped / "index.json").read_text(encoding="utf-8")
+    )
+    assert in_place_index["files"] == swap_index["files"]
+    assert (served / "cases.json").read_bytes() \
+        == (swapped / "cases.json").read_bytes()
+
+
+def test_in_place_second_export_keeps_the_previous(snapshot, tmp_path):
+    lib = Library(Settings(data_dir=snapshot, auto_refresh=False))
+    out = tmp_path / "served"
+    lib.export_in_place(out)
+    first_index = (out / "index.json").read_bytes()
+    first_names = set(json.loads(first_index)["files"])
+    first_scores = next(
+        name for name in first_names if name.startswith("scores.")
+    )
+
+    # a new CVE makes a new set: the names carry new hashes
+    db_file = snapshot / "threat-20261222T000000Z.db"
+    conn = sqlite3.connect(db_file)
+    try:
+        store.insert_cves(conn, [{
+            "id": "CVE-2026-0009", "feed_year": 2026, "status": "ok",
+            "published": "2026-12-21T10:00:00Z", "modified": None,
+            "vendor": "new", "product": "thing",
+            "description": "One more.", "metrics": None, "kev_added": None,
+        }])
+        conn.commit()
+    finally:
+        conn.close()
+    summary = lib.export_in_place(out)
+    assert summary["files"] > 10
+
+    # the index of today is the one before, byte for byte
+    assert (out / "index.prev.json").read_bytes() == first_index
+    prev_names = set(json.loads((out / "index.prev.json").read_text(
+        encoding="utf-8"))["files"])
+    assert prev_names == first_names
+    # the previous set is still on disk: a page that opened before the
+    # change still gets its files
+    for name in first_names:
+        assert (out / name).is_file(), name
+        assert (out / (name + ".gz")).is_file() or entry_small(out, name)
+    # the new index names the new set, and the new CVE is in it
+    index = json.loads((out / "index.json").read_text(encoding="utf-8"))
+    assert index["counts"]["cves"] == 9
+    assert set(index["files"]) != first_names
+    # nothing half-built or unnamed is left
+    assert not any(
+        path.name.endswith((".part", ".part.gz"))
+        for path in out.rglob("*")
+    )
+
+
+def entry_small(out, name):
+    index = json.loads((out / "index.json").read_text(encoding="utf-8"))
+    prev = json.loads((out / "index.prev.json").read_text(encoding="utf-8"))
+    entry = prev["files"].get(name)
+    return entry is None or entry["bytes"] <= 1024
+
+
+def test_in_place_deletes_what_no_index_names(snapshot, tmp_path):
+    lib = Library(Settings(data_dir=snapshot, auto_refresh=False))
+    out = tmp_path / "served"
+    lib.export_in_place(out)
+    stray = out / "stray.0123456789abcdef.json"
+    stray.write_text("{}", encoding="utf-8")
+    stray_gz = out / "stray.0123456789abcdef.json.gz"
+    stray_gz.write_bytes(b"not a gzip file, just bytes to delete")
+    old_dir = out / "p" / "zz"
+    old_dir.mkdir()
+    (old_dir / "dead.beefdeadbeef.json").write_text("{}", encoding="utf-8")
+    lib.export_in_place(out)
+    assert not stray.exists()
+    assert not stray_gz.exists()
+    assert not (old_dir / "dead.beefdeadbeef.json").exists()
+
+
+def test_in_place_with_an_open_file(snapshot, tmp_path):
+    # the Windows case a folder swap cannot do: a file of the old set is
+    # open (a page reading it) while the new set goes in. The export
+    # never renames the folder; it writes the new names beside and
+    # replaces index.json, so the open handle goes on reading its bytes.
+    lib = Library(Settings(data_dir=snapshot, auto_refresh=False))
+    out = tmp_path / "served"
+    lib.export_in_place(out)
+    index = json.loads((out / "index.json").read_text(encoding="utf-8"))
+    scores_name = next(
+        name for name in index["files"] if name.startswith("scores.")
+    )
+    scores_bytes = (out / scores_name).read_bytes()
+
+    handle = open(out / scores_name, "rb")  # a page holds it open
+    try:
+        # a new set under the same snapshot: the same content, the same
+        # names; the rename over an open file must not break the export
+        summary = lib.export_in_place(out)
+        assert summary["files"] > 10
+        # the open handle still reads the bytes it opened with
+        assert handle.read() == scores_bytes
+        # and the new index is in place
+        new_index = json.loads((out / "index.json").read_text(encoding="utf-8"))
+        assert new_index["files"] == index["files"]
+    finally:
+        handle.close()
+
+
+def test_in_place_interrupted_leaves_nothing_half_built(snapshot, tmp_path,
+                                                        monkeypatch):
+    lib = Library(Settings(data_dir=snapshot, auto_refresh=False))
+    out = tmp_path / "served"
+    lib.export_in_place(out)
+    good_index = (out / "index.json").read_bytes()
+
+    def interrupted(*args, **kwargs):
+        raise KeyboardInterrupt("the plug is pulled")
+
+    monkeypatch.setattr(export_module, "_write_products", interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        lib.export_in_place(out)
+    # no temporary file anywhere, and the old set is untouched
+    assert not any(
+        path.name.endswith((".part", ".part.gz"))
+        for path in out.rglob("*")
+    )
+    assert (out / "index.json").read_bytes() == good_index
+
+
+def test_in_place_wrong_type_and_no_snapshot(tmp_path):
+    lib = Library(Settings(data_dir=tmp_path / "data", auto_refresh=False))
+    for bad in (5, None, "", [], object()):
+        with pytest.raises(LibraryError) as excinfo:
+            lib.export_in_place(bad)
+        assert excinfo.value.code == "validation"
+    with pytest.raises(LibraryError) as excinfo:
+        lib.export_in_place(tmp_path / "out")
     assert excinfo.value.code == "no_data"
 
 

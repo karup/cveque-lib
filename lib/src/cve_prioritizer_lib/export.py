@@ -36,6 +36,7 @@ Rules kept here:
 """
 
 import array
+import gzip
 import hashlib
 import json
 import os
@@ -66,6 +67,10 @@ HASH_CHARS = 16     # the hash in a file name: first 16 hex of the sha256
 CVE_CHUNK = 1000    # CVEs per c/ part file
 READ_CHUNK = 5000   # CVEs per batch of lookups
 OLD_SET_SECONDS = 24 * 3600  # an old set is kept for one day
+SIDE_CAR_MIN_BYTES = 1024    # a file over 1 KB gets a .gz beside it
+GZIP_LEVEL = 6               # the .gz sidecars are level 6
+INDEX_RETRY_ATTEMPTS = 10    # the index.json replace, while readers hold it
+INDEX_RETRY_DELAY = 0.5
 
 # The priority codes of scores.bin; "Unscored" is not one of the five.
 PRIORITY_CODES = {"P1+": 0, "P1": 1, "P2": 2, "P3": 3, "P4": 4}
@@ -97,13 +102,40 @@ class ExportError(Exception):
     nothing the snapshot holds."""
 
 
+def _place(temp, final):
+    """Move a temporary into place, or drop it when the name is already
+    taken: for a content-hashed name the bytes under it are this content,
+    the hash says so. A temporary that cannot be dropped leaves the
+    export's sweep to delete."""
+    try:
+        os.replace(temp, final)
+    except OSError:
+        if final.exists():
+            return  # the name is taken; its bytes are this content
+        raise
+    finally:
+        try:
+            temp.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
 # ---------------------------------------------------------------- the files
 
 class _Writer:
     """One output file: written while its bytes are hashed, then renamed
     to its content-hashed name. ``hashed=False`` keeps the plain name
     (index.json, cases.json). The stem may hold a subfolder ("p/00",
-    "c/000"); the returned name is relative to the folder."""
+    "c/000"); the returned name is relative to the folder.
+
+    A file over SIDE_CAR_MIN_BYTES also gets a gzip sidecar beside it
+    (level 6, ``<name>.gz``), so a server can send it pre-compressed;
+    the sidecar is not part of the format and is not listed in
+    index.json. The rename never fails on a file that is open (a page
+    reading the set): when the target name is taken, the bytes under it
+    are already this content, for a hashed name the hash says so, and
+    the temporary files are dropped.
+    """
 
     def __init__(self, tmp_dir, stem, suffix="", hashed=True):
         self._tmp_dir = Path(tmp_dir)
@@ -115,17 +147,26 @@ class _Writer:
         self._bytes = 0
         self._tmp.parent.mkdir(parents=True, exist_ok=True)
         self._handle = open(self._tmp, "wb")
+        # the sidecar streams from byte 0; a file of 1 KB or less drops
+        # it when it closes
+        self._gz_tmp = self._tmp_dir / f"{self._stem}.part.gz"
+        self._gz_handle = gzip.GzipFile(
+            filename="", fileobj=open(self._gz_tmp, "wb"),
+            mode="wb", compresslevel=GZIP_LEVEL, mtime=0,
+        )
 
     def write(self, data):
         if isinstance(data, str):
             data = data.encode("utf-8")
         self._handle.write(data)
+        self._gz_handle.write(data)
         self._hasher.update(data)
         self._bytes += len(data)
 
     def close(self):
         """Finish the file; returns (name, bytes, sha256)."""
         self._handle.close()
+        self._gz_handle.close()
         digest = self._hasher.hexdigest()
         if self._hashed:
             name = f"{self._stem}.{digest[:HASH_CHARS]}{self._suffix}"
@@ -133,7 +174,16 @@ class _Writer:
             name = f"{self._stem}{self._suffix}"
         final = self._tmp_dir / name
         final.parent.mkdir(parents=True, exist_ok=True)
-        os.replace(self._tmp, final)
+        _place(self._tmp, final)
+        if self._bytes > SIDE_CAR_MIN_BYTES:
+            gz_final = Path(str(final) + ".gz")
+            gz_final.parent.mkdir(parents=True, exist_ok=True)
+            _place(self._gz_tmp, gz_final)
+        else:
+            try:
+                self._gz_tmp.unlink(missing_ok=True)
+            except OSError:
+                pass
         return name, self._bytes, digest
 
 
@@ -587,6 +637,45 @@ def _sweep_old(folder, log):
                 continue
 
 
+def _write_cases(conn, tmp_dir, files, log):
+    """cases.json: the test cases for other implementations."""
+    cases = export_cases.build(conn)
+    writer = _Writer(tmp_dir, "cases", ".json", hashed=False)
+    writer.write(_json_dumps(cases))
+    name, size, digest = writer.close()
+    files[name] = {"bytes": size, "sha256": digest}
+    log(f"cases: {len(cases['priorities']['cases'])} priorities, "
+        f"{len(cases['versions']['comparisons']) + len(cases['versions']['judgements'])} "
+        "version cases")
+
+
+def _build_index(conn, files):
+    """The index dict of a set whose files are already written."""
+    snapshot = store.get_meta(conn)
+    return {
+        "format": FORMAT,
+        "built_at": snapshot.get("built_at"),
+        "epss_date": snapshot.get("epss_date") or None,
+        "kev_version": snapshot.get("kev_version") or None,
+        "counts": {
+            "cves": store.count_cves(conn),
+            "epss": store.count_epss(conn),
+            "kev": store.count_kev(conn),
+            "products": store.count_products(conn),
+        },
+        # always the defaults: the operator's THREAT_* settings do not
+        # change the files, and the page works out others itself
+        "defaults": {
+            "cvss_threshold": DEFAULT_CVSS_THRESHOLD,
+            "epss_threshold": DEFAULT_EPSS_THRESHOLD,
+            "cvss_version": DEFAULT_CVSS_VERSION,
+        },
+        "limits": {"max_cves": DEFAULT_MAX_CVES},
+        "notice": NVD_NOTICE,
+        "files": {name: files[name] for name in sorted(files)},
+    }
+
+
 def run(conn, folder, *, plugins=None, log=None):
     """Write the whole export into `folder`; returns the summary dict.
     `conn` is a read connection to the snapshot; the folder is built in a
@@ -600,39 +689,8 @@ def run(conn, folder, *, plugins=None, log=None):
         _write_cve_files(conn, tmp_dir, files, plugins, log)
         _write_products(conn, tmp_dir, files, log)
         _write_operation_files(conn, tmp_dir, files, plugins, log)
-
-        cases = export_cases.build(conn)
-        writer = _Writer(tmp_dir, "cases", ".json", hashed=False)
-        writer.write(_json_dumps(cases))
-        name, size, digest = writer.close()
-        files[name] = {"bytes": size, "sha256": digest}
-        log(f"cases: {len(cases['priorities']['cases'])} priorities, "
-            f"{len(cases['versions']['comparisons']) + len(cases['versions']['judgements'])} "
-            "version cases")
-
-        snapshot = store.get_meta(conn)
-        index = {
-            "format": FORMAT,
-            "built_at": snapshot.get("built_at"),
-            "epss_date": snapshot.get("epss_date") or None,
-            "kev_version": snapshot.get("kev_version") or None,
-            "counts": {
-                "cves": store.count_cves(conn),
-                "epss": store.count_epss(conn),
-                "kev": store.count_kev(conn),
-                "products": store.count_products(conn),
-            },
-            # always the defaults: the operator's THREAT_* settings do not
-            # change the files, and the page works out others itself
-            "defaults": {
-                "cvss_threshold": DEFAULT_CVSS_THRESHOLD,
-                "epss_threshold": DEFAULT_EPSS_THRESHOLD,
-                "cvss_version": DEFAULT_CVSS_VERSION,
-            },
-            "limits": {"max_cves": DEFAULT_MAX_CVES},
-            "notice": NVD_NOTICE,
-            "files": {name: files[name] for name in sorted(files)},
-        }
+        _write_cases(conn, tmp_dir, files, log)
+        index = _build_index(conn, files)
         writer = _Writer(tmp_dir, "index", ".json", hashed=False)
         writer.write(_json_dumps(index))
         _index_name, index_bytes, _index_digest = writer.close()
@@ -641,6 +699,159 @@ def run(conn, folder, *, plugins=None, log=None):
         _sweep_old(folder, log)
     except BaseException:
         shutil.rmtree(tmp_dir, ignore_errors=True)
+        raise
+    total = sum(entry["bytes"] for entry in files.values()) + index_bytes
+    return {
+        "folder": str(folder),
+        "files": len(files) + 1,  # plus index.json
+        "bytes": total,
+        "seconds": round(time.monotonic() - started, 1),
+    }
+
+
+# ---------------------------------------------------------------- in place
+
+def _read_index_bytes(folder):
+    """The bytes of index.json, or None when there is no set yet."""
+    try:
+        return (Path(folder) / "index.json").read_bytes()
+    except OSError:
+        return None
+
+
+def _index_names(index_bytes):
+    """The file names one index.json lists."""
+    if index_bytes is None:
+        return set()
+    try:
+        index = json.loads(index_bytes.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError):
+        return set()
+    files = index.get("files")
+    return set(files) if isinstance(files, dict) else set()
+
+
+def _keep_names(*name_sets):
+    """The names a folder must keep: every listed file, its gzip sidecar,
+    and the management files (the index of today, its sidecar, and the
+    index of before)."""
+    keep = {"index.json", "index.json.gz", "index.prev.json"}
+    for names in name_sets:
+        for name in names:
+            keep.add(name)
+            keep.add(name + ".gz")
+    return keep
+
+
+def _replace_with_retry(temp, final):
+    """os.replace with retries while a reader holds the target open."""
+    for attempt in range(INDEX_RETRY_ATTEMPTS):
+        try:
+            os.replace(temp, final)
+            return
+        except OSError:
+            if attempt + 1 < INDEX_RETRY_ATTEMPTS:
+                time.sleep(INDEX_RETRY_DELAY)
+    try:
+        temp.unlink(missing_ok=True)
+    except OSError:
+        pass
+    raise ExportError("the export folder is busy; the old set keeps serving")
+
+
+def _delete_unnamed(folder, keep, log):
+    """Delete what neither index of today nor of before names; a file in
+    use keeps its place and the next export tries again."""
+    for path in sorted(folder.rglob("*"), key=str, reverse=True):
+        if not path.is_file():
+            continue
+        rel = path.relative_to(folder).as_posix()
+        if rel in keep:
+            continue
+        try:
+            path.unlink()
+            log(f"removed {rel}")
+        except OSError:
+            pass
+    for path in sorted(
+        (p for p in folder.rglob("*") if p.is_dir()), key=str, reverse=True
+    ):
+        try:
+            path.rmdir()  # fails when not empty; that is fine
+        except OSError:
+            pass
+
+
+def _remove_parts(folder):
+    """Delete the temporary files an interrupted run left behind."""
+    for pattern in ("*.part", "*.part.gz"):
+        for path in folder.rglob(pattern):
+            try:
+                path.unlink()
+            except OSError:
+                pass
+
+
+def run_in_place(conn, folder, *, plugins=None, log=None):
+    """Write the whole export into `folder`, in place, for a folder that
+    is served while it changes (task 24): the new files go in first, with
+    their content-hashed names, so nothing is overwritten; the index of
+    today is kept as index.prev.json; index.json is replaced last, with
+    retries while a reader holds it; then the files that neither index
+    names are deleted, so a page that opened before the change still
+    gets its files.
+
+    A failure leaves the old set in place and raises: the caller decides
+    what to do (the server logs it and keeps serving). The temporary
+    files of an interrupted run are deleted, so nothing half-built stays.
+    """
+    folder = Path(folder)
+    log = log if log is not None else (lambda message: None)
+    started = time.monotonic()
+    folder.mkdir(parents=True, exist_ok=True)
+    files = {}
+    try:
+        old_bytes = _read_index_bytes(folder)
+        prev_names = _index_names(old_bytes)
+
+        _write_cve_files(conn, folder, files, plugins, log)
+        _write_products(conn, folder, files, log)
+        _write_operation_files(conn, folder, files, plugins, log)
+        _write_cases(conn, folder, files, log)
+        index = _build_index(conn, files)
+        index_bytes = len(_json_dumps(index).encode("utf-8"))
+
+        # the index of today becomes the previous one: the deletion rule
+        # and a page that opened before the change work from it
+        if old_bytes is not None:
+            prev = _Writer(folder, "index.prev", ".json", hashed=False)
+            prev.write(old_bytes)
+            prev.close()
+        else:
+            (folder / "index.prev.json").unlink(missing_ok=True)
+
+        # index.json last among the files it names, so a reader never
+        # sees an index without them; its sidecar follows, a fresh gz
+        # under a fresh index never mismatching
+        index_raw = _json_dumps(index).encode("utf-8")
+        index_bytes = len(index_raw)
+        index_tmp = folder / "index.json.part"
+        index_tmp.write_bytes(index_raw)
+        _replace_with_retry(index_tmp, folder / "index.json")
+        if index_bytes > SIDE_CAR_MIN_BYTES:
+            gz_tmp = folder / "index.json.part.gz"
+            with gzip.GzipFile(
+                filename="", fileobj=open(gz_tmp, "wb"), mode="wb",
+                compresslevel=GZIP_LEVEL, mtime=0,
+            ) as gz:
+                gz.write(index_raw)
+            _place(gz_tmp, folder / "index.json.gz")
+
+        _delete_unnamed(
+            folder, _keep_names(set(files), prev_names), log,
+        )
+    except BaseException:
+        _remove_parts(folder)
         raise
     total = sum(entry["bytes"] for entry in files.values()) + index_bytes
     return {

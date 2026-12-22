@@ -9,6 +9,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- One command to start: `python start.py` makes `.venv`, installs the
+  packages (the core from `../CVE_Prioritizer` when that folder exists,
+  else from the address in the README), and starts the server with the
+  page and automatic refresh; later it starts at once.
+  `python start.py --check` says what is there and what is missing and
+  changes nothing. Standard library only, it works with the system's
+  Python. The site comes from `--site`, `THREAT_SITE_DIR` or
+  `../cve_prioritizer_view/site` with an `index.html`, else it says
+  API only. It prints the address when the server answers and opens the
+  browser unless `--no-open`; a taken port says so and tries the next
+  nine; Ctrl+C ends it within two seconds, also during a download, and
+  sweeps what a killed run may have left. It binds to 127.0.0.1 only;
+  `--host` with anything else warns that there is no login. Errors are
+  one sentence each: Python too old, no network, disk full (about 2 GB,
+  checked first), folder not writable.
+- The data files belong to the start: with `THREAT_EXPORT` on (the
+  default with `start.py`, off for the plain API server) the server
+  writes the export to `<data>/files/` after every good refresh, and at
+  the start when a snapshot has no export yet (in the background, the
+  page answers meanwhile). An export that fails leaves the old set in
+  place and is only logged. The API serves the folder read-only at
+  `/data/`: `index.json` with no-cache and an ETag, the hashed files
+  with `public, max-age=31536000, immutable`, files over 1 KB sent from
+  the `.gz` sidecars the export now writes beside them, everything else
+  404, no listing and no way out of the folder. The served folder is
+  written in place (a folder with an open file cannot be renamed on
+  Windows): the previous index is kept as `index.prev.json`, the index
+  is replaced last, and files that neither index names are deleted, so a
+  page that opened before the change still gets its files. The contract
+  gained a short `/data/` section.
 - The data as plain files: `lib.export(folder)`, also
   `python -m cve_prioritizer_lib export out`, writes the whole snapshot
   and the environment as static files, so a web page can rank a list and
@@ -128,3 +158,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   directly: `lib.cve(5)` and a `limit` that is not a number answer
   `LibraryError("validation", ...)`, like every operation field already
   did through `lib.run`.
+- A download interrupted by Ctrl+C no longer leaves its `.part` file
+  behind: the temp file is removed on every path, an interruption
+  included, so a killed run leaves nothing half-built.

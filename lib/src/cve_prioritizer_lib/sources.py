@@ -133,23 +133,20 @@ def download(url: str, cache_dir, *, session=None, use_cache: bool = True,
                 elif sidecar.exists():
                     sidecar.unlink()  # no ETag any more: never send a stale one
             return dest
-        except Exception as exc:  # noqa: BLE001 - retry any failure, then report
-            if isinstance(exc, NotFoundError):
-                # clean up the temp file on every path, then fail without retry
-                if tmp_path is not None:
-                    try:
-                        os.remove(tmp_path)
-                    except OSError:
-                        pass
-                if keep_on_error and dest.exists():
-                    return dest  # the last good file stays
-                raise
-            last_error = exc
+        except BaseException as exc:  # noqa: BLE001 - clean up on any path
+            # the temp file goes on every path, an interruption included
             if tmp_path is not None:
                 try:
                     os.remove(tmp_path)
                 except OSError:
                     pass
+            if not isinstance(exc, Exception):
+                raise  # KeyboardInterrupt and friends: clean, then pass on
+            if isinstance(exc, NotFoundError):
+                if keep_on_error and dest.exists():
+                    return dest  # the last good file stays
+                raise
+            last_error = exc
     if keep_on_error and dest.exists():
         return dest  # the last good file stays
     raise SourceError(

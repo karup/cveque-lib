@@ -1,0 +1,317 @@
+"""start.py: one command to start (task 24). The tests never touch the
+network and never start a server: the functions take their inputs as
+parameters, and the few that run a process run one this suite started.
+The script is loaded from the repo root by path; it is not a package."""
+
+import importlib.util
+import os
+import socket
+import sqlite3
+import subprocess
+import sys
+import time
+import urllib.error
+from pathlib import Path
+
+import pytest
+
+START_PY = Path(__file__).resolve().parents[2] / "start.py"
+
+
+def load_start():
+    """The start.py module, loaded by path."""
+    spec = importlib.util.spec_from_file_location("start_under_test", START_PY)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.fixture
+def start():
+    return load_start()
+
+
+# ---------------------------------------------------------------- old Python
+
+def test_python_too_old(start):
+    problem = start.python_too_old(version_info=(3, 9, 13))
+    assert problem and "3.11" in problem and "3.9.13" in problem
+    assert start.python_too_old(version_info=(3, 10, 0))
+    assert start.python_too_old(version_info=(3, 11, 0)) is None
+    assert start.python_too_old(version_info=(3, 13, 1)) is None
+
+
+# ---------------------------------------------------------------- disk full
+
+def test_disk_problem(start):
+    problem = start.disk_problem(free=500 * (1024 ** 2))  # 500 MB
+    assert problem and "2 GB" in problem and "0.5 GB" in problem
+    assert start.disk_problem(free=3 * (1024 ** 3)) is None
+
+
+def test_writable_problem(start, tmp_path):
+    assert start.writable_problem(tmp_path) is None
+    # a read-only folder: chmod does not work on Windows the unix way,
+    # so the check is exercised through a path that cannot be written
+    missing = tmp_path / "no" / "such" / "folder"
+    # os.access on a missing path is False: the sentence is the same
+    assert start.writable_problem(missing) is not None
+
+
+# ---------------------------------------------------------------- the network
+
+def test_network_ok_without_network(start, monkeypatch):
+    def refused(*args, **kwargs):
+        raise OSError("no network")
+
+    monkeypatch.setattr(start.socket, "create_connection", refused)
+    assert start.network_ok() is False
+
+
+def test_network_ok_with_network(start, monkeypatch):
+    class FakeSocket:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    monkeypatch.setattr(
+        start.socket, "create_connection", lambda *a, **k: FakeSocket()
+    )
+    assert start.network_ok() is True
+
+
+# ---------------------------------------------------------------- missing core
+
+def test_core_source_from_the_folder(start, monkeypatch, tmp_path):
+    core = tmp_path / "CVE_Prioritizer"
+    core.mkdir()
+    (core / "pyproject.toml").write_text("[project]", encoding="utf-8")
+    monkeypatch.setattr(start, "CORE_DIR", core)
+    what, where = start.core_source()
+    assert what == "the folder ../CVE_Prioritizer"
+    assert Path(where) == core
+
+
+def test_core_source_from_the_address(start, monkeypatch, tmp_path):
+    monkeypatch.setattr(start, "CORE_DIR", tmp_path / "not-there")
+    what, where = start.core_source()
+    assert what == "the address in the README"
+    assert where == "git+https://github.com/karup/CVE_Prioritizer"
+
+
+# ---------------------------------------------------------------- finding the site
+
+def test_find_site_the_argument_wins(start, tmp_path):
+    site = tmp_path / "site"
+    site.mkdir()
+    (site / "index.html").write_text("<html></html>", encoding="utf-8")
+    found, note = start.find_site(
+        cli_site=str(site), env={"THREAT_SITE_DIR": str(tmp_path / "no")},
+        candidate=tmp_path / "no2",
+    )
+    assert found == site
+    assert note == "the --site argument"
+
+
+def test_find_site_the_environment(start, tmp_path):
+    site = tmp_path / "site"
+    site.mkdir()
+    (site / "index.html").write_text("<html></html>", encoding="utf-8")
+    found, note = start.find_site(env={"THREAT_SITE_DIR": str(site)})
+    assert found == site
+    assert note == "THREAT_SITE_DIR"
+
+
+def test_find_site_the_neighbour_folder(start, tmp_path):
+    site = tmp_path / "view" / "site"
+    site.mkdir(parents=True)
+    (site / "index.html").write_text("<html></html>", encoding="utf-8")
+    found, note = start.find_site(env={}, candidate=site)
+    assert found == site
+    assert "next door" in note
+
+
+def test_find_site_without_one(start, tmp_path):
+    found, note = start.find_site(env={}, candidate=tmp_path / "nothing")
+    assert found is None
+    assert note == "no site folder found: API only"
+
+
+def test_find_site_a_folder_without_index_html(start, tmp_path):
+    # an empty folder is not a site: the neighbour rule looks for index.html
+    found, _note = start.find_site(env={}, candidate=tmp_path)
+    assert found is None
+
+
+# ---------------------------------------------------------------- the port
+
+def test_port_taken_tries_the_next(start):
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as busy:
+        busy.bind(("127.0.0.1", 0))
+        busy_port = busy.getsockname()[1]
+        lines = []
+        chosen = start.pick_port(busy_port, log=lines.append)
+        assert chosen != busy_port
+        assert start.port_free(chosen)
+        assert any("is taken" in line for line in lines)
+
+
+def test_port_all_taken(start):
+    # ten ports in a row that are free, then held by this suite
+    base = None
+    for guess in range(20000, 40000):
+        if not start.port_free(guess):
+            continue  # one bind per guess until a free one is found
+        if all(start.port_free(guess + i) for i in range(1, 10)):
+            base = guess
+            break
+    assert base is not None
+    held = []
+    try:
+        for i in range(10):
+            sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            sock.bind(("127.0.0.1", base + i))
+            held.append(sock)
+        assert start.pick_port(base, log=lambda line: None) is None
+    finally:
+        for sock in held:
+            sock.close()
+
+
+def test_wanted_port(start, monkeypatch):
+    assert start.wanted_port(cli_port=9001) == 9001
+    monkeypatch.delenv("THREAT_PORT", raising=False)
+    assert start.wanted_port() == start.DEFAULT_PORT
+    monkeypatch.setenv("THREAT_PORT", "9123")
+    assert start.wanted_port() == 9123
+    monkeypatch.setenv("THREAT_PORT", "not a number")
+    assert start.wanted_port() == start.DEFAULT_PORT
+
+
+def test_host_warning(start):
+    assert start.host_warning("127.0.0.1") is None
+    warning = start.host_warning("0.0.0.0")
+    assert warning and "no login" in warning and "0.0.0.0" in warning
+    warning = start.host_warning("192.168.1.5")
+    assert warning and "no login" in warning and "192.168.1.5" in warning
+
+
+# ---------------------------------------------------------------- the answer
+
+class FakeProcess:
+    def __init__(self, exit_code=None):
+        self.exit_code = exit_code
+
+    def poll(self):
+        return self.exit_code
+
+
+def test_wait_for_answer_a_503_is_an_answer(start):
+    def probe():
+        raise urllib.error.HTTPError(
+            "http://x", 503, "Service Unavailable", {}, None
+        )
+
+    assert start.wait_for_answer(1, FakeProcess(), probe=probe) is True
+
+
+def test_wait_for_answer_a_200_is_an_answer(start):
+    assert start.wait_for_answer(1, FakeProcess(), probe=lambda: None) is True
+
+
+def test_wait_for_answer_retries_then_answers(start):
+    calls = []
+
+    def probe():
+        calls.append(1)
+        if len(calls) < 3:
+            raise urllib.error.URLError("refused")
+
+    assert start.wait_for_answer(
+        1, FakeProcess(), probe=probe, sleep=lambda _: None
+    ) is True
+    assert len(calls) == 3
+
+
+def test_wait_for_answer_a_dead_server(start):
+    def probe():
+        raise AssertionError("must not be asked of a dead server")
+
+    assert start.wait_for_answer(1, FakeProcess(exit_code=1), probe=probe) \
+        is False
+
+
+# ---------------------------------------------------------------- the sweep
+
+def make_build(path, *, built_at=True):
+    conn = sqlite3.connect(str(path))
+    try:
+        if built_at:
+            conn.execute("CREATE TABLE meta (key TEXT, value TEXT)")
+            conn.execute(
+                "INSERT INTO meta VALUES ('built_at', '2026-12-22T00:00:00Z')"
+            )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def test_sweep_orphans(start, tmp_path):
+    data = tmp_path / "data"
+    (data / "cache").mkdir(parents=True)
+    good = data / "threat-20261222T000000Z.db"
+    make_build(good, built_at=True)
+    half = data / "threat-20261222T010000Z.db"
+    make_build(half, built_at=False)
+    part = data / "cache" / "feed.part"
+    part.write_bytes(b"half a download")
+    (data / "current.txt").write_text(good.name, encoding="utf-8")
+
+    start.sweep_orphans(data)
+
+    assert good.is_file()          # the current build is never touched
+    assert not half.exists()       # half-built: gone
+    assert not part.exists()       # half a download: gone
+
+
+def test_sweep_keeps_a_finished_old_build(start, tmp_path):
+    data = tmp_path / "data"
+    (data / "cache").mkdir(parents=True)
+    current = data / "threat-20261222T000000Z.db"
+    older = data / "threat-20261221T000000Z.db"
+    make_build(current, built_at=True)
+    make_build(older, built_at=True)  # finished, kept for the old set rule
+    (data / "current.txt").write_text(current.name, encoding="utf-8")
+    start.sweep_orphans(data)
+    assert older.is_file()
+
+
+def test_sweep_without_a_data_dir(start, tmp_path):
+    start.sweep_orphans(tmp_path / "nothing")  # must not raise
+
+
+# ---------------------------------------------------------------- stop and the venv bits
+
+def test_stop_ends_a_child_and_sweeps(start, tmp_path, monkeypatch):
+    monkeypatch.setattr(start, "STOP_GRACE", 0.2)  # the mechanism, not the wait
+    data = tmp_path / "data"
+    (data / "cache").mkdir(parents=True)
+    (data / "cache" / "x.part").write_bytes(b"left")
+    child = subprocess.Popen(
+        [sys.executable, "-c", "import time; time.sleep(30)"]
+    )
+    began = time.monotonic()
+    code = start.stop(child, data_dir=data)
+    elapsed = time.monotonic() - began
+    assert code == 0
+    assert elapsed < 2.0
+    assert not (data / "cache" / "x.part").exists()
+
+
+def test_venv_paths(start):
+    py = start.venv_python()
+    expected = "python.exe" if os.name == "nt" else "python"
+    assert py.name == expected
+    assert ".venv" in str(py)

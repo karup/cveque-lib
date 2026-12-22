@@ -19,6 +19,9 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from cve_prioritizer_lib import Library, LibraryError
 
 from .settings import load_settings
+from .data_files import (
+    export_after_refresh, mount_data_files, start_export_if_missing,
+)
 from .web import (
     SECURITY_HEADERS, BodyTooLargeError, add_middleware, etag_matches,
     mount_site, not_modified_response,
@@ -170,10 +173,26 @@ def create_app(settings=None, library=None) -> FastAPI:
     for methods, path, op_name in ROUTES:
         app.add_api_route(path, _endpoint(library, op_name), methods=list(methods))
 
+    # the data files at /data/ (task 24): the export the server writes
+    # after every refresh; added before the site, so /data/ never falls
+    # through to it. A snapshot without an export at the start is
+    # exported in the background, the page answers meanwhile - with or
+    # without the auto-refresh loop.
+    export_dir = None
+    if settings.export:
+        export_dir = Path(settings.lib.data_dir) / "files"
+        mount_data_files(app, export_dir)
+        start_export_if_missing(library, export_dir)
+
     if settings.site_dir is not None:
         mount_site(app, settings.site_dir)
 
     if library.settings.auto_refresh:
-        library.start_auto_refresh()
+        if export_dir is not None:
+            library.start_auto_refresh(
+                do_refresh=export_after_refresh(library, export_dir)
+            )
+        else:
+            library.start_auto_refresh()
 
     return app

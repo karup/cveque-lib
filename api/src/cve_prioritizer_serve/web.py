@@ -36,6 +36,8 @@ class SecurityHeadersMiddleware:
     Cache-Control: no-cache. Any Cache-Control set further in is replaced.
     The one exception is GET /environment: it serves shipped static data and
     is revalidated with an ETag, so it gets no-cache like the site.
+    The /data/ route sets its own Cache-Control (immutable for the hashed
+    files, no-cache for the index, no-store for a 404) and is left alone.
     """
 
     def __init__(self, app):
@@ -47,6 +49,7 @@ class SecurityHeadersMiddleware:
             return
         path = scope.get("path", "")
         is_api = path == "/api" or path.startswith("/api/")
+        is_data = path == "/data" or path.startswith("/data/")
         cacheable = not is_api or path == "/api/v1/environment"
         cache_control = b"no-cache" if cacheable else b"no-store"
 
@@ -55,12 +58,13 @@ class SecurityHeadersMiddleware:
                 headers = [
                     (key, value)
                     for key, value in message.get("headers", [])
-                    if key.lower() != b"cache-control"
+                    if key.lower() != b"cache-control" or is_data
                 ]
                 headers.extend(
                     [(key.encode(), value.encode()) for key, value in SECURITY_HEADERS.items()]
                 )
-                headers.append((b"cache-control", cache_control))
+                if not is_data:
+                    headers.append((b"cache-control", cache_control))
                 message = {**message, "headers": headers}
             await send(message)
 
@@ -69,6 +73,28 @@ class SecurityHeadersMiddleware:
 
 class BodyTooLargeError(Exception):
     """Request body exceeded the size limit."""
+
+
+class DataFilesGZip(GZipMiddleware):
+    """GZipMiddleware that leaves /data/ alone.
+
+    The export writes a .gz sidecar beside every file over 1 KB and the
+    /data/ route sends that as it is, so there is nothing here for the
+    middleware to compress: every file it would compress has a sidecar
+    (sent with Content-Encoding, which the middleware passes through)
+    and every file it would not is under its own minimum size. Left in,
+    it would only add a second Vary header to the /data/ responses it
+    does not compress.
+    """
+
+    async def __call__(self, scope, receive, send):
+        path = scope.get("path", "")
+        if scope["type"] == "http" and (
+            path == "/data" or path.startswith("/data/")
+        ):
+            await self.app(scope, receive, send)
+            return
+        await super().__call__(scope, receive, send)
 
 
 class BodyLimitMiddleware:
@@ -150,9 +176,10 @@ def not_modified_response(etag):
 
 
 def add_middleware(app, settings):
-    """The HTTP middleware stack, innermost first: gzip, body limit, CORS,
+    """The HTTP middleware stack, innermost first: gzip (not for the
+    data files, which carry their own sidecars), body limit, CORS,
     security headers."""
-    app.add_middleware(GZipMiddleware, minimum_size=GZIP_MIN_SIZE)
+    app.add_middleware(DataFilesGZip, minimum_size=GZIP_MIN_SIZE)
     app.add_middleware(BodyLimitMiddleware, max_bytes=settings.max_body_bytes)
     if settings.cors_origins:
         app.add_middleware(

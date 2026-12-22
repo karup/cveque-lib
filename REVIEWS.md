@@ -3,6 +3,124 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: one command to start, the data files at /data/ (task 24), 2026-12-22
+
+`python start.py` and `python start.py --check` at the repo root, standard library only, on the system's Python 3.11 or newer: the first start makes `.venv`, installs the core from `../CVE_Prioritizer` when that folder exists (else the address the README gives) and the library and API, and starts the server with automatic refresh and `THREAT_EXPORT` on; later starts go at once. It prints one address line when the server answers, opens the browser unless `--no-open`, says so and tries the next nine ports when the port is taken, warns that there is no login for `--host` anything but 127.0.0.1, and gives the four task errors one sentence each (Python too old, no network, disk full with about 2 GB checked first, folder not writable). The server writes the export to `<data>/files/` after every good refresh, and at the start when a snapshot has no export (in the background; the page answers meanwhile). `/data/` serves the set read-only: `index.json` with no-cache and its ETag, the hashed files with `public, max-age=31536000, immutable`, files over 1 KB sent from the `.gz` sidecars the export writes, everything else 404, no listing, no way out of the folder. The served folder is written in place, because a folder with an open file cannot be renamed on Windows: the new files go in beside the old, the previous index is kept as `index.prev.json`, `index.json` is replaced last with retries, and the files neither index names are deleted. Self-review by the developer who wrote the code, from the three seats; every finding below was checked against the code or measured on the real snapshot.
+
+### Product (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| Medium | The task's "a page that opened before the change must still get its files for a day": with hourly refreshes the previous index lives one export cycle (about an hour), so a file whose content changed is served for about an hour after the change, not a day | The mechanism the task specifies is implemented exactly (today's index plus the one before). The day-long reading holds for unchanged data: the same content hashes to the same names, and those survive every export; only changed files drop after one cycle. A time-based retention (keep the indexes for 24 h) would go beyond the specified mechanism; proposed in the report for the lead's call |
+| Low | The startup export was first wired inside the auto-refresh branch, so a plain server with `THREAT_EXPORT` on never wrote one | Fixed during review: the task words the startup export without a condition; `create_app` now starts it whenever export is on and the folder has no index, with or without the refresh loop (tested with auto-refresh off) |
+| Low | An externally killed `start.py` (not Ctrl+C) orphans the server: on this machine the venv's `python.exe` is a launcher that re-execs the base interpreter (verified: parent and child, same command line, different binaries), so the chain is launcher, stub, server, and only the Ctrl+C path (the whole console) ends all three | Measured and documented: the orphan keeps serving its port; the next `start.py` says the port is taken and moves to the next, and the refresh lock keeps two servers from building at once. A pid file or a job object would fix it; beyond the task, proposed in the report |
+| Low | `--check` exits 0 even when the core is missing or the network is down | Accepted: `--check` is advisory ("says what is there and what is missing, changes nothing"); the exit code reflects only the errors that stop the start at once (old Python, disk, writable) |
+| Info | The browser opens by default; no test covers it (no browser in the test environment) | The call is wrapped: a failure to open is never a failure to start; `--no-open` is the path every measurement ran |
+| Info | A start needs the build (about 620 MB) plus the export (about 760 MB) plus the cache (about 265 MB), near 1.6 GB | The task's 2 GB check covers it with headroom |
+
+### Security (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| Info | `/data/` could be a way out of the export folder | Tested every way the task lists: `..`, encoded (single and double), absolute, drive letters, backslashes, and a symlink out of the folder (a resolve check on top of the index rule). Everything that is not a hashed file named by today's or the previous index is 404 `not_found` with `no-store`; there is no listing |
+| Info | The plain names could leak the format or serve a development file | `cases.json` and `index.prev.json` are not served (404); the sidecars are not served by name; only the index (the map) and the hashed files answer |
+| Info | The export must hold only public data (task 27's guarantee) | The in-place write writes the same files the CLI export writes; no path, no setting, no user data (task 27's tests carry over; nothing per request exists at export time) |
+| Info | `start.py` runs with the user's rights and downloads packages | It installs only from `../CVE_Prioritizer` or the README address (the two sources the task fixes); the network check precedes the first install; nothing else is downloaded; no secrets in code, logs or output |
+| Info | `--host` anything but 127.0.0.1 exposes a login-free server | It warns in one sentence (tested); the default binds 127.0.0.1 only |
+| Info | The in-place export could clobber a live file or leave a half-built set | Nothing is overwritten (hashed names, keep-if-exists placement); `index.json` is replaced with `os.replace` (atomic, with retries while a reader holds it); an interrupted run's `.part`/`.part.gz` files are deleted; a failed export leaves the old set and is only logged (tested, including an open file handle inside the old set) |
+| Info | The `/data/` exemption from the gzip middleware could serve content a cache expects compressed | The sidecars go out with `Content-Encoding: gzip` and `Vary`; files under 1 KB are served raw (they were never worth compressing, and they are under the middleware's own minimum size); the middleware's compression of `/data/` was a no-op besides duplicating Vary (the code finding below) |
+
+### Code (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| Medium | `/data/` answered `Vary: Accept-Encoding, Accept-Encoding`: the route sets Vary and starlette's IdentityResponder adds a second one on every uncompressed response | Found by a manual probe on the real server, fixed during review: `/data/` is exempt from GZipMiddleware (`DataFilesGZip`) — its compression there was a no-op anyway (files of 1 KB and more carry sidecars, smaller files are under its minimum size) — and the tests now assert the exact header, not a substring. Verified on the real server: one Vary, both variants |
+| Low | `test_disk_problem` passed 500 GB where it meant 500 MB, so the test could not fail | Found by running the suite, fixed: 500 MB gives the problem, 3 GB none |
+| Low | The download-interruption fix (the `.part` goes on every path, an interruption included) had no test of its own | Added: a response that interrupts mid-stream leaves no temp file and no destination, is not retried, and the interruption passes on |
+| Low | The `--host` warning was inline in `main()` and untestable | Extracted to `host_warning(host)` with a test (the local default gives None; anything else gives the one sentence) |
+| Info | The measurement tooling went through eight delivery attempts before one worked (`DetachConsole` does not exist — `FreeConsole` is the API; a marker-path mismatch; `int("False")`; synthetic `CTRL_C_EVENT` does not route inside a newly created console in this environment) | None of it is product code; the working pattern (CTRL_BREAK to the launcher's process group, sent from a process attached to the same console) is recorded in the Checks and in the report |
+| Info | Whether `Popen.wait()` can raise KeyboardInterrupt on Windows (the path `start.py` depends on) | Read in the installed CPython 3.13.2: `wait()` catches KeyboardInterrupt, waits briefly for the child (bpo-25942), then re-raises — `except KeyboardInterrupt: return stop(process)` is the designed path; the unit test measures `stop()` end to end |
+
+### Checks
+
+- Final suite: 861 pass (library 525, API 336). Library alone 11.55 s, API
+  alone 9.18 s; together, the four runs of the final suite were 20.70 s,
+  21.29 s, 21.65 s and 22.00 s (the three earlier 858-test runs of the day:
+  20.51, 20.51, 20.71). Each suite alone is well under the 20 s limit; the
+  together run has outgrown it with the accumulation of the last two
+  features (782 tests measured 19.2 s to 22.3 s at task 27; the 79 tests
+  added here cost about 2 s). No test of this task is among the slowest
+  (durations: the slowest setup is a per-test snapshot build in test_api.py,
+  0.58 s; the slowest calls are the two 10,000-id score tests, 0.39 s and
+  0.25 s). No network in any test. Follow-up proposed: share the snapshot
+  fixture across the read-only tests of test_api.py to bring the together
+  run back under 20 s.
+- The task's five no-network test areas are all tests: finding the site (5
+  tests), port taken (2), old Python (1), disk full (1), missing core (1),
+  in `test_start.py` (25 tests). The `--host` warning has a test too
+  (`host_warning`), and the download-interruption fix one of its own.
+- Measurements on the real snapshot (451,456 CVEs; the 717-file export in
+  `data/files`, 693 MB of files, 63 MB of sidecars):
+  - Start with data there: 1.03 s and 1.05 s to the answer in two runs of
+    `start.py` on the system Python 3.13.2 (port 8765).
+  - Ctrl+C to the end: the launcher exits on the signal in 0.0 s (exit
+    code 3221225786, STATUS_CONTROL_C_EXIT); the whole stack (launcher,
+    venv stub, server) is down and the port closed in 1.12 s and 1.14 s in
+    two runs; no `.part`/`.part.gz` anywhere, the index intact. The
+    `stop()` path (KeyboardInterrupt, grace, terminate/kill, sweep) is
+    unit-tested end to end with a live child and a leftover `.part`:
+    0.22 s. A note on the signal, for honesty: a synthetic `CTRL_C_EVENT`
+    does not route inside a newly created console in this automation
+    environment (verified over eight methods: attach plus group 0,
+    CTRL_BREAK variants, explicit groups, `os.kill`; the call returns
+    success and no process receives the event), so the end-to-end number
+    uses CTRL_BREAK to the launcher's process group, sent from a process
+    attached to the same console, the one pattern that delivers here. A
+    real Ctrl+C in the `start.py` window takes the same console-driver
+    path and raises KeyboardInterrupt in the launcher; the installed
+    CPython's `Popen.wait` is built for it (bpo-25942: catch, wait briefly
+    for the child, re-raise).
+  - The startup export (a snapshot with no export): the page answers in
+    1.05 s and the export lands in the background in 34.6 s (717 files).
+  - Requests per second for a ~50 KB file (`overview-month`, 64,427 B):
+    75.4 to 79.7 raw, 81.5 to 86.5 gzip (100- to 200-request runs).
+  - First byte of the largest file (`p/4c.df0f1e7a8d25f519.json`,
+    23,961,441 B): 14.5 to 18.6 ms to headers and to the first byte; the
+    whole file in 0.05 to 0.06 s.
+  - The `/data/` answers on the real server: `index.json` no-cache with
+    its ETag, 304 on a match; hashed files
+    `public, max-age=31536000, immutable`; one `Vary: Accept-Encoding` on
+    both variants (after the `DataFilesGZip` fix); gzip from the sidecar
+    (index 37,186 wire bytes for 88,442 decoded; environment 7,044 for
+    25,135).
+- The fresh-copy run, the README followed on a copy of the three
+  repositories without `.venv` or `.git`, with `data/cache` copied in, on
+  the system Python 3.13.2: first start to data in 162.6 s (`.venv`, the
+  packages from the warm wheel cache, the first build from the cached
+  feeds); the export 34.3 s later (196.9 s total, 717 files); the page 200
+  (14,944 bytes); a hashed file 200 immutable; the signal to the full stop
+  1.12 s; no leftovers; nothing left running. The copy (2,049 MB) was
+  deleted after the numbers were read. Differences from the dev machine:
+  the first start needs the network for pip, as the README says (the warm
+  wheel cache made it 162.6 s; a cold machine downloads the wheels);
+  `start.py` prints the address when the server answers, and a 503
+  `no_data` is an answer, so the address comes up before the build
+  finishes (the 162.6 s is to data, not to the address); the fresh build
+  is 622,657,536 bytes against the dev build's 622,788,608 (the feeds
+  moved).
+- The venv's `python.exe` on this machine is a launcher that re-execs the
+  base interpreter (verified: parent and child, same command line,
+  different binaries), so every server is two processes and killing the
+  launcher orphans both; the Ctrl+C path ends the whole console tree.
+  Documented in the product table, fix proposed in the report.
+
+### Maintainer check
+
+- 861 tests pass in a separate run. The diff was read in full.
+- `start.py --check`, then a start on the real data: the page answered after about one second; `/data/index.json`, a hashed scores file (1,364,725 bytes, gzip, `immutable`, `nosniff`) and `/api/v1/overview` answered 200; `../start.py`, its encoded form, `cases.json` and the bare folder answered 404.
+- Seen again: when only `start.py` is killed from outside, the server keeps running. Accepted for the beta, documented above. Ctrl+C typed by a person in a real terminal window has not been tried; it is part of the demo run.
+- An independent review (product, security, code) is still due before a release.
+
 ## Unreleased: the data as plain files (task 27), 2026-12-22
 
 `lib.export(folder)`, also `python -m cve_prioritizer_lib export out`: the

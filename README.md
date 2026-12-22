@@ -16,6 +16,22 @@ own machine can reach it. If you need other machines to reach it, put it
 behind a reverse proxy with access control and rate limits; do not expose
 it directly.
 
+## Try it
+
+With the three repositories side by side and Python 3.11 or newer:
+
+```
+python start.py
+python start.py --check
+```
+
+`python start.py` is the one command: the first time it makes `.venv`,
+installs the packages and starts the server with the page and automatic
+refresh; later it starts at once. It prints the address when the server
+answers and opens the browser (unless `--no-open`). `python start.py --check`
+says what is there and what is missing, and changes nothing. Both work
+with the system's Python; `start.py` is standard library only.
+
 ## Quick start
 
 You need two repositories side by side (a third if you also want the web
@@ -129,6 +145,7 @@ Environment variables (all optional):
 | `THREAT_EPSS_THRESHOLD` | `0.2` | default EPSS threshold |
 | `THREAT_CVSS_VERSION` | `3` | default CVSS version (3 or 4) |
 | `THREAT_SITE_DIR` | unset | folder with an `index.html` served at `/` |
+| `THREAT_EXPORT` | off | write the data files to `<data>/files/` after every good refresh and serve them read-only at `/data/`; `start.py` sets it on |
 | `THREAT_PLUGINS` | `nvd_extra,osv` | comma-separated plugin specs: a shipped name (`nvd_extra`, `osv`, `metasploit`) or `package.module:ClassName`; an empty value means none |
 
 Command line flags for `python -m cve_prioritizer_serve`: `--site DIR`,
@@ -144,7 +161,9 @@ The contract is in [docs/api-contract.md](docs/api-contract.md). Endpoints
 under `/api/v1`: `GET /health`, `GET /meta`, `POST /score`,
 `GET /environment`, `GET /overview`, `GET /products`, `POST /lookup`,
 `GET /sources`, `GET /cves/{id}`. There is no endpoint that triggers a
-refresh.
+refresh. With `THREAT_EXPORT` on, the server also serves the data files
+at `/data/`, read-only: the export the library writes after every refresh
+(`docs/data-files.md` describes the files).
 
 Example:
 
@@ -218,7 +237,11 @@ runs it against a small snapshot), so it keeps working.
 
 A web page can rank a list of CVEs and look up products with no server:
 the library writes the whole snapshot and the environment as plain
-static files.
+static files. The server does it for you when `THREAT_EXPORT` is on (the
+default with `start.py`): after every good refresh the export is written
+to `<data>/files/` and served read-only at `/data/`; a snapshot without
+an export at the start is exported in the background while the page
+answers.
 
 ```
 python -m cve_prioritizer_lib export out
@@ -233,12 +256,17 @@ version ranges; the `c/` parts, the details of every CVE (description,
 CVSS, priority reason, KEV entry, plugin values, records by kind); the
 answers of the overview, environment and sources operations, unchanged;
 and `cases.json`, 4,000 test cases for another implementation of the
-priority and the version rules. The files always hold the default
-thresholds, whatever the operator's `THREAT_*` settings are; only public
-data goes in, never anything a user asked; the set is built in a
-temporary folder beside the target and swapped in, and an old set is kept
-for one day so open pages go on working. `docs/data-files.md` describes
-every file, the binary layouts and the rules, complete on its own.
+priority and the version rules. Every file over 1 KB gets a `.gz` sidecar
+beside it (not listed in the index), so a server can send it
+pre-compressed. The files always hold the default thresholds, whatever
+the operator's `THREAT_*` settings are; only public data goes in, never
+anything a user asked; the set is built in a temporary folder beside the
+target and swapped in, and an old set is kept for one day so open pages go
+on working. A folder served while it changes (the server's `<data>/files/`)
+is written in place instead: the new files go in beside the old, the index
+is replaced last, and the files of the set before the change are kept for
+the pages that still hold them. `docs/data-files.md` describes every
+file, the binary layouts and the rules, complete on its own.
 
 ## Which CVEs affect what I run
 

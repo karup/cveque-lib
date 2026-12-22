@@ -22,6 +22,8 @@ from cve_prioritizer_lib.config import (
 
 _ORIGIN_RE = re.compile(r"^https?://[^/\s:]+(:\d+)?$")
 
+_TRUE_VALUES = {"1", "true", "yes", "on"}
+
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8765  # 8000 is often taken on developer machines
 MAX_BODY_BYTES = 1024 * 1024  # 1 MiB, fixed by the API contract
@@ -65,6 +67,16 @@ def _env_path(env: dict, name: str):
     return Path(raw) if raw else None
 
 
+def _env_export(env: dict) -> bool:
+    """THREAT_EXPORT: the data files written after every refresh and
+    served at /data/. The plain API server defaults to off; start.py
+    sets it on. Any other value is off, as the library's flags are."""
+    raw = env.get("THREAT_EXPORT")
+    if raw is None or not raw.strip():
+        return False
+    return raw.strip().lower() in _TRUE_VALUES
+
+
 @dataclass
 class Settings:
     """The HTTP half of the configuration, plus the library's."""
@@ -74,6 +86,7 @@ class Settings:
     site_dir: object = None  # Path | None: folder served at / when set
     cors_origins: tuple = ()
     max_body_bytes: int = MAX_BODY_BYTES
+    export: bool = False  # the data files at /data/, written after refresh
     lib: LibSettings = field(default_factory=LibSettings)
 
     @classmethod
@@ -91,5 +104,6 @@ def load_settings(env: dict | None = None) -> Settings:
         port=_env_port(env),
         site_dir=_env_path(env, "THREAT_SITE_DIR"),
         cors_origins=_env_origins(env),
+        export=_env_export(env),
         lib=load_lib_settings(env),
     )

@@ -52,6 +52,14 @@ with compact separators (`,` and `:`, no spaces), as UTF-8, with no
 trailing newline. Hashes are over the exact bytes on disk: do not compare
 them against re-serialised JSON.
 
+Every file over 1 KB gets a gzip sidecar beside it, `<name>.gz`, level 6:
+the file compressed from byte 0, deterministic (no timestamp in the
+header). The sidecars are not part of the format and are not listed in
+`index.json`; a server that serves the set sends them with
+`Content-Encoding: gzip` and `Vary: Accept-Encoding` when the browser
+accepts it (the API does, at `/data/`; `docs/api-contract.md`). A file of
+1 KB or less has no sidecar.
+
 A page reads `index.json` first. It gives the names of the other files
 (their hashes change with the data), so a page never hard-codes a name.
 
@@ -589,6 +597,16 @@ For the operator, not the page:
 - When the swap cannot happen (a file in place is open), the files are
   written into the old folder one by one, `index.json` last, so a page
   never sees an index without its files.
+- The folder the server serves (`<data>/files/`, task 24) is written in
+  place instead: on Windows a folder with an open file cannot be renamed,
+  and a page holds files open while it reads. The new files go in beside
+  the old (their names carry the hash, nothing is overwritten), the
+  previous `index.json` is kept as `index.prev.json`, `index.json` is
+  replaced last, with retries while a reader holds it, and the files that
+  neither index names are deleted. A page that opened before the change
+  still gets its files: the generation before stays until the export
+  after next. A failure leaves the old set in place; the temporary files
+  of an interrupted run are deleted, so nothing half-built stays.
 - The export fails with a safe message (no path, no data) when the
   snapshot is missing or a CVE id does not fit the format; it stops
   rather than emit a wrong file.

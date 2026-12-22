@@ -382,6 +382,32 @@ class Library:
         finally:
             conn.close()
 
+    def export_in_place(self, folder, *, log=None):
+        """Write the export into `folder`, in place, for a folder that is
+        served while it changes (task 24): the new files go in first with
+        their content-hashed names, the previous index is kept as
+        index.prev.json, index.json is replaced last, and files that
+        neither index names are deleted, so a page that opened before the
+        change still gets its files. A failure leaves the old set in
+        place and raises. Same defaults and same public data as
+        `export`."""
+        if not isinstance(folder, (str, Path)) or not str(folder).strip():
+            raise LibraryError(
+                "validation", "the export folder must be a path"
+            )
+        path = self._db_file()
+        if path is None:
+            raise LibraryError("no_data", "no snapshot data available")
+        conn = store.open_read(path)
+        try:
+            return export_module.run_in_place(
+                conn, folder,
+                plugins=self.settings.plugins,
+                log=log,
+            )
+        finally:
+            conn.close()
+
     def start_auto_refresh(self, *, sleep=None,
                            check=needs_refresh, do_refresh=refresh_snapshot,
                            interval=REFRESH_CHECK_SECONDS):

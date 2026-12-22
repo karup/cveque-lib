@@ -143,6 +143,16 @@ More than 10,000 different CVEs give 422 `too_many_results`; a list is never cut
 A Result plus `description`, `modified` and an `extra` with every plugin metric known for this CVE; accepts the same three options as query
 parameters. 404 when unknown, 422 when malformed.
 
+## /data/ (the data files, task 24)
+With `THREAT_EXPORT` on (the default with `start.py`, off for the plain server), the server writes the export to `<data>/files/` after every good refresh and serves it here, read-only, `GET` and `HEAD`; a snapshot without an export at the start is exported in the background, the page answers meanwhile:
+
+- `GET /data/index.json`: the map of the set, `Cache-Control: no-cache`, revalidated with its `ETag` (304 on a match).
+- `GET /data/<name>` for every file of the set with a hash in its name that the index (or the index of the generation before, kept a day for open pages) lists: `Cache-Control: public, max-age=31536000, immutable`.
+- A file over 1 KB is sent from the `.gz` sidecar the export writes beside it, with `Content-Encoding: gzip` and `Vary: Accept-Encoding`, when the browser accepts it; the sidecar is never served by name.
+- Everything else is 404 `not_found` with `Cache-Control: no-store`: no listing, the plain names (`cases.json`, `index.prev.json`) are not served, and no path leaves the folder (`..`, encoded, absolute, drive letters, symbolic links).
+
+The files themselves, their layouts and the rules a page follows: `docs/data-files.md`.
+
 ## Errors
 `{"error": {"code": "too_many_cves", "message": "…"}}`, codes: `validation` 422,
 `too_many_results` 422, `too_many_cves` 413, `body_too_large` 413 (over 1 MiB), `not_found` 404,

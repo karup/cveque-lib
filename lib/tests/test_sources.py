@@ -142,6 +142,25 @@ def test_download_404_raises_without_retry(tmp_path):
     assert not list(tmp_path.glob("*.part"))  # and no temp file is left
 
 
+def test_download_interrupted_leaves_no_half_built_file(tmp_path):
+    # Ctrl+C during the download: the temp file goes, the interruption
+    # passes on, and nothing half-built stays (task 24)
+    class InterruptingResponse(FakeResponse):
+        def iter_content(self, chunk_size=None):
+            yield b"abc"  # part of the file is written
+            raise KeyboardInterrupt
+
+    session = FakeSession(
+        {"https://example.test/file.gz": InterruptingResponse(b"abcdef")}
+    )
+    with pytest.raises(KeyboardInterrupt):
+        sources.download("https://example.test/file.gz", tmp_path,
+                         session=session)
+    assert len(session.calls) == 1  # an interruption is never retried
+    assert not list(tmp_path.glob("*.part"))
+    assert list(tmp_path.iterdir()) == []  # and no destination either
+
+
 def test_download_size_cap(tmp_path, monkeypatch):
     monkeypatch.setattr(sources, "MAX_DOWNLOAD_BYTES", 10)
     session = FakeSession({"https://example.test/big": b"x" * 100})
