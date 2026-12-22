@@ -24,7 +24,7 @@ from starlette.responses import FileResponse
 from starlette.routing import Match, Mount
 from starlette.staticfiles import StaticFiles
 
-from . import service, store, versions
+from . import environment, service, store, versions
 from .config import MAX_BODY_BYTES, load_settings
 from .refresh import (
     REFRESH_CHECK_SECONDS,
@@ -66,6 +66,8 @@ class SecurityHeadersMiddleware:
 
     API responses get Cache-Control: no-store; site responses get
     Cache-Control: no-cache. Any Cache-Control set further in is replaced.
+    The one exception is GET /environment: it serves shipped static data and
+    is revalidated with an ETag, so it gets no-cache like the site.
     """
 
     def __init__(self, app):
@@ -77,7 +79,8 @@ class SecurityHeadersMiddleware:
             return
         path = scope.get("path", "")
         is_api = path == "/api" or path.startswith("/api/")
-        cache_control = b"no-store" if is_api else b"no-cache"
+        cacheable = not is_api or path == "/api/v1/environment"
+        cache_control = b"no-cache" if cacheable else b"no-store"
 
         async def send_wrapper(message):
             if message["type"] == "http.response.start":
@@ -192,9 +195,10 @@ async def _json_object(request: Request) -> dict:
 def _score_options(payload: dict, settings):
     """The options POST /score and POST /lookup share.
 
-    Returns (cvss_threshold, epss_threshold, cvss_version, metrics);
+    Returns (cvss_threshold, epss_threshold, cvss_version, metrics, facts);
     metrics is None when the request names none, else the distinct names in
-    request order. Raises ApiError 422 for anything that does not fit.
+    request order. facts is a boolean, False by default. Raises ApiError 422
+    for anything that does not fit.
     """
     cvss_threshold = _coerce_option(
         payload.get("cvss_threshold", settings.cvss_threshold),
@@ -226,7 +230,10 @@ def _score_options(payload: dict, settings):
                 )
         # duplicates ignored, request order kept
         metrics = list(dict.fromkeys(metrics_option))
-    return cvss_threshold, epss_threshold, cvss_version, metrics
+    facts = payload.get("facts", False)
+    if not isinstance(facts, bool):
+        raise ApiError(422, "validation", "'facts' must be a boolean")
+    return cvss_threshold, epss_threshold, cvss_version, metrics, facts
 
 
 def _known_metrics(conn, metrics):
@@ -406,6 +413,9 @@ def _auto_refresh_loop(app, settings, *, sleep=time.sleep,
 def create_app(settings=None) -> FastAPI:
     """Build the API app. settings defaults to load_settings()."""
     settings = settings if settings is not None else load_settings()
+    # The environment data ships with the package. A mistake in a shipped
+    # file stops the start here, with every problem in the message.
+    environment.load_environment()
     if settings.site_dir is not None:
         site_dir = Path(settings.site_dir)
         if not site_dir.is_dir() or not (site_dir / "index.html").is_file():
@@ -591,6 +601,12 @@ def create_app(settings=None) -> FastAPI:
             "notice": NVD_NOTICE,
         }
 
+    @app.api_route("/api/v1/environment", methods=["GET", "HEAD"])
+    def environment_endpoint(request: Request):
+        """The decision table, the building blocks and the parsers. Works
+        without a snapshot; the ETag and the 304 live in the module."""
+        return environment.environment_response(request.headers)
+
     @app.api_route("/api/v1/sources", methods=["GET", "HEAD"])
     def sources():
         """Where the data comes from and which metrics each source adds."""
@@ -618,8 +634,8 @@ def create_app(settings=None) -> FastAPI:
                 413, "too_many_cves",
                 f"at most {settings.max_cves} CVE ids per request",
             )
-        cvss_threshold, epss_threshold, cvss_version, metrics = _score_options(
-            payload, settings
+        cvss_threshold, epss_threshold, cvss_version, metrics, facts = (
+            _score_options(payload, settings)
         )
 
         def work():
@@ -633,6 +649,7 @@ def create_app(settings=None) -> FastAPI:
                     epss_threshold=epss_threshold,
                     cvss_version=cvss_version,
                     metrics=metrics,
+                    facts=facts,
                 )
                 snapshot = store.get_meta(conn)
             finally:
@@ -678,8 +695,8 @@ def create_app(settings=None) -> FastAPI:
         if "systems" not in payload:
             raise ApiError(422, "validation", "'systems' is required")
         systems = _lookup_systems(payload["systems"])
-        cvss_threshold, epss_threshold, cvss_version, metrics = _score_options(
-            payload, settings
+        cvss_threshold, epss_threshold, cvss_version, metrics, facts = (
+            _score_options(payload, settings)
         )
 
         def work():
@@ -693,6 +710,7 @@ def create_app(settings=None) -> FastAPI:
                         epss_threshold=epss_threshold,
                         cvss_version=cvss_version,
                         metrics=metrics,
+                        facts=facts,
                     )
                 except service.TooManyResults:
                     # never cut a list: ask for less instead

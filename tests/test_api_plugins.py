@@ -457,10 +457,16 @@ def test_cve_detail_extra_holds_every_known_value(plugin_client):
         "nvd_extra.exploitation": "active",
         "nvd_extra.exploit_link": True,
     }
-    # the contract Result keys, plus description/modified/extra
+    # the contract Result keys, plus description/modified/extra/facts
     assert set(body) == {
         "cve", "priority", "reason", "status", "cvss", "epss", "kev",
         "vendor", "product", "published", "description", "modified", "extra",
+        "facts",
+    }
+    # facts is always here; this snapshot stores no fact values, so they are
+    # worked out from the vector or null
+    assert set(body["facts"]) == {
+        "kev", "automatable", "impact", "estimated", "network", "weakness",
     }
 
 

@@ -313,6 +313,38 @@ def test_score_10000_ids_under_3s(data_dir):
     assert elapsed < 3.0, f"10k ids took {elapsed:.2f}s"
 
 
+def test_score_10000_ids_with_facts_under_5s(data_dir):
+    # the facts for every id come from one query, not one each; with them
+    # the whole score still runs fast enough
+    conn = store.open_read(data_dir / "threat-20261222T000000Z.db")
+    rows = [
+        {
+            "id": f"CVE-2015-{i:06d}", "feed_year": 2015, "status": "ok",
+            "published": None, "modified": None, "vendor": None, "product": None,
+            "description": None, "metrics": json.dumps(LOG4J_METRICS),
+            "kev_added": None,
+        }
+        for i in range(10000)
+    ]
+    conn.close()
+    write_conn = store.connect_new(data_dir / "threat-20261222T000000Z.db")
+    store.insert_cves(write_conn, rows)
+    write_conn.close()
+
+    ids = [f"CVE-2015-{i:06d}" for i in range(10000)]
+    with TestClient(api.create_app(make_settings(data_dir))) as client:
+        started = time.monotonic()
+        response = client.post(
+            "/api/v1/score", json={"cves": ids, "facts": True}
+        )
+        elapsed = time.monotonic() - started
+    assert response.status_code == 200
+    body = response.json()
+    assert len(body["results"]) == 10000
+    assert body["results"][0]["facts"] is not None
+    assert elapsed < 5.0, f"10k ids with facts took {elapsed:.2f}s"
+
+
 # ---------------------------------------------------------------- cves/{id}
 
 
@@ -323,12 +355,19 @@ def test_cve_detail_shape(client):
     assert set(body) == {
         "cve", "priority", "reason", "status", "cvss", "epss", "kev",
         "vendor", "product", "published", "description", "modified", "extra",
+        "facts",
     }
     assert body["description"].startswith("Apache Log4j2")
     assert body["published"] == "2021-12-10T06:45Z"
     assert body["priority"] == "P1+"
-    # no plugin values in this snapshot: extra is empty
+    # no plugin values in this snapshot: extra is empty, and the facts are
+    # worked out from the vector (CVE-2021-44228 is in the KEV catalogue)
     assert body["extra"] == {}
+    assert body["facts"] == {
+        "kev": True, "automatable": True, "impact": "total",
+        "estimated": ["automatable", "impact"], "network": True,
+        "weakness": None,
+    }
 
 
 def test_cve_detail_query_options(client):

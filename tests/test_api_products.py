@@ -321,11 +321,14 @@ def test_lookup_answers_every_row(client):
     }
     system = body["systems"][0]
     assert set(system) == {
-        "ref", "unknown_products", "not_affected", "affected", "maybe"
+        "ref", "unknown_products", "not_affected", "update", "affected",
+        "maybe",
     }
     assert system["ref"] == "t1"
     assert system["unknown_products"] == []
     assert system["not_affected"] == 1  # CVE-2016-7798 names another version
+    # only CVE-2025-23419 names a fix, so updating to it repairs 1 of 4
+    assert system["update"] == {"version": "1.26.3", "repairs": 1, "of": 4}
     assert [(entry["cve"], entry["fixed_in"]) for entry in system["affected"]] == [
         ("CVE-2025-23419", "1.26.3"),
         ("CVE-2024-0008", None),
@@ -777,9 +780,11 @@ def test_the_same_two_texts_are_not_compared_twice(tmp_path, monkeypatch):
         ])
     assert response.status_code == 200
     assert len(response.json()["results"]) == 20
-    # 20 rows, two pairs of texts (the range limits and the fix): each
-    # pair is compared once, however many rows repeat it
-    assert calls == [("2.0", "1.0"), ("2.0", "3.0")]
+    # 20 rows, but only three pairs of texts, and each is compared exactly
+    # once, however often it comes up: the two range limits during the
+    # judging, and the fix against itself during the "update" of the answer
+    assert len(calls) == len(set(calls)) == 3
+    assert set(calls) == {("2.0", "1.0"), ("2.0", "3.0"), ("3.0", "3.0")}
 
 
 def test_affects_rows_are_read_as_a_stream(data_dir, tmp_path):
@@ -796,3 +801,62 @@ def test_affects_rows_are_read_as_a_stream(data_dir, tmp_path):
         assert len(list(stream)) == 6  # seven rows, the first already read
     finally:
         conn.close()
+
+
+# ------------------------------------------------------- the "update" answer
+
+def test_update_is_null_when_no_fix_is_named():
+    assert service._update_entry([]) is None
+    assert service._update_entry([
+        {"cve": "CVE-2024-0001", "fixed_in": None},
+        {"cve": "CVE-2024-0002", "fixed_in": None},
+    ]) is None
+
+
+def test_update_of_one_fix():
+    assert service._update_entry([
+        {"cve": "CVE-2024-0001", "fixed_in": "1.26.3"},
+    ]) == {"version": "1.26.3", "repairs": 1, "of": 1}
+
+
+def test_update_takes_the_highest_fix_and_counts_what_it_repairs():
+    affected = [
+        {"cve": "A", "fixed_in": "1.26.3"},
+        {"cve": "B", "fixed_in": "1.27.0"},
+        {"cve": "C", "fixed_in": "1.26.3"},  # the same fix again
+        {"cve": "D", "fixed_in": None},       # no fix named
+    ]
+    assert service._update_entry(affected) == {
+        "version": "1.27.0", "repairs": 3, "of": 4,
+    }
+
+
+def test_update_leaves_out_a_value_that_cannot_be_compared():
+    affected = [
+        {"cve": "A", "fixed_in": "1.26.3"},
+        {"cve": "B", "fixed_in": "1.27.0"},
+        {"cve": "C", "fixed_in": "not a version"},  # cannot be compared
+    ]
+    assert service._update_entry(affected) == {
+        "version": "1.27.0", "repairs": 2, "of": 3,
+    }
+
+
+def test_lookup_update_null_when_no_fix_is_named(client):
+    response = lookup(client, [
+        {"ref": "t1", "products": ["nginx:nginx"], "version": "1.0"},
+    ])
+    system = response.json()["systems"][0]
+    # CVE-2025-99999 names every version, so it is affected, but names no fix
+    assert [entry["cve"] for entry in system["affected"]] == ["CVE-2025-99999"]
+    assert system["update"] is None
+
+
+def test_lookup_update_is_the_highest_fix(client):
+    response = lookup(client, [
+        {"ref": "t1", "products": ["f5:nginx", "nginx:nginx"],
+         "version": "1.25.3"},
+    ])
+    system = response.json()["systems"][0]
+    # CVE-2025-23419 names 1.26.3; the other affected name no fix
+    assert system["update"] == {"version": "1.26.3", "repairs": 1, "of": 4}

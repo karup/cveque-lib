@@ -1,0 +1,6 @@
+{
+  "id": "threat_dragon", "name": "OWASP Threat Dragon", "format": "json", "detect": ["summary", "detail.diagrams"], "title": "summary.title",
+  "systems": {"each": "detail.diagrams.*.cells.*", "only": [{"path": "shape", "in": ["process", "store"]}], "id": "id", "name": "data.name", "product": ["data.name"], "role": ["data.name"]},
+  "internet": {"each": "detail.diagrams.*.cells.*", "when": [{"path": "shape", "in": ["actor"]}], "id": "id"},
+  "links": [{"each": "detail.diagrams.*.cells.*", "only": [{"path": "shape", "in": ["flow"]}], "from": "source.cell", "to": "target.cell"}]
+}

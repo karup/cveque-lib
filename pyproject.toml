@@ -39,5 +39,14 @@ Issues = "https://github.com/karup/cve_prioritizer_serve/issues"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+# The environment data ships with the package: the decision table, the
+# entities and the parsers are read at start and served by GET /environment.
+[tool.setuptools.package-data]
+cve_prioritizer_serve = [
+    "environment/*.json",
+    "environment/parsers/*.json",
+    "environment/README.md",
+]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]

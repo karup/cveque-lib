@@ -1,4 +1,8 @@
-"""Run the API server: python -m cve_prioritizer_serve"""
+"""Run the API server or check the environment data.
+
+    python -m cve_prioritizer_serve                 the server
+    python -m cve_prioritizer_serve check-environment [folder]
+"""
 
 import argparse
 import logging
@@ -24,7 +28,32 @@ def _configure_console_logging() -> None:
     pkg.setLevel(logging.INFO)
 
 
+def _check_environment(folder) -> int:
+    """check-environment: every problem on its own line, exit 1; or the one
+    "are fine" line, exit 0."""
+    from . import environment
+
+    target = Path(folder) if folder else environment.shipped_dir()
+    data, problems = environment.read_files(target)
+    problems = problems + environment.check(data)
+    if problems:
+        print("\n".join(problems), flush=True)
+        print(f"{len(problems)} to fix", flush=True)
+        return 1
+    entities, products, rows, parsers = environment.counts(data)
+    print(
+        f"{entities} entities, {products} products, {rows} table rows and "
+        f"{parsers} parsers are fine",
+        flush=True,
+    )
+    return 0
+
+
 def main(argv=None) -> int:
+    raw = list(sys.argv[1:] if argv is None else list(argv))
+    if raw[:1] == ["check-environment"]:
+        return _check_environment(raw[1] if len(raw) > 1 else None)
+
     _configure_console_logging()
     parser = argparse.ArgumentParser(prog="python -m cve_prioritizer_serve")
     parser.add_argument(
@@ -36,7 +65,7 @@ def main(argv=None) -> int:
                         help="bind port (default: THREAT_PORT)")
     parser.add_argument("--auto-refresh", action="store_true", default=None,
                         help="enable the background refresh thread")
-    args = parser.parse_args(argv)
+    args = parser.parse_args(raw)
 
     try:
         settings = load_settings()

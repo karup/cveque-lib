@@ -1,0 +1,5 @@
+{
+  "id": "cyclonedx", "name": "CycloneDX software list", "format": "json", "detect": ["bomFormat", "components"], "title": "metadata.component.name",
+  "systems": {"each": "components.*", "id": "bom-ref", "name": "name", "version": "version", "cpe": "cpe", "product": ["name"], "role": []},
+  "links": [{"each": "dependencies.*", "from": "ref", "to": "dependsOn.*"}]
+}

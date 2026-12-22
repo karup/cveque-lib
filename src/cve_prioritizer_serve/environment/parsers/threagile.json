@@ -1,0 +1,12 @@
+{
+  "id": "threagile", "name": "Threagile", "format": "yaml", "detect": ["technical_assets"], "title": "title",
+  "systems": {
+    "each": "technical_assets.*", "skip": [{"path": "type", "in": ["external-entity"]}],
+    "id": "id", "name": "@key", "product": ["tags.*"], "role": ["technology"],
+    "roles": {"load-balancer": "lb", "web-server": "webserver", "web-application": "webapp", "application-server": "webapp", "cms": "webapp", "erp": "webapp", "reverse-proxy": "rproxy", "gateway": "gateway", "waf": "waf", "web-service-rest": "api", "web-service-soap": "api", "identity-provider": "ldap", "identity-store-ldap": "ldap", "ldap-server": "ldap", "database": "database", "identity-store-database": "database", "message-queue": "queue", "search-engine": "search", "search-index": "search", "file-server": "storage", "block-storage": "storage", "data-lake": "storage", "sourcecode-repository": "repo", "build-pipeline": "build", "artifact-registry": "registry", "container-platform": "cluster", "service-mesh": "mesh", "monitoring": "monitor", "mail-server": "mail", "vault": "vault", "hsm": "vault", "iot-device": "iot", "function": "fn", "library": "library"},
+    "value": {"highest_of": ["confidentiality", "integrity", "availability"], "levels": {"public": "low", "archive": "low", "internal": "medium", "restricted": "medium", "operational": "medium", "important": "medium", "confidential": "high", "critical": "high", "strictly-confidential": "very high", "mission-critical": "very high"}},
+    "runs_on": [{"when": {"path": "tags.*", "in": ["linux"]}, "kind": "linux"}]
+  },
+  "internet": {"each": "technical_assets.*", "when": [{"path": "internet", "in": [true]}], "id": "id"},
+  "links": [{"each": "technical_assets.*", "from": "id", "to": "communication_links.*.target"}]
+}

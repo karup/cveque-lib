@@ -136,8 +136,8 @@ Every response carries security headers; API responses get
 
 The contract is in [docs/api-contract.md](docs/api-contract.md). Endpoints
 under `/api/v1`: `GET /health`, `GET /meta`, `POST /score`,
-`GET /products`, `POST /lookup`, `GET /sources`, `GET /cves/{id}`. There is
-no endpoint that triggers a refresh.
+`GET /environment`, `GET /products`, `POST /lookup`, `GET /sources`,
+`GET /cves/{id}`. There is no endpoint that triggers a refresh.
 
 Example:
 
@@ -201,6 +201,10 @@ Shortened answer:
 
 - `affected` applies to that version. `fixed_in` is the first version outside
   the range NVD names, `null` when the data does not name one.
+- `update` is the highest `fixed_in` of the `affected`: updating to it or
+  later repairs `repairs` of the `of` affected CVEs. It says "repairs these",
+  never "is safe": a newer version can have CVEs of its own. `null` when no
+  affected CVE names a fix.
 - `maybe` means the data cannot decide, and the answer says why:
   `platform` (the CVE applies only together with other software, such as an
   operating system), `update` (only a certain update or release candidate),
@@ -222,6 +226,31 @@ never dropped, it becomes a `maybe`. More than 10,000 different CVEs in one
 answer is refused with 422 `too_many_results`: name a version or use fewer
 systems. A list is never cut. Product names and versions of a user stay out
 of the log and out of every error text, as CVE lists do.
+
+## The decision table and what a CVE gets
+
+People patch a system once, not CVE by CVE, and the page works out a deadline
+for every CVE from the CISA decision table (BOD 26-04, table 1).
+`GET /api/v1/environment` serves that table together with the building blocks
+(the firewalls, databases and Linux systems a person can draw), the weakness
+groups and the file parsers. It works without a snapshot and carries an ETag,
+so the page revalidates it with a 304.
+
+The table and the building blocks are data in
+`src/cve_prioritizer_serve/environment/`, with a guide (`README.md` there).
+After a change, run:
+
+    python -m cve_prioritizer_serve check-environment
+
+It checks every field, runs the `stops` examples through the rules and reports
+every problem at once.
+
+For each CVE the table asks: is it in the KEV catalogue, can the attack be
+automated, how bad is the impact, is it on the network. `POST /score` and
+`POST /lookup` with `"facts": true` add these answers to each Result as
+`facts`; `GET /cves/{id}` always carries them. Where CISA has not assessed a
+CVE, `automatable` and `impact` are worked out from the CVSS vector and
+`estimated` names them; a rejected or unknown CVE gets `facts: null`.
 
 ## Data sources
 

@@ -36,3 +36,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   CVE_Prioritizer; they are never reimplemented here.
 - Optional background auto-refresh, optional static site serving, gzip
   compression, security headers, and per-request CVSS/EPSS thresholds.
+- `facts`: each Result and each `cves` entry carries the CISA decision
+  table inputs (automatable, impact, network, weakness) under `facts`, with
+  `estimated` naming the ones worked out from the CVSS vector because CISA
+  has not assessed them; `POST /score` and `POST /lookup` accept
+  `"facts": true`, and `GET /api/v1/cves/{id}` always carries them.
+- `update`: each `POST /lookup` system also carries `update`, the highest
+  `fixed_in` of its `affected` with how many affected CVEs it repairs and
+  the count it was measured against.
+- `GET /api/v1/environment` serves the CISA decision table and building
+  blocks, with an ETag and 304 revalidation; the data ships in the package
+  and is checked by `python -m cve_prioritizer_serve check-environment`.

@@ -1,0 +1,23 @@
+{
+  "name": "CISA BOD 26-04, table 1",
+  "source": "https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk",
+  "licence": "Public domain (US government work)",
+  "rows": [
+    {"exposed": true, "kev": true, "automatable": true, "impact": "total", "days": 3, "triage": true},
+    {"exposed": true, "kev": true, "automatable": true, "impact": "partial", "days": 3, "triage": false},
+    {"exposed": true, "kev": true, "automatable": false, "impact": "total", "days": 3, "triage": true},
+    {"exposed": true, "kev": true, "automatable": false, "impact": "partial", "days": 14, "triage": false},
+    {"exposed": true, "kev": false, "automatable": true, "impact": "total", "days": 3, "triage": false},
+    {"exposed": true, "kev": false, "automatable": true, "impact": "partial", "days": 14, "triage": false},
+    {"exposed": true, "kev": false, "automatable": false, "impact": "total", "days": 14, "triage": false},
+    {"exposed": true, "kev": false, "automatable": false, "impact": "partial", "days": 60, "triage": false},
+    {"exposed": false, "kev": true, "automatable": true, "impact": "total", "days": 3, "triage": true},
+    {"exposed": false, "kev": true, "automatable": true, "impact": "partial", "days": 14, "triage": false},
+    {"exposed": false, "kev": true, "automatable": false, "impact": "total", "days": 14, "triage": false},
+    {"exposed": false, "kev": true, "automatable": false, "impact": "partial", "days": 14, "triage": false},
+    {"exposed": false, "kev": false, "automatable": true, "impact": "total", "days": 60, "triage": false},
+    {"exposed": false, "kev": false, "automatable": true, "impact": "partial", "days": 60, "triage": false},
+    {"exposed": false, "kev": false, "automatable": false, "impact": "total", "days": null, "triage": false},
+    {"exposed": false, "kev": false, "automatable": false, "impact": "partial", "days": null, "triage": false}
+  ]
+}

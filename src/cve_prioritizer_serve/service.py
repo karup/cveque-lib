@@ -14,6 +14,7 @@ import re
 
 from scripts.scoring import is_attacked, prioritize, select_cvss
 
+from . import facts as facts_module
 from . import store, versions
 
 # ID format per the contract: ^CVE-\d{4}-\d{4,19}$ with re.ASCII and fullmatch.
@@ -225,12 +226,13 @@ def extra_for_metrics(conn, ids, metrics):
 
 
 def score_ids(conn, ids, *, cvss_threshold, epss_threshold, cvss_version,
-              metrics=None):
+              metrics=None, facts=False):
     """One Result per id, in order. Lookups are chunked by the store.
 
     metrics names plugin metrics ("<source>.<metric>") to add as "extra";
     None means the answers carry no "extra" at all. Plugin values never
-    change a priority.
+    change a priority. facts adds the CISA table facts to each Result, from
+    one query for all of them.
     """
     ids = list(ids)
     cves = store.lookup_cves(conn, ids)
@@ -251,6 +253,10 @@ def score_ids(conn, ids, *, cvss_threshold, epss_threshold, cvss_version,
         if extra is not None:
             result["extra"] = extra[cve_id]
         results.append(result)
+    if facts:
+        fmap = facts_module.facts_map(conn, ids, results)
+        for result in results:
+            result["facts"] = fmap[result["cve"]]
     return results
 
 
@@ -324,8 +330,40 @@ def _judge_system(conn, nums, version):
     return best
 
 
+def _update_entry(affected):
+    """The "update" of one system: the highest fixed_in of its affected CVEs
+    and how many of them that version repairs. None when no affected CVE has
+    a fixed_in.
+
+    It says "repairs these", never "is safe": a newer version can have CVEs
+    of its own. The highest is a fold over compare_versions, so one that
+    cannot be compared with the running highest is left out; comparisons go
+    through the cache, so the same two texts are not compared twice.
+    """
+    fixes = [entry["fixed_in"] for entry in affected if entry["fixed_in"]]
+    if not fixes:
+        return None
+    best = None
+    for fix in fixes:
+        if best is None:
+            best = fix
+            continue
+        found = versions._compare(fix, best)
+        if found is not None and found > 0:
+            best = fix
+    repairs = 0
+    for entry in affected:
+        fix = entry["fixed_in"]
+        if not fix:
+            continue
+        found = versions._compare(fix, best)
+        if found is not None and found <= 0:
+            repairs += 1
+    return {"version": best, "repairs": repairs, "of": len(affected)}
+
+
 def lookup(conn, systems, *, cvss_threshold, epss_threshold, cvss_version,
-           metrics=None):
+           metrics=None, facts=False):
     """The whole POST /lookup answer; `systems` is validated already.
 
     Each system is a dict with ref, products and a version (None when the
@@ -333,7 +371,7 @@ def lookup(conn, systems, *, cvss_threshold, epss_threshold, cvss_version,
     it; only those CVEs get a Result, built by `score_ids` exactly as
     POST /score builds it, so nothing is scored that is not returned.
     Rejected CVEs are left out everywhere; a CVE the data cannot decide is
-    a maybe, never dropped.
+    a maybe, never dropped. facts adds the CISA table facts to each Result.
     """
     wanted = []
     seen = set()
@@ -405,6 +443,7 @@ def lookup(conn, systems, *, cvss_threshold, epss_threshold, cvss_version,
         epss_threshold=epss_threshold,
         cvss_version=cvss_version,
         metrics=metrics,
+        facts=facts,
     )
     results.sort(key=_result_key)
     by_cve = {result["cve"]: result for result in results}
@@ -437,6 +476,7 @@ def lookup(conn, systems, *, cvss_threshold, epss_threshold, cvss_version,
                     if product_id not in numbers
                 ],
                 "not_affected": not_affected,
+                "update": _update_entry(affected),
                 "affected": affected,
                 "maybe": maybe,
             }
@@ -476,11 +516,21 @@ def cve_detail(conn, cve_id, *, cvss_threshold, epss_threshold, cvss_version):
     )
     result["description"] = cve_row.get("description")
     result["modified"] = cve_row.get("modified")
+    all_extra = store.lookup_all_extra_values(conn, cve_id)
     types = store.source_metric_types(conn)
     result["extra"] = {
         full: _extra_value(value, types.get(full))
-        for full, value in store.lookup_all_extra_values(conn, cve_id).items()
+        for full, value in all_extra.items()
     }
+    # the facts are always here, from the same stored values as extra
+    stored = {
+        full: all_extra[full]
+        for full in facts_module.STORED_IDS
+        if full in all_extra
+    }
+    result["facts"] = facts_module.build_facts(
+        result["status"], stored, result["kev"] is not None, result["cvss"],
+    )
     return result
 
 

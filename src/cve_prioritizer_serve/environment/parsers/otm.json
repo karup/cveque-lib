@@ -1,0 +1,6 @@
+{
+  "id": "otm", "name": "Open Threat Model", "format": "yaml", "detect": ["otmVersion", "components"], "title": "project.name",
+  "systems": {"each": "components.*", "skip": [{"path": "parent.trustZone", "contains": "internet"}], "id": "id", "name": "name", "product": ["tags.*", "type"], "role": ["tags.*", "type"]},
+  "internet": {"each": "components.*", "when": [{"path": "parent.trustZone", "contains": "internet"}], "id": "id"},
+  "links": [{"each": "dataflows.*", "from": "source", "to": "destination"}]
+}
