@@ -86,7 +86,7 @@ A page reads `index.json` first. It gives the names of the other files
      "environment_version": "9f2c1e...",
      "epss_date": "2026-12-21",
      "kev_version": "2026.12.18",
-     "counts": {"cves": 451456, "epss": 449000, "kev": 1500, "products": 112897},
+     "counts": {"cves": 451456, "epss": 449000, "kev": 1500, "products": 112897, "without_products": 102817},
      "defaults": {"cvss_threshold": 6.0, "epss_threshold": 0.2, "cvss_version": 3},
      "limits": {"max_cves": 10000},
      "notice": "This product uses data from the NVD API but is not endorsed or certified by the NVD.",
@@ -100,7 +100,7 @@ A page reads `index.json` first. It gives the names of the other files
 | `environment_version` | the version of the environment data: the sha256 of its canonical JSON, the same text the `environment.<hash>.json` name and the `GET /environment` ETag carry. A server compares it and `built_at` with today's at the start and exports again when either differs, so `/data/` never answers older data than the API. |
 | `epss_date` | the date of the EPSS file, `null` when the snapshot has none. |
 | `kev_version` | the version of the KEV catalogue, `null` when there is none. |
-| `counts` | how many CVEs, EPSS scores, KEV entries and products the set holds. |
+| `counts` | how many CVEs, EPSS scores, KEV entries and products the set holds; `without_products` is the number of CVEs a lookup cannot find (no product data, not rejected). |
 | `defaults` | the thresholds the files hold. Always the defaults, never the operator's settings. |
 | `limits` | `max_cves`: the most CVEs one answer may name (10000), as the API's limit. |
 | `notice` | the NVD notice, shown with the data. |
@@ -664,12 +664,9 @@ the product and version the API contract uses.
     of each CVE) and in `overview-*.json` (the `kev_added` of each first
     entry). A lookup that needs the dates of a list reads `kev.json`; the
     c/ parts carry them for one CVE opened.
-11. **`without_products`.** The count of CVEs the lookup cannot find
-    (no product data, not rejected) is in `index.json`? No: it is the
-    `without_products` field of the `GET /lookup` meta, which a page
-    working from the files computes as the CVEs that are not rejected and
-    have no row in any `p/` file. The export does not store it in a file
-    of its own; a page that needs it counts the CVEs with no product row.
+11. **`without_products`.** The count of CVEs the lookup cannot find (no
+    product data, not rejected) is `counts.without_products` of
+    `index.json`.
 
 **The worked example, nginx 1.25.3.** The system is
 `{"ref": "t1", "products": ["f5:nginx"], "version": "1.25.3"}`. The

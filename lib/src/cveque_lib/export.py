@@ -1098,6 +1098,7 @@ def _build_index(conn, files):
             "epss": store.count_epss(conn),
             "kev": store.count_kev(conn),
             "products": store.count_products(conn),
+            "without_products": service.without_products(conn),
         },
         # always the defaults: the operator's THREAT_* settings do not
         # change the files, and the page works out others itself

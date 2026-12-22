@@ -349,7 +349,8 @@ def test_index_shape(exported):
     )
     assert index["epss_date"] == "2026-12-21"
     assert index["kev_version"] == "2026.12.18"
-    assert index["counts"] == {"cves": 8, "epss": 6, "kev": 1, "products": 2}
+    assert index["counts"] == {"cves": 8, "epss": 6, "kev": 1, "products": 2,
+                               "without_products": 4}  # 8, 3 named, 1 rejected
     assert index["defaults"] == {
         "cvss_threshold": 6.0, "epss_threshold": 0.2, "cvss_version": 3,
     }

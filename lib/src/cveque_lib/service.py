@@ -357,7 +357,7 @@ def _result_key(result):
     )
 
 
-def _without_products(conn):
+def without_products(conn):
     """CVEs a lookup cannot find: no product data, not rejected."""
     meta = store.get_meta(conn)
     try:
@@ -1040,7 +1040,7 @@ def lookup(conn, systems, *, cvss_threshold, epss_threshold, cvss_version,
             "cvss_threshold": cvss_threshold,
             "epss_threshold": epss_threshold,
             "cvss_version": cvss_version,
-            "without_products": _without_products(conn),
+            "without_products": without_products(conn),
         },
         "systems": answers,
         "results": results,
