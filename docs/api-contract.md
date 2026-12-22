@@ -81,6 +81,16 @@ What the page needs to judge CVEs for the systems a user drew. The drawing itsel
 `days` null means "at the next upgrade". `triage` means: look for signs of compromise too. The fields of `entities`, `products`
 and `parsers` are described in `src/cve_prioritizer_serve/environment/README.md`. Has an `ETag`; `If-None-Match` gives 304.
 
+## GET /attacked
+What CISA added to its list of known attacks lately, by product. For the first page.
+
+    {"since": "2026-12-15", "days": 7 | 30, "total": 37,
+     "products": [{"id": "apache:tomcat" | null, "name": "Apache Tomcat",
+       "cves": [{"cve": "CVE-2023-45648", "added": "2026-12-16", "due": "2026-12-19", "name": "…"}]}]}
+
+Seven days back from the newest entry, 30 when fewer than 10 products are found. At most 60 products; `total` counts every CVE.
+`id` can go into `POST /lookup`; null when the product is not known for sure. 503 `no_data` when there is no snapshot.
+
 ## GET /products
 Find a product by name, for `POST /lookup`.
 
