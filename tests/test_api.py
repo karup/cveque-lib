@@ -585,8 +585,10 @@ def test_blocking_endpoints_are_plain_defs():
     assert not inspect.iscoroutinefunction(routes["/api/v1/health"])
     assert not inspect.iscoroutinefunction(routes["/api/v1/meta"])
     assert not inspect.iscoroutinefunction(routes["/api/v1/cves/{cve_id}"])
+    assert not inspect.iscoroutinefunction(routes["/api/v1/products"])
     # score reads the body asynchronously, then delegates blocking work
     assert inspect.iscoroutinefunction(routes["/api/v1/score"])
+    assert inspect.iscoroutinefunction(routes["/api/v1/lookup"])
 
 
 def test_body_limit_without_content_length(data_dir):

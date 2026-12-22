@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Product and version lookup: `GET /api/v1/products` finds a product by
+  name, `POST /api/v1/lookup` answers which CVEs affect the products and
+  versions someone runs, from the NVD feeds every refresh already reads.
+  The snapshot grows a `products` and an `affects` table, filled in the same
+  pass that imports a feed year and rebuilt with it; a CVE the data cannot
+  decide is a `maybe` (`platform`, `update` or `version`), never dropped,
+  and a list is never cut. `SCHEMA_VERSION` is 4, so an old snapshot is
+  rebuilt before the new endpoints answer; one built with the first version
+  3 never errors, it answers as if it had no product data until it is rebuilt.
 - Data plugins: a plugin adds values per CVE while the snapshot is
   refreshed and writes into it; requests read the snapshot and never load
   or run plugin code, and plugin data never changes a priority. Shipped:

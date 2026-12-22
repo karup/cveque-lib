@@ -3,7 +3,9 @@
 All downloads go through FakeSession; no network.
 """
 
+import gzip
 import hashlib
+import io
 import json
 import os
 import threading
@@ -17,6 +19,7 @@ from conftest import (
     FakeResponse,
     FakeSession,
     cve_payload,
+    kev_bytes,
     make_gz,
     simple_cve,
 )
@@ -610,3 +613,254 @@ def test_cli_years_parsing(tmp_path, monkeypatch):
     # --years with a bad value exits non-zero via parser.error (SystemExit 2)
     with pytest.raises(SystemExit):
         refresh.main(["--years", "abc", "--data-dir", str(tmp_path)])
+
+
+# ------------------------------------------------------- product rows in a build
+
+
+def product_cve(cve_id, vendor, product, version="*", **match):
+    """One NVD CVE object with a single vulnerable software match."""
+    entry = {
+        "criteria": f"cpe:2.3:a:{vendor}:{product}:{version}:*:*:*:*:*:*:*:*",
+        "vulnerable": True,
+    }
+    entry.update(match)
+    return {
+        "id": cve_id,
+        "vulnStatus": "Analyzed",
+        "published": "2024-01-01T00:00:00Z",
+        "lastModified": "2024-01-02T00:00:00Z",
+        "descriptions": [{"lang": "en", "value": f"about {cve_id}"}],
+        "metrics": {},
+        "configurations": {"nodes": [{"operator": "OR", "cpeMatch": [entry]}]},
+    }
+
+
+def bare_cve(cve_id):
+    """A CVE with no configurations at all: no product data."""
+    return {
+        "id": cve_id,
+        "vulnStatus": "Analyzed",
+        "published": "2024-01-01T00:00:00Z",
+        "lastModified": "2024-01-02T00:00:00Z",
+        "descriptions": [{"lang": "en", "value": f"about {cve_id}"}],
+        "metrics": {},
+    }
+
+
+def feeds_session(years):
+    """A FakeSession serving `years` (year -> CVE objects), EPSS and KEV.
+
+    Every year up to today is covered with an empty feed, as FakeFeeds does.
+    """
+    routes = {}
+    covered = dict(years)
+    for year in range(min(covered), datetime.now(timezone.utc).year + 1):
+        covered.setdefault(year, [])
+    for year, cves in covered.items():
+        payload = cve_payload(*cves)
+        digest = hashlib.sha256(payload).hexdigest()
+        routes[sources.NVD_META_URL.format(year=year)] = f"sha256:{digest}\n".encode()
+        routes[sources.NVD_FEED_URL.format(year=year)] = make_gz(payload)
+    epss_buf = io.BytesIO()
+    with gzip.GzipFile(fileobj=epss_buf, mode="wb") as handle:
+        handle.write(b"#model_version:v2026.06.15,score_date:2026-12-21T12:00:20Z\n")
+        handle.write(b"CVE-2024-0001,0.5,0.5\n")
+    routes[sources.EPSS_URL] = epss_buf.getvalue()
+    routes[sources.KEV_URL] = kev_bytes()
+    return FakeSession(routes)
+
+
+def rows_by_product(conn, nums):
+    """The affects rows of these products, grouped by product number."""
+    grouped = {}
+    for row in store.iter_affects(conn, nums):
+        grouped.setdefault(row["product"], []).append(row)
+    return grouped
+
+
+def product_ids(conn):
+    """The ids of the products this snapshot holds."""
+    return sorted(row[0] for row in conn.execute("SELECT id FROM products"))
+
+
+def test_a_build_fills_products_and_affects(tmp_path, monkeypatch):
+    monkeypatch.setattr(refresh, "FULL_BUILD_START_YEAR", 2024)
+    refresh.refresh(
+        tmp_path,
+        session=feeds_session({
+            2024: [product_cve("CVE-2024-0001", "f5", "nginx", "1.25.3")],
+            2025: [product_cve("CVE-2025-0001", "apache", "log4j", "2.14.1")],
+        }),
+    )
+    conn = store.open_read(current_db(tmp_path))
+    try:
+        numbers = store.lookup_product_numbers(conn, ["f5:nginx", "apache:log4j"])
+        assert set(numbers) == {"f5:nginx", "apache:log4j"}
+        rows = rows_by_product(conn, numbers.values())
+        nginx = rows[numbers["f5:nginx"]][0]
+        assert nginx["cve"] == "CVE-2024-0001"
+        assert nginx["version"] == "1.25.3"
+        assert nginx["platform"] == 0
+        counts = dict(conn.execute("SELECT id, cves FROM products"))
+        assert counts == {"f5:nginx": 1, "apache:log4j": 1}
+        meta = store.get_meta(conn)
+        assert meta["without_products"] == "0"
+        assert meta["schema_version"] == store.SCHEMA_VERSION
+    finally:
+        conn.close()
+
+
+def test_affects_rows_hold_the_range_the_update_and_the_platform(tmp_path, monkeypatch):
+    monkeypatch.setattr(refresh, "FULL_BUILD_START_YEAR", 2024)
+    cve = {
+        "id": "CVE-2024-0001",
+        "vulnStatus": "Analyzed",
+        "configurations": {"nodes": [
+            {"operator": "AND", "nodes": [
+                {"operator": "OR", "cpeMatch": [{
+                    "criteria": "cpe:2.3:a:f5:nginx:*:*:*:*:*:*:*:*",
+                    "vulnerable": True,
+                    "versionStartIncluding": "1.11.4",
+                    "versionEndExcluding": "1.26.3"}]},
+                {"operator": "OR", "cpeMatch": [{
+                    "criteria": "cpe:2.3:o:microsoft:windows_10:-:*:*:*:*:*:*:*",
+                    "vulnerable": False}]},
+            ]},
+            {"operator": "AND", "nodes": [
+                {"operator": "OR", "cpeMatch": [{
+                    "criteria": "cpe:2.3:o:siemens:thing_firmware:*:*:*:*:*:*:*:*",
+                    "vulnerable": True, "versionEndExcluding": "2.7.0"}]},
+                # hardware next to firmware is no condition
+                {"operator": "OR", "cpeMatch": [{
+                    "criteria": "cpe:2.3:h:siemens:thing:-:*:*:*:*:*:*:*",
+                    "vulnerable": False}]},
+            ]},
+            {"operator": "OR", "cpeMatch": [{
+                "criteria": "cpe:2.3:a:apache:log4j:2.0:beta9:*:*:*:*:*:*",
+                "vulnerable": True}]},
+        ]},
+    }
+    refresh.refresh(tmp_path, session=feeds_session({2024: [cve]}))
+    conn = store.open_read(current_db(tmp_path))
+    try:
+        numbers = store.lookup_product_numbers(
+            conn, ["f5:nginx", "siemens:thing_firmware", "apache:log4j",
+                   "microsoft:windows_10", "siemens:thing"]
+        )
+        # only vulnerable software entries become rows
+        assert set(numbers) == {"f5:nginx", "siemens:thing_firmware",
+                                "apache:log4j"}
+        rows = {
+            product_id: rows_by_product(conn, [num])[num][0]
+            for product_id, num in numbers.items()
+        }
+        nginx = rows["f5:nginx"]
+        assert (nginx["start"], nginx["start_incl"]) == ("1.11.4", 1)
+        assert (nginx["end"], nginx["end_incl"]) == ("1.26.3", 0)
+        assert nginx["platform"] == 1  # only together with that software
+        firmware = rows["siemens:thing_firmware"]
+        assert (firmware["end"], firmware["end_incl"]) == ("2.7.0", 0)
+        assert firmware["platform"] == 0  # hardware is no condition
+        log4j = rows["apache:log4j"]
+        assert (log4j["version"], log4j["version_update"]) == ("2.0", "beta9")
+        assert log4j["platform"] == 0
+    finally:
+        conn.close()
+
+
+def test_feed_year_imported_again_loses_its_old_rows(tmp_path, monkeypatch):
+    monkeypatch.setattr(refresh, "FULL_BUILD_START_YEAR", 2024)
+    refresh.refresh(tmp_path, session=feeds_session({
+        2024: [product_cve("CVE-2024-0001", "f5", "nginx", "1.25.3")],
+        2025: [product_cve("CVE-2025-0001", "apache", "log4j", "2.14.1")],
+    }))
+    conn = store.open_read(current_db(tmp_path))
+    first = store.lookup_product_numbers(conn, ["f5:nginx", "apache:log4j"])
+    conn.close()
+    assert set(first) == {"f5:nginx", "apache:log4j"}
+
+    # the same year again with another product; 2025 is unchanged
+    summary = refresh.refresh(tmp_path, session=feeds_session({
+        2024: [product_cve("CVE-2024-0001", "nginx", "nginx", "1.25.3")],
+        2025: [product_cve("CVE-2025-0001", "apache", "log4j", "2.14.1")],
+    }))
+    assert summary["fast"] is True
+    conn = store.open_read(current_db(tmp_path))
+    try:
+        # the old product of 2024 is gone, the one of the skipped year stays
+        assert product_ids(conn) == ["apache:log4j", "nginx:nginx"]
+        numbers = store.lookup_product_numbers(conn, ["nginx:nginx", "apache:log4j"])
+        rows = rows_by_product(conn, numbers.values())
+        assert [r["cve"] for r in rows[numbers["nginx:nginx"]]] == ["CVE-2024-0001"]
+        assert [r["cve"] for r in rows[numbers["apache:log4j"]]] == ["CVE-2025-0001"]
+        assert store.count_products(conn) == 2
+    finally:
+        conn.close()
+
+
+def test_broken_cpes_are_counted_in_one_log_line(tmp_path, monkeypatch):
+    monkeypatch.setattr(refresh, "FULL_BUILD_START_YEAR", 2024)
+    cve = product_cve("CVE-2024-0001", "f5", "nginx", "1.25.3")
+    cve["configurations"]["nodes"][0]["cpeMatch"] += [
+        # hardware is no product, and is not counted as broken either
+        {"criteria": "cpe:2.3:h:f5:big_ip:-:*:*:*:*:*:*:*", "vulnerable": True},
+        {"criteria": "not a cpe at all", "vulnerable": True},
+        {"criteria": "cpe:2.3:a:f5", "vulnerable": True},
+    ]
+    messages = []
+    refresh.refresh(
+        tmp_path, session=feeds_session({2024: [cve]}), log=messages.append
+    )
+    lines = [message for message in messages if message.startswith("cpe:")]
+    assert len(lines) == 1
+    assert "2 entries skipped" in lines[0]
+    conn = store.open_read(current_db(tmp_path))
+    try:
+        assert store.count_products(conn) == 1
+    finally:
+        conn.close()
+
+
+def test_without_products_counts_the_cves_a_lookup_cannot_find(tmp_path, monkeypatch):
+    monkeypatch.setattr(refresh, "FULL_BUILD_START_YEAR", 2024)
+    refresh.refresh(tmp_path, session=feeds_session({
+        2024: [
+            product_cve("CVE-2024-0001", "f5", "nginx", "1.25.3"),
+            bare_cve("CVE-2024-0002"),
+        ],
+    }))
+    conn = store.open_read(current_db(tmp_path))
+    try:
+        assert store.get_meta(conn)["without_products"] == "1"
+        assert store.count_without_products(conn) == 1
+    finally:
+        conn.close()
+
+
+def test_products_search_keeps_a_colon_in_a_name(tmp_path, monkeypatch):
+    # 17b: the vendor and the product are kept apart, so a colon inside a
+    # name (an escaped one in the CPE) is shown the right way round
+    monkeypatch.setattr(refresh, "FULL_BUILD_START_YEAR", 2024)
+    cve = {
+        "id": "CVE-2024-0001",
+        "vulnStatus": "Analyzed",
+        "configurations": {"nodes": [{"operator": "OR", "cpeMatch": [{
+            "criteria": r"cpe:2.3:a:archive\:\:tar:project:1.0:*:*:*:*:*:*:*",
+            "vulnerable": True}]}]},
+    }
+    refresh.refresh(tmp_path, session=feeds_session({2024: [cve]}))
+
+    from fastapi.testclient import TestClient
+
+    from cve_prioritizer_serve import api
+    from test_api import make_settings
+
+    app = api.create_app(make_settings(tmp_path))
+    with TestClient(app) as client:
+        response = client.get("/api/v1/products", params={"q": "project"})
+    assert response.status_code == 200
+    assert response.json()["products"] == [{
+        "id": "archive::tar:project", "vendor": "archive::tar",
+        "product": "project", "cves": 1,
+    }]

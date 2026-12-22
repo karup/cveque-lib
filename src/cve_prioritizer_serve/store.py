@@ -9,13 +9,18 @@ IF NOT EXISTS and SCHEMA_VERSION was not raised: an API must also work with
 a snapshot that has none of them. The write functions below do not commit;
 the refresh's plugin phase owns their transaction (one SAVEPOINT per
 plugin), so a failed plugin rolls back to the old values.
+
+The product tables (products, affects) came with SCHEMA_VERSION 3, so an
+old snapshot is rebuilt instead of served without them; the read side still
+tolerates a file that has none.
 """
 
 import json
+import re
 import sqlite3
 from pathlib import Path
 
-SCHEMA_VERSION = "2"
+SCHEMA_VERSION = "4"
 
 # Lookups are chunked to at most this many bound parameters per statement.
 LOOKUP_CHUNK = 500
@@ -72,6 +77,29 @@ CREATE TABLE IF NOT EXISTS source_values (
     metric INTEGER,
     value,
     PRIMARY KEY(cve, metric)
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS products (
+    num INTEGER PRIMARY KEY,
+    id TEXT UNIQUE,
+    vendor TEXT NOT NULL,
+    product TEXT NOT NULL,
+    vkey TEXT NOT NULL,
+    pkey TEXT NOT NULL,
+    cves INTEGER,
+    nrows INTEGER
+);
+CREATE TABLE IF NOT EXISTS affects (
+    product INTEGER NOT NULL,
+    cve TEXT NOT NULL,
+    version TEXT NOT NULL,
+    version_update TEXT NOT NULL,
+    start TEXT NOT NULL,
+    start_incl INTEGER NOT NULL,
+    end TEXT NOT NULL,
+    end_incl INTEGER NOT NULL,
+    platform INTEGER NOT NULL,
+    PRIMARY KEY (product, cve, version, version_update, start,
+                 start_incl, end, end_incl, platform)
 ) WITHOUT ROWID;
 """
 
@@ -131,6 +159,18 @@ def insert_cves(conn: sqlite3.Connection, rows) -> int:
 
 
 def delete_feed_year(conn: sqlite3.Connection, feed_year: int) -> None:
+    """Drop one feed year's CVEs and the product rows that name them.
+
+    The affects rows go first: once the CVEs are gone, their feed year is
+    unknown. Products nothing points to are removed at the end of the
+    refresh, not here, because another year may still name them.
+    """
+    if product_tables_present(conn):
+        conn.execute(
+            "DELETE FROM affects WHERE cve IN "
+            "(SELECT id FROM cves WHERE feed_year = ?)",
+            (feed_year,),
+        )
     conn.execute("DELETE FROM cves WHERE feed_year = ?", (feed_year,))
     conn.commit()
 
@@ -254,6 +294,13 @@ def count_epss(conn: sqlite3.Connection) -> int:
 
 def count_kev(conn: sqlite3.Connection) -> int:
     return conn.execute("SELECT COUNT(*) FROM kev").fetchone()[0]
+
+
+def count_products(conn: sqlite3.Connection) -> int:
+    """Products this snapshot knows; 0 when it has no product tables."""
+    if not product_tables_present(conn):
+        return 0
+    return conn.execute("SELECT COUNT(*) FROM products").fetchone()[0]
 
 
 def integrity_ok(conn: sqlite3.Connection) -> bool:
@@ -499,3 +546,267 @@ def lookup_all_extra_values(conn: sqlite3.Connection, cve_id: str) -> dict:
             (cve_id,),
         )
     }
+
+
+# ---------------------------------------------------------------- product side
+#
+# products and affects answer "which CVEs affect the product I run". The
+# refresh fills both in the same pass that imports a feed year; a year that
+# is imported again loses its old rows first.
+#
+# products keeps the vendor and the product apart, and a search text for
+# each, so SQLite does the searching, the sorting and the limiting. The id
+# ("vendor:product") is the key of the answer, and either name may hold a
+# colon, so the two are never read back out of it.
+
+
+_SEARCH_SEPARATORS_RE = re.compile(r"[\s_\-]+")
+
+# The columns a lookup needs; a snapshot without them is rebuilt.
+_PRODUCT_COLUMNS = frozenset({"vendor", "product", "vkey", "pkey", "nrows"})
+
+
+def search_key(text):
+    """Lower case, with space, "_" and "-" all one space.
+
+    The search text of a product and of a query are made the same way, so
+    "big box", "big_box" and "BIG-BOX" all find "big_box".
+    """
+    if not isinstance(text, str):
+        return ""
+    return _SEARCH_SEPARATORS_RE.sub(" ", text.lower()).strip()
+
+
+def _like_escape(text):
+    """A LIKE text where "%", "_" and "\\" are plain characters."""
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def product_tables_present(conn: sqlite3.Connection) -> bool:
+    """True when this snapshot has the product tables as this code reads them.
+
+    A snapshot built with the first version 3 has products without the
+    vendor, product and search columns. It is rebuilt (the schema version
+    moved on), and until then the API answers as if it had no product data
+    instead of raising.
+    """
+    row = conn.execute(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'products'"
+    ).fetchone()
+    if row is None:
+        return False
+    columns = {item[1] for item in conn.execute("PRAGMA table_info(products)")}
+    return _PRODUCT_COLUMNS <= columns
+
+
+_AFFECTS_COLUMNS = (
+    "product",
+    "cve",
+    "version",
+    "version_update",
+    "start",
+    "start_incl",
+    "end",
+    "end_incl",
+    "platform",
+)
+
+
+def product_number(conn: sqlite3.Connection, numbers: dict, vendor: str,
+                   product: str) -> int:
+    """The number of one product, giving it a new one when unknown.
+
+    `numbers` is the (vendor, product) -> number cache of the build under
+    way, so each product is looked up and inserted once.
+    """
+    key = (vendor, product)
+    num = numbers.get(key)
+    if num is not None:
+        return num
+    product_id = f"{vendor}:{product}"
+    conn.execute(
+        "INSERT OR IGNORE INTO products (id, vendor, product, vkey, pkey) "
+        "VALUES (?, ?, ?, ?, ?)",
+        (product_id, vendor, product, search_key(vendor), search_key(product)),
+    )
+    row = conn.execute(
+        "SELECT num FROM products WHERE id = ?", (product_id,)
+    ).fetchone()
+    num = row[0]
+    numbers[key] = num
+    return num
+
+
+def insert_affects(conn: sqlite3.Connection, rows) -> int:
+    """Insert affects rows; a row that is already there is ignored.
+
+    rows: iterable of tuples in _AFFECTS_COLUMNS order, the product number
+    already assigned. Does not commit; the caller owns the transaction.
+    """
+    cursor = conn.executemany(
+        "INSERT OR IGNORE INTO affects (" + ",".join(_AFFECTS_COLUMNS) + ") "
+        "VALUES (" + ",".join("?" for _ in _AFFECTS_COLUMNS) + ")",
+        rows,
+    )
+    return cursor.rowcount if cursor.rowcount is not None else 0
+
+
+def finish_products(conn: sqlite3.Connection) -> None:
+    """Remove the products nothing points to and count the rows of the rest.
+
+    Runs once at the end of a refresh, when every year is in: a product of
+    one year may still be named by another. `cves` is the number of CVEs a
+    product names; `nrows` is the number of affects rows behind it, which is
+    the work a lookup of that product would do.
+    """
+    if not product_tables_present(conn):
+        return
+    conn.execute("DELETE FROM products WHERE num NOT IN (SELECT product FROM affects)")
+    conn.execute(
+        "UPDATE products SET "
+        "cves = (SELECT COUNT(DISTINCT cve) FROM affects "
+        "WHERE affects.product = products.num), "
+        "nrows = (SELECT COUNT(*) FROM affects "
+        "WHERE affects.product = products.num)"
+    )
+    conn.commit()
+
+
+def count_without_products(conn: sqlite3.Connection) -> int:
+    """CVEs that are not rejected and have no product data at all.
+
+    A lookup cannot find such a CVE, so the answer says how many there are.
+    A snapshot without the product tables names no CVE at all.
+    """
+    if not product_tables_present(conn):
+        return count_unrejected(conn)
+    row = conn.execute(
+        "SELECT COUNT(*) FROM cves WHERE COALESCE(status, '') <> 'rejected' "
+        "AND id NOT IN (SELECT cve FROM affects GROUP BY cve)"
+    ).fetchone()
+    return row[0]
+
+
+def count_unrejected(conn: sqlite3.Connection) -> int:
+    """CVEs whose status is not rejected."""
+    row = conn.execute(
+        "SELECT COUNT(*) FROM cves WHERE COALESCE(status, '') <> 'rejected'"
+    ).fetchone()
+    return row[0]
+
+
+def lookup_product_numbers(conn: sqlite3.Connection, ids) -> dict:
+    """product id -> number for the ids this snapshot knows, chunked.
+
+    A name SQLite cannot encode (an unpaired surrogate) can never be stored,
+    so it is unknown here too, as in `resolve_metric_nums`.
+    """
+    encodable = []
+    for product_id in ids:
+        try:
+            product_id.encode("utf-8")
+        except UnicodeError:
+            continue
+        encodable.append(product_id)
+    found = {}
+    if not encodable or not product_tables_present(conn):
+        return found
+    for i in range(0, len(encodable), LOOKUP_CHUNK):
+        chunk = encodable[i : i + LOOKUP_CHUNK]
+        placeholders = ",".join("?" for _ in chunk)
+        sql = f"SELECT id, num FROM products WHERE id IN ({placeholders})"
+        for row in conn.execute(sql, chunk):
+            found[row[0]] = row[1]
+    return found
+
+
+def search_products(conn: sqlite3.Connection, query, *, limit):
+    """The products whose vendor or product holds the query, best first.
+
+    Order: the product equal to the query, the product starting with it,
+    the rest; inside each group the most CVEs first, then the id. SQLite
+    does the matching, the sorting and the limiting; "%" and "_" in the
+    query are plain characters, never wildcards.
+    """
+    if not product_tables_present(conn):
+        return []
+    needle = search_key(query)
+    if not needle:
+        return []
+    plain = _like_escape(needle)
+    sql = (
+        "SELECT id, vendor, product, cves FROM products "
+        "WHERE pkey LIKE ? ESCAPE '\\' OR vkey LIKE ? ESCAPE '\\' "
+        "ORDER BY (pkey = ?) DESC, (pkey LIKE ? ESCAPE '\\') DESC, "
+        "cves DESC, id LIMIT ?"
+    )
+    return [
+        {
+            "id": row[0],
+            "vendor": row[1],
+            "product": row[2],
+            "cves": row[3] if isinstance(row[3], int) else 0,
+        }
+        for row in conn.execute(
+            sql,
+            ("%" + plain + "%", "%" + plain + "%", needle, plain + "%", limit),
+        )
+    ]
+
+
+def product_row_counts(conn: sqlite3.Connection, nums) -> dict:
+    """product number -> its affects rows, for the work limit of a request."""
+    nums = list(nums)
+    found = {}
+    if not nums or not product_tables_present(conn):
+        return found
+    for i in range(0, len(nums), LOOKUP_CHUNK):
+        chunk = nums[i : i + LOOKUP_CHUNK]
+        placeholders = ",".join("?" for _ in chunk)
+        sql = f"SELECT num, nrows FROM products WHERE num IN ({placeholders})"
+        for row in conn.execute(sql, chunk):
+            found[row[0]] = row[1] if isinstance(row[1], int) else 0
+    return found
+
+
+def lookup_statuses(conn: sqlite3.Connection, ids) -> dict:
+    """cve -> its status for the ids this snapshot knows, chunked.
+
+    Only the status: a lookup must not read the descriptions of CVEs it
+    does not answer with.
+    """
+    ids = list(ids)
+    found = {}
+    if not ids:
+        return found
+    for i in range(0, len(ids), LOOKUP_CHUNK):
+        chunk = ids[i : i + LOOKUP_CHUNK]
+        placeholders = ",".join("?" for _ in chunk)
+        sql = f"SELECT id, status FROM cves WHERE id IN ({placeholders})"
+        for row in conn.execute(sql, chunk):
+            found[row[0]] = row[1]
+    return found
+
+
+def iter_affects(conn: sqlite3.Connection, nums):
+    """Yield the rows of these products one at a time, in key order.
+
+    The key starts with the product number and then the CVE id, so the rows
+    of one product come by CVE; the caller merges them into one answer per
+    CVE and lets the rows go, so a product with many rows costs one row of
+    memory, not a list of them.
+    """
+    nums = list(nums)
+    if not nums or not product_tables_present(conn):
+        return
+    columns = ",".join(_AFFECTS_COLUMNS)
+    for i in range(0, len(nums), LOOKUP_CHUNK):
+        chunk = nums[i : i + LOOKUP_CHUNK]
+        placeholders = ",".join("?" for _ in chunk)
+        sql = f"SELECT {columns} FROM affects WHERE product IN ({placeholders})"
+        cursor = conn.execute(sql, chunk)
+        try:
+            for row in cursor:
+                yield dict(zip(_AFFECTS_COLUMNS, tuple(row)))
+        finally:
+            cursor.close()

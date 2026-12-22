@@ -24,7 +24,7 @@ from starlette.responses import FileResponse
 from starlette.routing import Match, Mount
 from starlette.staticfiles import StaticFiles
 
-from . import service, store
+from . import service, store, versions
 from .config import MAX_BODY_BYTES, load_settings
 from .refresh import (
     REFRESH_CHECK_SECONDS,
@@ -174,6 +174,161 @@ def _coerce_option(raw, key: str, *, as_int: bool = False,
     if allowed is not None and value not in allowed:
         raise ApiError(422, "validation", f"{label} must be one of {sorted(allowed)}")
     return value
+
+
+async def _json_object(request: Request) -> dict:
+    """The request body as a JSON object; 422 for anything else."""
+    try:
+        payload = await request.json()
+    except RecursionError:
+        raise ApiError(422, "validation", "request body is too deeply nested")
+    except ValueError:
+        raise ApiError(422, "validation", "request body must be valid JSON")
+    if not isinstance(payload, dict):
+        raise ApiError(422, "validation", "request body must be a JSON object")
+    return payload
+
+
+def _score_options(payload: dict, settings):
+    """The options POST /score and POST /lookup share.
+
+    Returns (cvss_threshold, epss_threshold, cvss_version, metrics);
+    metrics is None when the request names none, else the distinct names in
+    request order. Raises ApiError 422 for anything that does not fit.
+    """
+    cvss_threshold = _coerce_option(
+        payload.get("cvss_threshold", settings.cvss_threshold),
+        "cvss_threshold", lo=0.0, hi=10.0,
+    )
+    epss_threshold = _coerce_option(
+        payload.get("epss_threshold", settings.epss_threshold),
+        "epss_threshold", lo=0.0, hi=1.0,
+    )
+    cvss_version = _coerce_option(
+        payload.get("cvss_version", settings.cvss_version),
+        "cvss_version", as_int=True, allowed={3, 4},
+    )
+    metrics_option = payload.get("metrics")
+    metrics = None
+    if metrics_option is not None:
+        if not isinstance(metrics_option, list):
+            raise ApiError(
+                422, "validation", "'metrics' must be a list of strings"
+            )
+        if len(metrics_option) > 20:
+            raise ApiError(
+                422, "validation", "at most 20 metrics per request"
+            )
+        for item in metrics_option:
+            if not isinstance(item, str):
+                raise ApiError(
+                    422, "validation", "'metrics' must be a list of strings"
+                )
+        # duplicates ignored, request order kept
+        metrics = list(dict.fromkeys(metrics_option))
+    return cvss_threshold, epss_threshold, cvss_version, metrics
+
+
+def _known_metrics(conn, metrics):
+    """422 when a named plugin metric is unknown in this snapshot."""
+    if not metrics:
+        return
+    known = store.resolve_metric_nums(conn, metrics)
+    if len(known) != len(metrics):
+        raise ApiError(422, "validation", "unknown plugin metric")
+
+
+def _coerce_limit(raw, *, lo: int, hi: int, default: int) -> int:
+    """One small integer query parameter; 422 for anything else.
+
+    A digit text longer than int() takes (more than 4300 digits) is a 422,
+    never a 500.
+    """
+    if raw is None:
+        return default
+    try:
+        value = int(raw.strip())
+    except ValueError:
+        raise ApiError(422, "validation", "'limit' must be an integer")
+    if value < lo or value > hi:
+        raise ApiError(422, "validation", f"'limit' must be between {lo} and {hi}")
+    return value
+
+
+# POST /lookup bounds, from the contract.
+MAX_SYSTEMS = 100
+MAX_REF_LEN = 64
+MAX_PRODUCTS = 10
+MAX_VERSION_LEN = 64
+
+
+def _lookup_systems(submitted):
+    """Validate and normalise the "systems" list; 422 for anything else.
+
+    Nothing a user sent ever comes back in an error text: product names and
+    versions are as private as CVE lists. A ref or a product id that UTF-8
+    cannot encode is replaced, so the answer stays encodable.
+    """
+    if not isinstance(submitted, list):
+        raise ApiError(422, "validation", "'systems' must be a list")
+    if not submitted:
+        raise ApiError(422, "validation", "'systems' must not be empty")
+    if len(submitted) > MAX_SYSTEMS:
+        raise ApiError(
+            422, "validation", f"at most {MAX_SYSTEMS} systems per request"
+        )
+    systems = []
+    refs = set()
+    for item in submitted:
+        if not isinstance(item, dict):
+            raise ApiError(422, "validation", "each system must be an object")
+        ref = item.get("ref")
+        if not isinstance(ref, str):
+            raise ApiError(422, "validation", "'ref' must be a string")
+        ref = ref.strip()
+        if not ref or len(ref) > MAX_REF_LEN:
+            raise ApiError(
+                422, "validation", f"'ref' must be 1 to {MAX_REF_LEN} characters"
+            )
+        if ref in refs:
+            raise ApiError(422, "validation", "'ref' must be unique")
+        refs.add(ref)
+        products = item.get("products")
+        if not isinstance(products, list):
+            raise ApiError(422, "validation", "'products' must be a list of strings")
+        if not products or len(products) > MAX_PRODUCTS:
+            raise ApiError(
+                422, "validation",
+                f"each system needs 1 to {MAX_PRODUCTS} products",
+            )
+        clean = []
+        seen = set()
+        for product in products:
+            if not isinstance(product, str):
+                raise ApiError(422, "validation", "'products' must be a list of strings")
+            product = product.strip()
+            if not product:
+                raise ApiError(422, "validation", "'products' must not be empty")
+            if product in seen:
+                continue  # the same product twice adds nothing
+            seen.add(product)
+            clean.append(product)
+        version = item.get("version")
+        if version is not None and not isinstance(version, str):
+            raise ApiError(422, "validation", "'version' must be a string or null")
+        if version is not None and len(version.strip()) > MAX_VERSION_LEN:
+            raise ApiError(
+                422, "validation",
+                f"'version' must be up to {MAX_VERSION_LEN} characters",
+            )
+        systems.append(
+            {
+                "ref": service.utf8_safe(ref),
+                "products": [service.utf8_safe(product) for product in clean],
+                "version": versions.normalize_version(version),
+            }
+        )
+    return systems
 
 
 class SiteFiles(StaticFiles):
@@ -452,14 +607,7 @@ def create_app(settings=None) -> FastAPI:
 
     @app.post("/api/v1/score")
     async def score(request: Request):
-        try:
-            payload = await request.json()
-        except RecursionError:
-            raise ApiError(422, "validation", "request body is too deeply nested")
-        except ValueError:
-            raise ApiError(422, "validation", "request body must be valid JSON")
-        if not isinstance(payload, dict):
-            raise ApiError(422, "validation", "request body must be a JSON object")
+        payload = await _json_object(request)
         if "cves" not in payload:
             raise ApiError(422, "validation", "'cves' is required")
         submitted = payload["cves"]
@@ -470,53 +618,21 @@ def create_app(settings=None) -> FastAPI:
                 413, "too_many_cves",
                 f"at most {settings.max_cves} CVE ids per request",
             )
-        cvss_threshold = _coerce_option(
-            payload.get("cvss_threshold", settings.cvss_threshold),
-            "cvss_threshold", lo=0.0, hi=10.0,
+        cvss_threshold, epss_threshold, cvss_version, metrics = _score_options(
+            payload, settings
         )
-        epss_threshold = _coerce_option(
-            payload.get("epss_threshold", settings.epss_threshold),
-            "epss_threshold", lo=0.0, hi=1.0,
-        )
-        cvss_version = _coerce_option(
-            payload.get("cvss_version", settings.cvss_version),
-            "cvss_version", as_int=True, allowed={3, 4},
-        )
-        metrics_option = payload.get("metrics")
-        metrics = None
-        if metrics_option is not None:
-            if not isinstance(metrics_option, list):
-                raise ApiError(
-                    422, "validation", "'metrics' must be a list of strings"
-                )
-            if len(metrics_option) > 20:
-                raise ApiError(
-                    422, "validation", "at most 20 metrics per request"
-                )
-            for item in metrics_option:
-                if not isinstance(item, str):
-                    raise ApiError(
-                        422, "validation", "'metrics' must be a list of strings"
-                    )
-            # duplicates ignored, request order kept
-            metrics = list(dict.fromkeys(metrics_option))
 
         def work():
             conn = require_db()
             try:
                 valid, invalid = service.normalize_ids(submitted)
-                if metrics:
-                    known = store.resolve_metric_nums(conn, metrics)
-                    if len(known) != len(metrics):
-                        raise ApiError(
-                            422, "validation", "unknown plugin metric"
-                        )
+                _known_metrics(conn, metrics)
                 results = service.score_ids(
                     conn, valid,
                     cvss_threshold=cvss_threshold,
                     epss_threshold=epss_threshold,
                     cvss_version=cvss_version,
-                    metrics=metrics or None,
+                    metrics=metrics,
                 )
                 snapshot = store.get_meta(conn)
             finally:
@@ -536,6 +652,64 @@ def create_app(settings=None) -> FastAPI:
 
         # Database and scoring run in a worker thread so the event loop
         # keeps serving other requests meanwhile.
+        return await run_in_threadpool(work)
+
+    @app.api_route("/api/v1/products", methods=["GET", "HEAD"])
+    def product_search(request: Request):
+        """Find a product by name, for POST /lookup."""
+        query = request.query_params
+        if "q" not in query:
+            raise ApiError(422, "validation", "'q' is required")
+        text = query["q"].strip()
+        if not 2 <= len(text) <= 64:
+            raise ApiError(422, "validation", "'q' must be 2 to 64 characters")
+        limit = _coerce_limit(query.get("limit"), lo=1, hi=50, default=20)
+        conn = require_db()
+        try:
+            found = store.search_products(conn, text, limit=limit)
+        finally:
+            conn.close()
+        return {"products": found}
+
+    @app.post("/api/v1/lookup")
+    async def lookup(request: Request):
+        """Which CVEs affect the products and versions someone runs."""
+        payload = await _json_object(request)
+        if "systems" not in payload:
+            raise ApiError(422, "validation", "'systems' is required")
+        systems = _lookup_systems(payload["systems"])
+        cvss_threshold, epss_threshold, cvss_version, metrics = _score_options(
+            payload, settings
+        )
+
+        def work():
+            conn = require_db()
+            try:
+                _known_metrics(conn, metrics)
+                try:
+                    answer = service.lookup(
+                        conn, systems,
+                        cvss_threshold=cvss_threshold,
+                        epss_threshold=epss_threshold,
+                        cvss_version=cvss_version,
+                        metrics=metrics,
+                    )
+                except service.TooManyResults:
+                    # never cut a list: ask for less instead
+                    raise ApiError(
+                        422, "too_many_results",
+                        "too many CVEs: name a version or use fewer systems",
+                    )
+                except service.TooManyRows:
+                    raise ApiError(
+                        422, "too_many_results",
+                        "too much product data for one request: "
+                        "use fewer systems",
+                    )
+            finally:
+                conn.close()
+            return answer
+
         return await run_in_threadpool(work)
 
     @app.api_route("/api/v1/cves/{cve_id}", methods=["GET", "HEAD"])

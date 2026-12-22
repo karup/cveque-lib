@@ -1,0 +1,271 @@
+"""Version comparison and the verdict for one product row.
+
+`compare_versions` is the function from the research note "Version ranges"
+(section "The function"): it gives -1, 0 or 1, or None when two texts
+cannot be compared safely. `judge` turns one `affects` row and one version
+the user gave into one of the three answers the API contract allows:
+affected, maybe (with a reason) or no.
+
+Nothing here is a priority rule: priorities come from the scoring library.
+"""
+
+import re
+from functools import lru_cache
+from typing import NamedTuple
+
+# A CPE version text is split on these separators (and on stray backslashes).
+_SEP = re.compile(r"[._+\-~()]+|\\")
+
+# The CPE version field that means "every version" and the one that means
+# "no version information at all". They are different answers.
+_ANY_VERSIONS = ("", "*")
+_NO_VERSION = "-"
+
+# A leading v before a digit is how people write "1.25.3".
+_LEADING_V_RE = re.compile(r"^[vV](?=\d)")
+
+AFFECTED = "affected"
+MAYBE = "maybe"
+NO = "no"
+
+WHY_PLATFORM = "platform"
+WHY_UPDATE = "update"
+WHY_VERSION = "version"
+
+# The reasons in the order the contract reports them.
+WHY_ORDER = (WHY_PLATFORM, WHY_UPDATE, WHY_VERSION)
+
+# How good an answer is, best first.
+_RANK = {AFFECTED: 2, MAYBE: 1, NO: 0}
+
+
+class Judgement(NamedTuple):
+    """What one row says about one version.
+
+    `verdict` is affected, maybe or no; `why` is set for maybe only;
+    `fixed_in` is this row's own versionEndExcluding candidate, so the
+    caller can pick the smallest one that is greater than the version.
+    """
+
+    verdict: str
+    why: str | None
+    fixed_in: str | None
+
+
+def _classify(tok):
+    """One token as (kind, number, letters); "x" means not comparable."""
+    if tok.isdigit():
+        try:
+            return ("n", int(tok), "")
+        except ValueError:
+            # More digits than int() takes (Python's limit is 4300 by
+            # default). Such a token is not comparable, like any other odd
+            # one; never let it raise.
+            return ("x", None, "")
+    m = re.match(r"^(\d+)([A-Za-z]+)$", tok)
+    if m:
+        return ("nl", int(m.group(1)), m.group(2).lower())
+    m = re.match(r"^([A-Za-z]+)(\d+)$", tok)
+    if m:
+        return ("ln", int(m.group(2)), m.group(1).lower())
+    if tok.isalpha():
+        return ("l", None, tok.lower())
+    return ("x", None, "")
+
+
+def compare_versions(a, b):
+    """-1, 0 or 1, or None when the two texts cannot be compared safely."""
+    if not isinstance(a, str) or not isinstance(b, str):
+        return None
+    a, b = a.strip(), b.strip()
+    if a in ("", "*", "-") or b in ("", "*", "-"):
+        return None
+    if a == b:
+        return 0
+    ta = [t for t in _SEP.split(a) if t]
+    tb = [t for t in _SEP.split(b) if t]
+    if not ta or not tb:
+        return None
+    n = max(len(ta), len(tb))
+    ta += ["0"] * (n - len(ta))
+    tb += ["0"] * (n - len(tb))
+    for x, y in zip(ta, tb):
+        if x == y:
+            continue
+        cx, cy = _classify(x), _classify(y)
+        kx, ky = cx[0], cy[0]
+        if kx in ("n", "nl") and ky in ("n", "nl"):
+            if cx[1] != cy[1]:
+                return -1 if cx[1] < cy[1] else 1
+            lx = cx[2] if kx == "nl" else ""
+            ly = cy[2] if ky == "nl" else ""
+            if lx != ly:
+                if lx == "":
+                    return -1
+                if ly == "":
+                    return 1
+                return -1 if lx < ly else 1
+        elif kx == "ln" and ky == "ln":
+            if cx[2] != cy[2]:
+                return None
+            if cx[1] != cy[1]:
+                return -1 if cx[1] < cy[1] else 1
+        else:
+            return None
+    return 0
+
+
+def normalize_version(value):
+    """The version text a user gave, or None.
+
+    Trimmed; an empty text is none; a leading v before a digit is removed.
+    Anything that is not text is none.
+    """
+    if not isinstance(value, str):
+        return None
+    text = value.strip()
+    if not text:
+        return None
+    return _LEADING_V_RE.sub("", text) or None
+
+
+# One user version meets the many rows of a product over and over, and the
+# same two texts come back again. The cache is small and bounded;
+# compare_versions is pure, so a lost or repeated entry only costs one more
+# comparison, never a wrong one.
+_COMPARE_CACHE_SIZE = 8192
+
+
+@lru_cache(maxsize=_COMPARE_CACHE_SIZE)
+def _compare(a, b):
+    """compare_versions, so the same two texts are not compared twice."""
+    return compare_versions(a, b)
+
+
+def _text(value):
+    """A stored text field, or None when it names nothing."""
+    if not isinstance(value, str):
+        return None
+    text = value.strip()
+    return text or None
+
+
+def _bound(value, inclusive):
+    """One range limit as (text, inclusive), or None when there is none."""
+    text = _text(value)
+    if text is None:
+        return None
+    return (text, bool(inclusive))
+
+
+def _limit(text, bound, *, lower):
+    """True, False or None for one range limit."""
+    if bound is None:
+        return True  # no limit here
+    value, inclusive = bound
+    found = _compare(text, value)
+    if found is None:
+        return None
+    if lower:
+        return found >= 0 if inclusive else found > 0
+    return found <= 0 if inclusive else found < 0
+
+
+def _fixed_in(text, end):
+    """The version that fixes it, from this row's excluding end limit."""
+    if text is None or end is None or end[1]:
+        return None  # no version, no limit, or an inclusive one
+    if _compare(text, end[0]) == -1:
+        return end[0]  # the limit is newer than what the user runs
+    return None
+
+
+def judge(row, version):
+    """One `affects` row against one version.
+
+    `row` is a mapping with the affects columns; `version` is the text the
+    user gave, already normalised (None when there is none). The answer is
+    affected when the version is the exact one, inside the range, or the
+    row means every version; maybe when the data cannot decide, with the
+    reason platform, update or version; no otherwise.
+    """
+    text = _text(version)
+    platform = bool(row.get("platform"))
+    update = _text(row.get("version_update"))
+    if update in _ANY_VERSIONS or update == _NO_VERSION:
+        update = None  # "*" and "-" name no update
+    start = _bound(row.get("start"), row.get("start_incl"))
+    end = _bound(row.get("end"), row.get("end_incl"))
+
+    if start is not None or end is not None:
+        # a range decides; the version field of the CPE names nothing here
+        if text is None:
+            inside = None
+        else:
+            low = _limit(text, start, lower=True)
+            high = _limit(text, end, lower=False)
+            if low is False or high is False:
+                # one limit already says outside, whatever the other says
+                inside = False
+            elif low is None or high is None:
+                inside = None
+            else:
+                inside = True
+    else:
+        field = row.get("version")
+        field = field.strip() if isinstance(field, str) else ""
+        if field in _ANY_VERSIONS:
+            inside = True  # every version
+        elif field == _NO_VERSION:
+            inside = None  # no version information at all
+        elif text is None:
+            inside = None
+        else:
+            found = _compare(text, field)
+            inside = None if found is None else (found == 0)
+
+    fix = _fixed_in(text, end)
+    if inside is False:
+        return Judgement(NO, None, None)
+    if platform:
+        return Judgement(MAYBE, WHY_PLATFORM, fix)
+    if update is not None and not (text is not None and text.endswith(update)):
+        return Judgement(MAYBE, WHY_UPDATE, fix)
+    if inside is None:
+        return Judgement(MAYBE, WHY_VERSION, fix)
+    return Judgement(AFFECTED, None, fix)
+
+
+def better(a, b):
+    """The better of two judgements of one CVE.
+
+    affected beats maybe, maybe beats no; of two maybes the reason comes in
+    the contract's order: platform, update, version. `fixed_in` keeps the
+    smaller of the two candidates, so the answer names the first fix.
+    """
+    if _RANK[b.verdict] > _RANK[a.verdict]:
+        return b
+    if _RANK[b.verdict] < _RANK[a.verdict]:
+        return a
+    if a.verdict == MAYBE:
+        if a.why is None:
+            return b
+        if b.why is not None and WHY_ORDER.index(b.why) < WHY_ORDER.index(a.why):
+            return b
+    if a.fixed_in and b.fixed_in and _compare(b.fixed_in, a.fixed_in) == -1:
+        return Judgement(a.verdict, a.why, b.fixed_in)
+    return a
+
+
+def best_of(judgements):
+    """The best answer over all rows of one CVE, as (verdict, why, fixed_in).
+
+    No rows at all means "no", which is what a CVE with nothing to say
+    about this version is.
+    """
+    best = None
+    for judgement in judgements:
+        best = judgement if best is None else better(best, judgement)
+    if best is None or best.verdict == NO:
+        return NO, None, None
+    return best.verdict, best.why, best.fixed_in

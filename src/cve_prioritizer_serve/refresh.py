@@ -30,6 +30,10 @@ FULL_BUILD_START_YEAR = 2002
 MIN_CVE_FRACTION = 0.95
 MIN_SOURCE_FRACTION = 0.90  # KEV and EPSS may not drop below this share
 BUILT_AT_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
+# CVEs per statement while a feed year is imported; the product rows of
+# those CVEs go in the same transaction, so no feed is read twice.
+IMPORT_BATCH = 1000
+AFFECT_BATCH = 20000
 
 
 class RefreshError(Exception):
@@ -266,6 +270,53 @@ def _year_list(years, current_year: int):
     return list(range(FULL_BUILD_START_YEAR, current_year + 1))
 
 
+def _flush_year(conn, cves, affects):
+    """Write one batch: the product rows first, then the CVEs, which commit
+    both."""
+    store.insert_affects(conn, affects)
+    return store.insert_cves(conn, cves)
+
+
+def _import_feed_year(conn, gz_path, year, numbers):
+    """Insert one feed year's CVEs and their product rows in one pass.
+
+    Returns (imported, unreadable). `numbers` is the id -> number cache of
+    the build under way, so every product is named once. The CVEs and their
+    product rows are written in batches, never all at once.
+    """
+    imported = 0
+    unreadable = 0
+    cves = []
+    affects = []
+    for item in sources.iter_nvd_products(gz_path, year):
+        cves.append(item.row)
+        unreadable += item.broken
+        cve_id = item.row["id"]
+        for product in item.products:
+            affects.append(
+                (
+                    store.product_number(
+                        conn, numbers, product["vendor"], product["product"]
+                    ),
+                    cve_id,
+                    product["version"],
+                    product["version_update"],
+                    product["start"],
+                    product["start_incl"],
+                    product["end"],
+                    product["end_incl"],
+                    product["platform"],
+                )
+            )
+        if len(cves) >= IMPORT_BATCH or len(affects) >= AFFECT_BATCH:
+            imported += _flush_year(conn, cves, affects)
+            cves = []
+            affects = []
+    if cves:
+        imported += _flush_year(conn, cves, affects)
+    return imported, unreadable
+
+
 def refresh(data_dir, *, years=None, session=None, log=None) -> dict:
     """Build (or fast-path refresh) a snapshot and swap the pointer.
 
@@ -295,6 +346,8 @@ def refresh(data_dir, *, years=None, session=None, log=None) -> dict:
             "epss": 0,
             "kev": 0,
             "cve_count": 0,
+            "products": 0,
+            "cpe_skipped": 0,
         }
         prev_path = read_pointer(data_dir)
         prev_counts = None  # (cves, epss, kev) of the previous full build
@@ -335,6 +388,8 @@ def refresh(data_dir, *, years=None, session=None, log=None) -> dict:
 
         try:
             stored_meta = store.get_meta(conn)
+            numbers = {}  # product id -> number, for the build under way
+            unreadable = 0
             for year in _year_list(years, started.year):
                 try:
                     meta_sha = sources.fetch_nvd_meta_sha256(
@@ -356,12 +411,22 @@ def refresh(data_dir, *, years=None, session=None, log=None) -> dict:
                         continue
                     raise
                 store.delete_feed_year(conn, year)
-                imported = store.insert_cves(
-                    conn, sources.iter_nvd_rows(gz_path, year)
-                )
+                imported, broken = _import_feed_year(conn, gz_path, year, numbers)
+                unreadable += broken
                 store.set_meta(conn, f"nvd_sha_{year}", meta_sha or "")
                 summary["cves_imported"] += imported
                 log(f"feed {year}: {imported} cves imported")
+
+            # Every year is in: products nothing points to are gone and the
+            # CVEs a lookup cannot find are counted for the API.
+            store.finish_products(conn)
+            summary["products"] = store.count_products(conn)
+            summary["cpe_skipped"] = unreadable
+            if unreadable:
+                log(
+                    f"cpe: {unreadable} entries skipped, unreadable or "
+                    "without vendor and product"
+                )
 
             epss_path = sources.download(
                 sources.EPSS_URL, cache_dir, session=session, use_cache=False
@@ -388,6 +453,7 @@ def refresh(data_dir, *, years=None, session=None, log=None) -> dict:
                     "schema_version": store.SCHEMA_VERSION,
                     "partial": "true" if years is not None else "false",
                     "cve_count": store.count_cves(conn),
+                    "without_products": store.count_without_products(conn),
                 },
             )
 

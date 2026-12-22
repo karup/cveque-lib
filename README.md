@@ -136,7 +136,8 @@ Every response carries security headers; API responses get
 
 The contract is in [docs/api-contract.md](docs/api-contract.md). Endpoints
 under `/api/v1`: `GET /health`, `GET /meta`, `POST /score`,
-`GET /cves/{id}`. There is no endpoint that triggers a refresh.
+`GET /products`, `POST /lookup`, `GET /sources`, `GET /cves/{id}`. There is
+no endpoint that triggers a refresh.
 
 Example:
 
@@ -170,6 +171,57 @@ Shortened answer:
 Every valid unique ID gets exactly one row, in request order, even when
 the snapshot does not know it. Malformed ids are listed under `invalid`
 and get no row.
+
+## Which CVEs affect what I run
+
+"I run nginx 1.25.3" answered from the NVD feeds every refresh already
+reads: offline, in one request, and honest about what the data cannot say.
+`GET /api/v1/products?q=ngin` finds the product id (`f5:nginx`) first.
+
+```
+curl -s -X POST http://127.0.0.1:8765/api/v1/lookup -H "Content-Type: application/json" -d "{\"systems\": [{\"ref\": \"web\", \"products\": [\"f5:nginx\"], \"version\": \"1.25.3\"}]}"
+```
+
+Shortened answer:
+
+```json
+{
+  "meta": {"built_at": "2026-12-22T07:07:00Z", "epss_date": "2026-12-21",
+           "cvss_threshold": 6.0, "epss_threshold": 0.2, "cvss_version": 3,
+           "without_products": 102403},
+  "systems": [
+    {"ref": "web", "unknown_products": [], "not_affected": 38,
+     "affected": [{"cve": "CVE-2025-23419", "fixed_in": "1.26.3"}],
+     "maybe": [{"cve": "CVE-2022-41742", "why": "version", "fixed_in": null},
+               {"cve": "CVE-2022-41741", "why": "version", "fixed_in": null}]}
+  ],
+  "results": [{"cve": "CVE-2022-41742", "priority": "P2", "...": "..."}]
+}
+```
+
+- `affected` applies to that version. `fixed_in` is the first version outside
+  the range NVD names, `null` when the data does not name one.
+- `maybe` means the data cannot decide, and the answer says why:
+  `platform` (the CVE applies only together with other software, such as an
+  operating system), `update` (only a certain update or release candidate),
+  `version` (no version was given, or the two versions cannot be compared).
+  Show these, never hide them.
+- A Linux distribution often repairs a CVE without changing the version number
+  it shows (`1.22.1-9+deb12u1`), so `affected` can be wrong for packages of a
+  distribution; for those the distribution's own tracker decides.
+- `not_affected` counts the CVEs of those products that do not apply to that
+  version. `unknown_products` lists ids no CVE in the snapshot names.
+- `without_products` counts the CVEs that name no product at all: a lookup
+  cannot find them, so the page shows how many there are. A large share of
+  them are recent CVEs, which NVD has not analysed yet.
+- `results` carries every CVE named by any system exactly once, with the
+  same content `POST /score` gives, highest priority first.
+
+Rejected CVEs are left out everywhere. A CVE the data cannot decide is
+never dropped, it becomes a `maybe`. More than 10,000 different CVEs in one
+answer is refused with 422 `too_many_results`: name a version or use fewer
+systems. A list is never cut. Product names and versions of a user stay out
+of the log and out of every error text, as CVE lists do.
 
 ## Data sources
 

@@ -311,7 +311,7 @@ def test_clean_text_rules():
     with pytest.raises(ValueError):
         clean_value(TEXT, 5)
     assert len(clean_value(TEXT, "x" * 250)) == 200
-    # unpaired surrogates are replaced, like service._utf8_safe does
+    # unpaired surrogates are replaced, like service.utf8_safe does
     assert clean_value(TEXT, "\ud800x") == "\ufffdx"
 
 

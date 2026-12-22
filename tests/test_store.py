@@ -339,3 +339,308 @@ def test_lookup_extra_values_chunks_over_500_ids(tmp_path):
     finally:
         conn.close()
 
+
+
+# ---------------------------------------------------------------- product storage
+
+
+def affect_row(product, cve, **over):
+    """One affects tuple in _AFFECTS_COLUMNS order."""
+    row = {
+        "product": product,
+        "cve": cve,
+        "version": "",
+        "version_update": "",
+        "start": "",
+        "start_incl": 0,
+        "end": "",
+        "end_incl": 0,
+        "platform": 0,
+    }
+    row.update(over)
+    return tuple(row[column] for column in store._AFFECTS_COLUMNS)
+
+
+def test_product_tables_created_by_schema(tmp_path):
+    conn = store.connect_new(tmp_path / "build.db")
+    try:
+        assert store.product_tables_present(conn)
+        names = {
+            row[0]
+            for row in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table'"
+            )
+        }
+        assert {"products", "affects"} <= names
+        sql = conn.execute(
+            "SELECT sql FROM sqlite_master WHERE name = 'affects'"
+        ).fetchone()[0].upper()
+        # the lookup is by product number, so the key starts with it and the
+        # table has no rowid of its own
+        assert "WITHOUT ROWID" in sql
+        assert sql.index("PRODUCT") < sql.index("CVE")
+    finally:
+        conn.close()
+
+
+def test_product_number_assigns_and_reuses(tmp_path):
+    conn = store.connect_new(tmp_path / "build.db")
+    try:
+        numbers = {}
+        first = store.product_number(conn, numbers, "f5", "nginx")
+        second = store.product_number(conn, numbers, "apache", "log4j")
+        assert isinstance(first, int) and isinstance(second, int)
+        assert first != second
+        # the cache answers the second time, and the table keeps one row
+        assert store.product_number(conn, numbers, "f5", "nginx") == first
+        assert store.count_products(conn) == 2
+        row = conn.execute(
+            "SELECT id, vendor, product, vkey, pkey, cves, nrows"
+            " FROM products WHERE num = ?", (first,)
+        ).fetchone()
+        assert tuple(row) == ("f5:nginx", "f5", "nginx", "f5", "nginx",
+                              None, None)
+        # the search texts fold case and separators
+        store.product_number(conn, numbers, "Big", "Box_Store")
+        row = conn.execute(
+            "SELECT vkey, pkey FROM products WHERE id = 'Big:Box_Store'"
+        ).fetchone()
+        assert tuple(row) == ("big", "box store")
+    finally:
+        conn.close()
+
+
+def test_affects_same_row_only_once(tmp_path):
+    conn = store.connect_new(tmp_path / "build.db")
+    try:
+        numbers = {}
+        num = store.product_number(conn, numbers, "f5", "nginx")
+        row = affect_row(num, "CVE-2024-0001", version="1.25.3")
+        assert store.insert_affects(conn, [row, row, row]) == 1
+        assert conn.execute("SELECT COUNT(*) FROM affects").fetchone()[0] == 1
+        # a different version of the same product is another row
+        other = affect_row(num, "CVE-2024-0001", version="1.26.3")
+        store.insert_affects(conn, [other])
+        assert conn.execute("SELECT COUNT(*) FROM affects").fetchone()[0] == 2
+    finally:
+        conn.close()
+
+
+def test_delete_feed_year_removes_the_product_rows_of_that_year(tmp_path):
+    conn = store.connect_new(tmp_path / "build.db")
+    try:
+        store.insert_cves(conn, [
+            make_row("CVE-2024-0001", 2024), make_row("CVE-2023-0001", 2023)
+        ])
+        numbers = {}
+        nginx = store.product_number(conn, numbers, "f5", "nginx")
+        log4j = store.product_number(conn, numbers, "apache", "log4j")
+        store.insert_affects(conn, [
+            affect_row(nginx, "CVE-2024-0001", version="1.25.3"),
+            affect_row(log4j, "CVE-2023-0001", version="2.14.1"),
+        ])
+        store.delete_feed_year(conn, 2024)
+        assert store.count_cves(conn) == 1
+        rows = list(store.iter_affects(conn, [nginx, log4j]))
+        assert [r["cve"] for r in rows] == ["CVE-2023-0001"]
+        # the product stays until the refresh ends and finds nothing there
+        assert store.count_products(conn) == 2
+        store.finish_products(conn)
+        assert store.count_products(conn) == 1
+        assert store.lookup_product_numbers(conn, ["f5:nginx"]) == {}
+        assert store.lookup_product_numbers(conn, ["apache:log4j"]) == {
+            "apache:log4j": log4j
+        }
+    finally:
+        conn.close()
+
+
+def test_finish_products_counts_the_rows_and_cves_of_each(tmp_path):
+    conn = store.connect_new(tmp_path / "build.db")
+    try:
+        store.insert_cves(conn, [
+            make_row("CVE-2024-0001"), make_row("CVE-2024-0002"),
+            make_row("CVE-2024-0003", status="rejected"),
+        ])
+        numbers = {}
+        nginx = store.product_number(conn, numbers, "f5", "nginx")
+        log4j = store.product_number(conn, numbers, "apache", "log4j")
+        orphan = store.product_number(conn, numbers, "nobody", "runs_me")
+        store.insert_affects(conn, [
+            affect_row(nginx, "CVE-2024-0001", version="1.25.3"),
+            affect_row(nginx, "CVE-2024-0001", version="1.26.3"),
+            affect_row(nginx, "CVE-2024-0002", version="1.25.3"),
+            affect_row(log4j, "CVE-2024-0003"),
+        ])
+        store.finish_products(conn)
+        assert store.count_products(conn) == 2
+        counts = {
+            row[0]: (row[1], row[2])
+            for row in conn.execute("SELECT id, cves, nrows FROM products")
+        }
+        # cves counts distinct CVEs, nrows every row behind them
+        assert counts == {"f5:nginx": (2, 3), "apache:log4j": (1, 1)}
+        assert orphan not in counts
+        assert store.product_row_counts(conn, [nginx, log4j]) == {
+            nginx: 3, log4j: 1
+        }
+    finally:
+        conn.close()
+
+
+def test_count_without_products(tmp_path):
+    conn = store.connect_new(tmp_path / "build.db")
+    try:
+        store.insert_cves(conn, [
+            make_row("CVE-2024-0001"), make_row("CVE-2024-0002"),
+            make_row("CVE-2024-0003", status="rejected"),
+            make_row("CVE-2024-0004", status="rejected"),
+        ])
+        numbers = {}
+        nginx = store.product_number(conn, numbers, "f5", "nginx")
+        store.insert_affects(conn, [affect_row(nginx, "CVE-2024-0001")])
+        # 0002 has no product data, 0003 has some but is rejected, 0004 is
+        # rejected without data and does not count either
+        assert store.count_without_products(conn) == 1
+        assert store.count_unrejected(conn) == 2
+    finally:
+        conn.close()
+
+
+def test_lookup_statuses_reads_only_the_status(tmp_path):
+    conn = store.connect_new(tmp_path / "build.db")
+    try:
+        store.insert_cves(conn, [
+            make_row("CVE-2024-0001"),
+            make_row("CVE-2024-0002", status="rejected"),
+        ])
+        found = store.lookup_statuses(conn, ["CVE-2024-0001", "CVE-2024-0002",
+                                             "CVE-2024-9999"])
+        assert found == {"CVE-2024-0001": "ok", "CVE-2024-0002": "rejected"}
+        assert store.lookup_statuses(conn, []) == {}
+    finally:
+        conn.close()
+
+
+def test_iter_affects_streams_in_key_order(tmp_path):
+    conn = store.connect_new(tmp_path / "build.db")
+    try:
+        numbers = {}
+        for i in range(1, 12):  # 11 products, over the chunk limit
+            numbers[f"v{i}:p"] = store.product_number(
+                conn, numbers, f"v{i}", f"p{i}"
+            )
+        rows = []
+        for num in sorted(numbers.values()):
+            for cve in (f"CVE-2024-{num:05d}", f"CVE-2023-{num:05d}"):
+                rows.append(affect_row(num, cve))
+        store.insert_affects(conn, rows)
+        stream = store.iter_affects(conn, numbers.values())
+        seen = list(stream)
+        assert len(seen) == 22
+        assert set(seen[0]) == set(store._AFFECTS_COLUMNS)
+        # by CVE within a product, so the answers do not depend on the pass
+        by_product = {}
+        for row in seen:
+            by_product.setdefault(row["product"], []).append(row["cve"])
+        assert len(by_product) == 11
+        for cves in by_product.values():
+            assert len(cves) == 2
+        assert list(store.iter_affects(conn, [])) == []
+        assert list(store.iter_affects(conn, [9999])) == []
+    finally:
+        conn.close()
+
+
+def test_search_products_matches_sorts_and_limits(tmp_path):
+    conn = store.connect_new(tmp_path / "build.db")
+    try:
+        numbers = {}
+        for vendor, product, cves in [
+            ("f5", "nginx", 7), ("nginx", "nginx", 1),
+            ("acme", "xngin", 3), ("acme", "big_box", 3),
+            ("ruby-lang", "net::imap", 2),
+        ]:
+            num = store.product_number(conn, numbers, vendor, product)
+            for i in range(cves):
+                store.insert_affects(conn, [affect_row(num, f"CVE-2024-{i:05d}")])
+        store.finish_products(conn)
+
+        # the product equal to the query first, then the ones it starts,
+        # inside each group the most CVEs first, then the id
+        found = store.search_products(conn, "ngin", limit=20)
+        assert [entry["id"] for entry in found] == [
+            "f5:nginx", "nginx:nginx", "acme:xngin"
+        ]
+        assert found[0] == {"id": "f5:nginx", "vendor": "f5",
+                            "product": "nginx", "cves": 7}
+        # an exact product name beats a longer one that holds it
+        found = store.search_products(conn, "nginx", limit=20)
+        assert [entry["id"] for entry in found] == ["f5:nginx", "nginx:nginx"]
+        # case and separators are the same, and the vendor is searched too
+        for query in ("BIG BOX", "big-box", "big_box", "Big Box"):
+            assert [entry["id"] for entry in
+                    store.search_products(conn, query, limit=20)] == [
+                "acme:big_box"
+            ], query
+        assert [entry["id"] for entry in
+                store.search_products(conn, "imap", limit=20)] == [
+            "ruby-lang:net::imap"
+        ]
+        # % and _ are plain characters, never wildcards
+        for query in ("%%", "%_", "big%", "%box"):
+            assert store.search_products(conn, query, limit=20) == [], query
+        # the limit is kept
+        assert len(store.search_products(conn, "ngin", limit=2)) == 2
+        assert store.search_products(conn, "nothing", limit=20) == []
+        assert store.search_products(conn, "", limit=20) == []
+    finally:
+        conn.close()
+
+
+def test_old_snapshot_without_the_product_tables(tmp_path):
+    # a build from before products: the read side must not raise
+    conn = sqlite3.connect(str(tmp_path / "old.db"))
+    try:
+        conn.executescript(
+            "CREATE TABLE cves (id TEXT PRIMARY KEY, feed_year INTEGER, status TEXT);"
+            "CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);"
+        )
+        conn.execute("INSERT INTO cves (id, feed_year, status) VALUES ('CVE-2024-0001', 2024, 'ok')")
+        conn.execute("INSERT INTO cves (id, feed_year, status) VALUES ('CVE-2024-0002', 2024, 'rejected')")
+        conn.commit()
+        assert store.product_tables_present(conn) is False
+        assert store.search_products(conn, "ngin", limit=20) == []
+        assert store.lookup_product_numbers(conn, ["f5:nginx"]) == {}
+        assert store.product_row_counts(conn, [1, 2]) == {}
+        assert list(store.iter_affects(conn, [1, 2])) == []
+        assert store.count_products(conn) == 0
+        assert store.count_without_products(conn) == 1
+        store.finish_products(conn)  # nothing to do, and no error
+        store.delete_feed_year(conn, 2024)  # works without the tables too
+        assert store.count_cves(conn) == 0
+    finally:
+        conn.close()
+
+
+def test_snapshot_built_with_the_first_version_3(tmp_path):
+    # products without the vendor, product and search columns: rebuilt, and
+    # until then answered as if there were no product data, never a 500
+    conn = store.connect_new(tmp_path / "old.db")
+    try:
+        conn.execute("DROP TABLE products")
+        conn.execute(
+            "CREATE TABLE products (num INTEGER PRIMARY KEY, id TEXT UNIQUE, "
+            "cves INTEGER)"
+        )
+        conn.execute("INSERT INTO products (id, cves) VALUES ('f5:nginx', 7)")
+        conn.commit()
+        assert store.product_tables_present(conn) is False
+        assert store.search_products(conn, "ngin", limit=20) == []
+        assert store.lookup_product_numbers(conn, ["f5:nginx"]) == {}
+        assert store.product_row_counts(conn, [1]) == {}
+        assert list(store.iter_affects(conn, [1])) == []
+        # the table is there but this code cannot read it, so it counts none
+        assert store.count_products(conn) == 0
+    finally:
+        conn.close()

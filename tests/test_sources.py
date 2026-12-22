@@ -468,3 +468,182 @@ def test_vendor_product_first_criteria_of_any_kind():
 def test_vendor_product_missing_configurations():
     assert sources.vendor_product({"id": "x"}) == (None, None)
     assert sources.vendor_product({"configurations": {"nodes": []}}) == (None, None)
+
+
+# ---------------------------------------------------------------- product rows
+
+
+def _match(criteria, vulnerable=True, **over):
+    entry = {"criteria": criteria, "vulnerable": vulnerable}
+    entry.update(over)
+    return entry
+
+
+def _node(*matches, operator="OR"):
+    return {"operator": operator, "cpeMatch": list(matches)}
+
+
+def _and_group(*children):
+    return {"operator": "AND", "nodes": list(children)}
+
+
+def _cve(*nodes):
+    return {"id": "CVE-2024-0001", "configurations": {"nodes": list(nodes)}}
+
+
+def test_affects_rows_one_row_per_vulnerable_software_match():
+    rows, broken = sources.affects_rows(_cve(_node(
+        _match("cpe:2.3:a:f5:nginx:1.25.3:*:*:*:*:*:*:*:*"),
+        _match("cpe:2.3:o:debian:debian_linux:11.0:*:*:*:*:*:*:*"),
+    )))
+    assert broken == 0
+    assert [(row["vendor"], row["product"]) for row in rows] == [
+        ("f5", "nginx"), ("debian", "debian_linux")
+    ]
+    assert rows[0]["version"] == "1.25.3"
+    assert rows[0]["platform"] == 0
+    assert rows[0]["start"] == "" and rows[0]["end"] == ""
+
+
+def test_affects_rows_unescape_product_and_version():
+    rows, broken = sources.affects_rows(_cve(_node(
+        _match(r"cpe:2.3:a:siemens:logo\!_soft:10.3\(3.4\):sp1:*:*:*:*:*:*"),
+        _match(r"cpe:2.3:a:ruby\-lang:net\:\:imap:1.0:*:*:*:*:*:*:*:*"),
+    )))
+    assert broken == 0
+    assert (rows[0]["vendor"], rows[0]["product"]) == ("siemens", "logo!_soft")
+    assert rows[0]["version"] == "10.3(3.4)"
+    assert rows[0]["version_update"] == "sp1"
+    # an escaped colon stays inside the name, and the two stay apart
+    assert (rows[1]["vendor"], rows[1]["product"]) == ("ruby-lang", "net::imap")
+
+
+def test_affects_rows_skip_hardware_and_not_vulnerable():
+    rows, broken = sources.affects_rows(_cve(_node(
+        _match("cpe:2.3:h:f5:big_ip:-:*:*:*:*:*:*:*"),
+        _match("cpe:2.3:o:microsoft:windows:10:*:*:*:*:*:*:*",
+               vulnerable=False),
+        _match("cpe:2.3:a:f5:nginx:1.25.3:*:*:*:*:*:*:*:*"),
+    )))
+    assert broken == 0
+    assert [(row["vendor"], row["product"]) for row in rows] == [("f5", "nginx")]
+
+
+def test_affects_rows_count_unreadable_cpes():
+    rows, broken = sources.affects_rows(_cve(_node(
+        _match("not a cpe"),
+        _match("cpe:2.3:a:f5"),
+        _match(""),
+        _match("cpe:2.3:a:*:*:*:*:*:*:*:*:*"),
+        _match("cpe:2.3:a:f5:nginx:1.25.3:*:*:*:*:*:*:*:*"),
+    )))
+    assert broken == 4
+    assert [(row["vendor"], row["product"]) for row in rows] == [("f5", "nginx")]
+
+
+def test_affects_rows_carry_the_range():
+    rows, broken = sources.affects_rows(_cve(_node(
+        _match("cpe:2.3:a:f5:nginx:*:*:*:*:*:*:*:*",
+               versionStartIncluding="1.11.4", versionEndExcluding="1.26.3"),
+        _match("cpe:2.3:a:apache:log4j:*:*:*:*:*:*:*:*",
+               versionStartExcluding="2.0", versionEndIncluding="2.15.0"),
+    )))
+    assert broken == 0
+    assert (rows[0]["start"], rows[0]["start_incl"]) == ("1.11.4", 1)
+    assert (rows[0]["end"], rows[0]["end_incl"]) == ("1.26.3", 0)
+    assert (rows[1]["start"], rows[1]["start_incl"]) == ("2.0", 0)
+    assert (rows[1]["end"], rows[1]["end_incl"]) == ("2.15.0", 1)
+
+
+def test_affects_rows_version_dash_stays_and_star_goes():
+    rows, broken = sources.affects_rows(_cve(_node(
+        _match("cpe:2.3:a:intel:thing:-:*:*:*:*:*:*:*"),
+        _match("cpe:2.3:a:intel:other:*:*:*:*:*:*:*:*"),
+    )))
+    assert broken == 0
+    # "-" says the data names no version; "*" says every version
+    assert rows[0]["version"] == "-"
+    assert rows[1]["version"] == ""
+
+
+def test_affects_rows_update_field():
+    rows, broken = sources.affects_rows(_cve(_node(
+        _match("cpe:2.3:a:f5:nginx_plus:r32:p1:*:*:*:*:*:*"),
+        _match("cpe:2.3:a:f5:nginx_plus:r32:-:*:*:*:*:*:*"),
+        _match("cpe:2.3:a:f5:nginx_plus:r32:*:*:*:*:*:*:*"),
+    )))
+    assert broken == 0
+    assert [row["version_update"] for row in rows] == ["p1", "", ""]
+
+
+def test_affects_rows_platform_with_software_and_with_hardware():
+    # software next to firmware is a condition
+    rows, broken = sources.affects_rows({"configurations": {"nodes": [
+        _and_group(
+            _node(_match("cpe:2.3:a:f5:nginx:*:*:*:*:*:*:*:*")),
+            _node(_match("cpe:2.3:o:microsoft:windows_10:-:*:*:*:*:*:*:*",
+                         vulnerable=False)),
+        )
+    ]}})
+    assert broken == 0
+    assert rows[0]["platform"] == 1
+
+    # hardware next to firmware is no condition
+    rows, broken = sources.affects_rows({"configurations": {"nodes": [
+        _and_group(
+            _node(_match("cpe:2.3:o:siemens:thing_firmware:*:*:*:*:*:*:*:*",
+                         versionEndExcluding="2.7.0")),
+            _node(_match("cpe:2.3:h:siemens:thing:-:*:*:*:*:*:*:*",
+                         vulnerable=False)),
+        )
+    ]}})
+    assert broken == 0
+    assert rows[0]["platform"] == 0
+    assert (rows[0]["end"], rows[0]["end_incl"]) == ("2.7.0", 0)
+
+
+def test_affects_rows_an_or_group_is_no_condition():
+    rows, broken = sources.affects_rows(_cve(_node(
+        _match("cpe:2.3:a:f5:nginx:*:*:*:*:*:*:*:*"),
+        _match("cpe:2.3:o:microsoft:windows_10:-:*:*:*:*:*:*:*",
+               vulnerable=False),
+        operator="OR",
+    )))
+    assert broken == 0
+    # OR is no condition, and the entry that is not vulnerable is no row
+    assert [(row["vendor"], row["product"]) for row in rows] == [("f5", "nginx")]
+    assert rows[0]["platform"] == 0
+
+
+def test_affects_rows_negate_marks_every_row_of_the_cve():
+    rows, broken = sources.affects_rows(_cve(
+        _node(_match("cpe:2.3:a:f5:nginx:1.25.3:*:*:*:*:*:*:*:*")),
+        _node(_match("cpe:2.3:a:other:thing:*:*:*:*:*:*:*:*", negate=True)),
+    ))
+    assert broken == 0
+    assert [row["platform"] for row in rows] == [1, 1]
+
+
+def test_affects_rows_without_configurations():
+    assert sources.affects_rows({"id": "CVE-2024-0001"}) == ([], 0)
+    assert sources.affects_rows({}) == ([], 0)
+
+
+def test_iter_nvd_products_streams(tmp_path):
+    gz = tmp_path / "feed.json.gz"
+    gz.write_bytes(make_gz(nvd_payload(
+        SAMPLE_CVE,
+        {"id": "CVE-2024-0002", "vulnStatus": "Analyzed",
+         "configurations": {"nodes": [_node(
+             _match("cpe:2.3:a:f5:nginx:1.25.3:*:*:*:*:*:*:*:*"))]}},
+        {"vulnStatus": "Analyzed"},  # no id: skipped whole
+    )))
+    items = list(sources.iter_nvd_products(gz, 2024))
+    assert [item.row["id"] for item in items] == ["CVE-2020-1472", "CVE-2024-0002"]
+    assert items[0].broken == 0
+    assert items[0].products[0]["vendor"] == "microsoft"
+    assert items[0].products[0]["product"] == "windows_10"
+    assert items[0].products[0]["version"] == "1607"
+    assert (items[1].products[0]["vendor"], items[1].products[0]["product"]) == (
+        "f5", "nginx"
+    )

@@ -14,6 +14,7 @@ import os
 import re
 import tempfile
 from pathlib import Path
+from typing import NamedTuple
 
 import ijson
 import requests
@@ -271,6 +272,203 @@ def _named_field(value):
     return None if value in _PLACEHOLDERS else value
 
 
+# --------------------------------------------------------------------------
+# Product matches: which vendor:product a vulnerable CPE names, and which
+# versions of it. One pass over a feed fills the cves and the affects tables
+# together, so no feed is ever read twice.
+# --------------------------------------------------------------------------
+
+# Positions in the CPE 2.3 name, counted after "cpe" and "2.3".
+_CPE_PART = 2
+_CPE_VENDOR = 3
+_CPE_PRODUCT = 4
+_CPE_VERSION = 5
+_CPE_UPDATE = 6
+# A CPE this short cannot name a version or an update: it is unreadable here.
+_CPE_MIN_FIELDS = 7
+
+# The parts that are software: applications and operating systems. Hardware
+# (h) is no product someone runs, so it never becomes a row.
+_CPE_SOFTWARE_PARTS = ("a", "o")
+
+# The version field that means every version, and the one that means none.
+_CPE_ANY = ("", "*")
+# An update field of "*", "-" or "" names no update.
+_CPE_NO_UPDATE = ("", "*", "-")
+
+
+class FeedItem(NamedTuple):
+    """One CVE of a feed: its cves row, its product rows, unreadable CPEs."""
+
+    row: dict
+    products: list
+    broken: int
+
+
+def _configurations(cve: dict):
+    """The configuration objects of one CVE as a list; [] when there are none."""
+    configurations = cve.get("configurations")
+    if isinstance(configurations, dict):
+        configurations = [configurations]
+    if not isinstance(configurations, list):
+        return []
+    return [item for item in configurations if isinstance(item, dict)]
+
+
+def _node_matches(node: dict):
+    """The cpeMatch dicts of one node, in document order."""
+    matches = node.get("cpeMatch")
+    if not isinstance(matches, list):
+        return []
+    return [item for item in matches if isinstance(item, dict)]
+
+
+def _node_children(node: dict):
+    """The child nodes of one node."""
+    children = node.get("nodes")
+    if not isinstance(children, list):
+        return []
+    return [item for item in children if isinstance(item, dict)]
+
+
+def _criteria_part(criteria):
+    """The part letter of a CPE name, or None when it cannot be read."""
+    if not isinstance(criteria, str):
+        return None
+    fields = split_cpe(criteria)
+    if len(fields) <= _CPE_PART:
+        return None
+    return fields[_CPE_PART]
+
+
+def _holds_not_vulnerable_software(node) -> bool:
+    """True when this node or a child names software that is not vulnerable.
+
+    Such an entry is a condition: the CVE applies only together with that
+    software. Hardware next to firmware is no condition, so only the parts
+    a and o count here.
+    """
+    for match in _node_matches(node):
+        if match.get("vulnerable") is False:
+            if _criteria_part(match.get("criteria")) in _CPE_SOFTWARE_PARTS:
+                return True
+    return any(
+        _holds_not_vulnerable_software(child) for child in _node_children(node)
+    )
+
+
+def _has_negate(node) -> bool:
+    """True when any cpeMatch of this node or below says negate."""
+    for match in _node_matches(node):
+        if match.get("negate") is True:
+            return True
+    return any(_has_negate(child) for child in _node_children(node))
+
+
+def _version_field(value) -> str:
+    """A CPE version field: "*" and "" name no version, "-" stays as it is."""
+    text = value.strip() if isinstance(value, str) else ""
+    return "" if text in _CPE_ANY else text
+
+
+def _update_field(value) -> str:
+    """A CPE update field: "*", "-" and "" name no update."""
+    text = value.strip() if isinstance(value, str) else ""
+    return "" if text in _CPE_NO_UPDATE else text
+
+
+def _range_limit(match: dict, incl_key: str, excl_key: str):
+    """One range limit as (text, inclusive); ("", 0) when there is none."""
+    for key, inclusive in ((incl_key, 1), (excl_key, 0)):
+        value = match.get(key)
+        if isinstance(value, str) and value.strip():
+            return value.strip(), inclusive
+    return "", 0
+
+
+def _match_fields(match: dict):
+    """The CPE fields of a vulnerable match, or None when unreadable.
+
+    A match without a vendor or a product names no product, so it cannot
+    become a row either; both are counted as unreadable by the caller. The
+    vendor and the product stay apart: either may hold a colon.
+    """
+    criteria = match.get("criteria")
+    if not isinstance(criteria, str):
+        return None
+    fields = split_cpe(criteria)
+    if len(fields) < _CPE_MIN_FIELDS:
+        return None
+    vendor = _named_field(fields[_CPE_VENDOR])
+    product = _named_field(fields[_CPE_PRODUCT])
+    if not vendor or not product:
+        return None
+    return (
+        fields[_CPE_PART],
+        vendor,
+        product,
+        _version_field(fields[_CPE_VERSION]),
+        _update_field(fields[_CPE_UPDATE]),
+    )
+
+
+def _collect_node(node, platform, rows, broken):
+    """Append one row per vulnerable software match of this node and below."""
+    if str(node.get("operator") or "").upper() == "AND":
+        # everything under an AND group that also names software which is
+        # not vulnerable applies only together with it
+        if _holds_not_vulnerable_software(node):
+            platform = True
+    for match in _node_matches(node):
+        if match.get("vulnerable") is False:
+            continue  # only entries that are vulnerable become rows
+        fields = _match_fields(match)
+        if fields is None:
+            broken[0] += 1
+            continue
+        part, vendor, product, version, update = fields
+        if part not in _CPE_SOFTWARE_PARTS:
+            continue  # hardware is no product
+        start, start_incl = _range_limit(
+            match, "versionStartIncluding", "versionStartExcluding"
+        )
+        end, end_incl = _range_limit(
+            match, "versionEndIncluding", "versionEndExcluding"
+        )
+        rows.append(
+            {
+                "vendor": vendor,
+                "product": product,
+                "version": version,
+                "version_update": update,
+                "start": start,
+                "start_incl": start_incl,
+                "end": end,
+                "end_incl": end_incl,
+                "platform": 1 if platform else 0,
+            }
+        )
+    for child in _node_children(node):
+        _collect_node(child, platform, rows, broken)
+
+
+def affects_rows(cve: dict):
+    """(product rows, unreadable CPEs) for one NVD 2.0 CVE object.
+
+    One row per vulnerable match of part a or o. A row is a dict with the
+    columns of the affects table, minus the product number and the CVE id,
+    which the store adds. `negate: true` anywhere in the CVE makes every
+    row of it a platform condition, as the task asks.
+    """
+    configurations = _configurations(cve)
+    platform = any(_has_negate(item) for item in configurations)
+    rows = []
+    broken = [0]
+    for configuration in configurations:
+        _collect_node(configuration, platform, rows, broken)
+    return rows, broken[0]
+
+
 def _normalize_name(value: str) -> str:
     """Lowercase with "_" as space, for description matching."""
     return value.lower().replace("_", " ")
@@ -353,13 +551,33 @@ def cve_row(cve: dict, feed_year: int):
     }
 
 
+def _iter_cve_objects(gz_path):
+    """Stream the CVE objects of a feed gz, one at a time."""
+    with gzip.open(gz_path, "rb") as handle:
+        yield from ijson.items(handle, "vulnerabilities.item.cve", use_float=True)
+
+
 def iter_nvd_rows(gz_path, feed_year: int):
     """Stream a feed gz and yield cve_row dicts (never loads the whole feed)."""
-    with gzip.open(gz_path, "rb") as handle:
-        for cve in ijson.items(handle, "vulnerabilities.item.cve", use_float=True):
-            row = cve_row(cve, feed_year)
-            if row is not None:
-                yield row
+    for cve in _iter_cve_objects(gz_path):
+        row = cve_row(cve, feed_year)
+        if row is not None:
+            yield row
+
+
+def iter_nvd_products(gz_path, feed_year: int):
+    """Stream a feed gz and yield one FeedItem per CVE.
+
+    The items carry the cves row, the product rows of that CVE and the
+    number of CPEs that could not be read, so one pass over the file fills
+    both tables and no feed is read twice.
+    """
+    for cve in _iter_cve_objects(gz_path):
+        row = cve_row(cve, feed_year)
+        if row is None:
+            continue
+        products, broken = affects_rows(cve)
+        yield FeedItem(row, products, broken)
 
 
 def iter_epss(path):

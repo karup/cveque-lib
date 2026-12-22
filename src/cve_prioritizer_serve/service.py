@@ -3,6 +3,10 @@
 All priority rules come from the installed core library (scripts.scoring);
 nothing is reimplemented here. Plugin values are read from the snapshot
 only; this module never loads or runs plugin code.
+
+The lookup answers ("which CVEs affect the products I run") live here too:
+they reuse `score_ids` for the Results and `versions.judge` for the verdict
+per CVE, so no rule exists in two places.
 """
 
 import json
@@ -10,11 +14,23 @@ import re
 
 from scripts.scoring import is_attacked, prioritize, select_cvss
 
-from . import store
+from . import store, versions
 
 # ID format per the contract: ^CVE-\d{4}-\d{4,19}$ with re.ASCII and fullmatch.
 CVE_ID_RE = re.compile(r"^CVE-\d{4}-\d{4,19}$", re.ASCII)
 INVALID_MAX_LEN = 64
+
+# More different CVEs than this in one lookup answer is refused, never cut.
+# Only the CVEs that are affected or may be count: a CVE that does not apply
+# to the version is not named by the answer.
+MAX_LOOKUP_CVES = 10000
+
+# More product rows than this in one request is refused before any of them
+# is judged: the work of a request is bounded, whatever it names.
+MAX_LOOKUP_ROWS = 2_000_000
+
+# The priorities from best to worst, for the order of an answer.
+PRIORITY_ORDER = ("P1+", "P1", "P2", "P3", "P4", "Unscored")
 
 # The built-in sources and their metrics, per the contract. A built-in
 # metric id equals its field. Plugin sources come from the snapshot.
@@ -70,7 +86,7 @@ _BUILTIN_CVES_KEY = {"nvd": 0, "epss": 1, "kev": 2}  # into the counts tuple
 _SURROGATE_RE = re.compile("[\ud800-\udfff]")
 
 
-def _utf8_safe(text: str) -> str:
+def utf8_safe(text: str) -> str:
     """Replace characters UTF-8 cannot encode (lone surrogates)."""
     return _SURROGATE_RE.sub("\ufffd", text)
 
@@ -103,7 +119,7 @@ def normalize_ids(values):
         else:
             # replace characters UTF-8 cannot encode so the answer stays
             # encodable; the row still comes back under "invalid"
-            cut = _utf8_safe(candidate)[:INVALID_MAX_LEN]
+            cut = utf8_safe(candidate)[:INVALID_MAX_LEN]
             if cut not in seen_invalid:
                 seen_invalid.add(cut)
                 invalid.append(cut)
@@ -251,6 +267,194 @@ def summarize(results):
     for result in results:
         summary[result["priority"]] += 1
     return summary
+
+
+# ------------------------------------------------------------- product lookup
+
+
+class TooManyResults(Exception):
+    """One answer would name more CVEs than the contract allows."""
+
+
+class TooManyRows(Exception):
+    """One request would judge more product rows than is reasonable."""
+
+
+def _result_key(result):
+    """P1+ first, then the highest EPSS, then the id."""
+    epss = result.get("epss")
+    score = epss.get("score") if isinstance(epss, dict) else None
+    try:
+        priority = PRIORITY_ORDER.index(result.get("priority"))
+    except ValueError:
+        priority = len(PRIORITY_ORDER)
+    return (
+        priority,
+        score is None,
+        -(score if isinstance(score, (int, float)) else 0.0),
+        result.get("cve") or "",
+    )
+
+
+def _without_products(conn):
+    """CVEs a lookup cannot find: no product data, not rejected."""
+    meta = store.get_meta(conn)
+    try:
+        return int(meta.get("without_products"))
+    except (TypeError, ValueError):
+        # a snapshot built before the count was stored
+        return store.count_without_products(conn)
+
+
+def _judge_system(conn, nums, version):
+    """cve -> its best Judgement for one set of products and one version.
+
+    The rows are read as a stream and merged CVE by CVE, so a product with
+    many rows costs one answer per CVE and one row of memory, never a list
+    of the rows.
+    """
+    best = {}
+    for row in store.iter_affects(conn, nums):
+        judgement = versions.judge(row, version)
+        cve_id = row["cve"]
+        current = best.get(cve_id)
+        best[cve_id] = (
+            judgement if current is None else versions.better(current, judgement)
+        )
+    return best
+
+
+def lookup(conn, systems, *, cvss_threshold, epss_threshold, cvss_version,
+           metrics=None):
+    """The whole POST /lookup answer; `systems` is validated already.
+
+    Each system is a dict with ref, products and a version (None when the
+    user gave none). A system names a CVE when it is affected or may be for
+    it; only those CVEs get a Result, built by `score_ids` exactly as
+    POST /score builds it, so nothing is scored that is not returned.
+    Rejected CVEs are left out everywhere; a CVE the data cannot decide is
+    a maybe, never dropped.
+    """
+    wanted = []
+    seen = set()
+    for system in systems:
+        for product_id in system["products"]:
+            if product_id not in seen:
+                seen.add(product_id)
+                wanted.append(product_id)
+    numbers = store.lookup_product_numbers(conn, wanted)
+    row_counts = store.product_row_counts(conn, numbers.values())
+
+    # Every system reduced to the product numbers it knows and its version.
+    # The same products with the same version are judged once, whatever
+    # many systems name them.
+    keys = []
+    for system in systems:
+        nums = []
+        for product_id in system["products"]:
+            number = numbers.get(product_id)
+            if number is not None:
+                nums.append(number)
+        keys.append((tuple(sorted(nums)), system["version"]))
+
+    # The work of the whole request is bounded before a row is judged:
+    # the rows of every distinct plan, counted from the number of rows
+    # kept per product.
+    rows_total = 0
+    counted = set()
+    for key in keys:
+        if key in counted:
+            continue
+        counted.add(key)
+        rows_total += sum(row_counts.get(number, 0) for number in key[0])
+    if rows_total > MAX_LOOKUP_ROWS:
+        raise TooManyRows(f"{rows_total} rows")
+
+    judged = {}
+    per_system = []
+    named = set()
+    for key in keys:
+        best = judged.get(key)
+        if best is None:
+            best = _judge_system(conn, key[0], key[1])
+            judged[key] = best
+        per_system.append(best)
+        for cve_id, judgement in best.items():
+            if judgement.verdict != versions.NO:
+                named.add(cve_id)
+
+    # Rejected CVEs are left out everywhere, so they are out of the results
+    # and out of the counts before any of them is built. Every judged CVE
+    # needs its status, because not_affected counts the ones that do not
+    # apply and must not count a rejected one.
+    every = set()
+    for best in per_system:
+        every.update(best)
+    statuses = store.lookup_statuses(conn, every)
+    named = {
+        cve_id for cve_id in named if statuses.get(cve_id) != "rejected"
+    }
+    # the limit counts exactly what an answer would name: affected and
+    # maybe, with the rejected ones already out
+    if len(named) > MAX_LOOKUP_CVES:
+        raise TooManyResults(f"{len(named)} CVEs")
+
+    results = score_ids(
+        conn, sorted(named),
+        cvss_threshold=cvss_threshold,
+        epss_threshold=epss_threshold,
+        cvss_version=cvss_version,
+        metrics=metrics,
+    )
+    results.sort(key=_result_key)
+    by_cve = {result["cve"]: result for result in results}
+
+    answers = []
+    for system, best in zip(systems, per_system):
+        affected = []
+        maybe = []
+        not_affected = 0
+        for cve_id, judgement in best.items():
+            if statuses.get(cve_id) == "rejected":
+                continue  # rejected, so left out everywhere
+            if judgement.verdict == versions.AFFECTED:
+                affected.append({"cve": cve_id, "fixed_in": judgement.fixed_in})
+            elif judgement.verdict == versions.MAYBE:
+                maybe.append(
+                    {"cve": cve_id, "why": judgement.why,
+                     "fixed_in": judgement.fixed_in}
+                )
+            else:
+                not_affected += 1
+        affected.sort(key=lambda entry: _result_key(by_cve[entry["cve"]]))
+        maybe.sort(key=lambda entry: _result_key(by_cve[entry["cve"]]))
+        answers.append(
+            {
+                "ref": system["ref"],
+                "unknown_products": [
+                    product_id
+                    for product_id in system["products"]
+                    if product_id not in numbers
+                ],
+                "not_affected": not_affected,
+                "affected": affected,
+                "maybe": maybe,
+            }
+        )
+
+    snapshot = store.get_meta(conn)
+    return {
+        "meta": {
+            "built_at": snapshot.get("built_at"),
+            "epss_date": snapshot.get("epss_date") or None,
+            "cvss_threshold": cvss_threshold,
+            "epss_threshold": epss_threshold,
+            "cvss_version": cvss_version,
+            "without_products": _without_products(conn),
+        },
+        "systems": answers,
+        "results": results,
+    }
 
 
 def cve_detail(conn, cve_id, *, cvss_threshold, epss_threshold, cvss_version):

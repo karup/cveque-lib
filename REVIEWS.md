@@ -3,6 +3,65 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: product and version lookup, 2026-12-22
+
+Self-review by the developer who wrote the code, then a maintainer review of the lookup; the five maintainer findings are in their own table below.
+
+### Product (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| Medium | `maybe` is common where NVD names a branch that cannot be compared with a version: nginx 1.25.3 gets `maybe` `version` for CVE-2022-41741 and CVE-2022-41742, because NVD also lists them as "r22".."r27" | Accepted: the contract asks for honesty, "never hide"; the README says what `maybe` means and why |
+| Medium | A lookup of the biggest products did seconds of work and was refused afterwards | Fixed in the security table below |
+| Low | `products.cves` counts rejected CVEs too, so `GET /products` can show a number that is higher than the CVEs a lookup will answer with | Accepted: the count is "CVEs that name this product"; rejected ones are left out of every answer |
+| Low | 231 of the 112,896 product ids hold an escaped colon, so the vendor and product of `GET /products` come from splitting the id at the first colon and can be the wrong way round for those | Accepted: the contract fixes the table to `(num, id, cves)`, so the two names are read from the id; 0.2% of the products |
+| Low | `without_products` is one number for the whole snapshot, not per request | By design: it cannot depend on the request, so the refresh counts it once and the API reads it from the meta table |
+| Low | `GET /products` reads every product row (112,896, 0.24 s) | Accepted for a local API: no index helps, because vendor and product are not columns of the table the contract fixes |
+| Info | `fixed_in` is null for a range that ends with `versionEndIncluding` | By design: the first version outside such a range is not known, and the contract says null then |
+
+### Security (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| Medium | 40 systems naming the 40 biggest products judged 498,995 rows (2.8 s) before the 10,000 CVE limit refused them | Fixed: the limit is checked after every system, so the work stops at the first system that goes over; the same request is refused after 0.71 s. A list is still never cut |
+| Low | A `ref` or a product id with an unpaired surrogate could not be encoded in the answer, so it would have been a 500 | Fixed: replaced with U+FFFD as `/score` does for invalid ids, and a name SQLite cannot encode is unknown, never an error. Tested both ways |
+| Low | `limit` of more than 4,300 digits made `int()` raise, and a version text of the same length would have raised inside `compare_versions` | Fixed: 422 for the query parameter, and such a token is "not comparable" in the comparison. Tested |
+| Info | Product names, versions and refs of a user in a log line or an error text | None: every error message is a fixed sentence and nothing per request is logged. Tested with a distinctive product, version and ref, and with an exception that carries one |
+| Info | SQL built from request input | None: every value is a bound parameter; the only built SQL is fixed column lists and `IN (?,...)` placeholders |
+
+Tried without a finding: `%` and `_` in `q` as wildcards, a body over 1 MiB, deeply nested JSON, invalid JSON, `HEAD` on `POST /lookup`, a snapshot without the product tables, a snapshot without data, rejected CVEs in every list.
+
+### Code (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| Low | `service.lookup` reads the CVE rows twice: once for the rejected filter, once inside `score_ids` | Accepted: `score_ids` is shared with `/score` and must not change; the second read is a chunked primary-key lookup |
+| Low | `sources.iter_nvd_rows` lost its last production caller when the refresh moved to `iter_nvd_products` | Kept: it is the simple view of the same stream, still tested, and a plugin may want it |
+| Low | The platform rule also fires when an AND node names the software that is not vulnerable in its own `cpeMatch`, and the task words it as "another node of it" | Kept as a superset, measured: it never fires on the 2016 and 2024 feeds (0 CVEs), where the child-node rule fires for 726 and 882 CVEs |
+| Info | "negate: true: platform = 1 for its CVE" is ambiguous: the row or the whole CVE | Implemented as written (the whole CVE); measured: no `negate` entry occurs in the 2016 and 2024 feeds, so nothing turns on it there. Covered by a test |
+| Info | The version field of a CPE is read as `-` (no version information), `*` (every version) or a version; a range wins over it | Documented in `versions.py` and tested; it matches the shares measured on the real feeds |
+
+### Maintainer review of the lookup
+
+| Severity | Finding | Result |
+|---|---|---|
+| High | CVEs judged `no` (they do not apply to the version) were in `results` and counted for the 10,000 limit. Measured on the real feeds: `linux:linux_kernel` has 15,681 CVEs, and for 6.12.10 4,321 are affected, 68 maybe, 11,292 not, so the request was refused and naming a version, as the error text advised, changed nothing | Fixed: `results` holds `affected` and `maybe` only, the limit counts only those, `not_affected` is a number without the rejected ones, and nothing is scored that is not returned. The kernel request is now answered: 4,389 results, 0.55 s in the service, 0.66 s through the app |
+| Medium | One request could keep the server busy for more than a minute: the kernel has 167,178 rows, a request may name 100 systems each with its own version, and the rows were read as a list of dicts per product | Fixed: rows are streamed in key order and judged CVE by CVE; the same two texts are not compared twice in one request (a bounded `lru_cache`); the same products with the same version are judged once across systems; more than 2,000,000 rows in one request, counted from the rows kept per product before any is judged, gives 422 `too_many_results` "too much product data for one request: use fewer systems". Times: 1 kernel 0.55 s, 11 kernels with different versions 4.5 s, the 40 small products from before 0.10 s (through the app 0.66 s, 4.9 s, 0.16 s) |
+| Medium | Product search read every product row on every letter typed (0.24 s) and showed vendor and product wrongly for the 231 products whose name holds a colon | Fixed: `products` keeps `vendor`, `product`, a search text for each and the number of rows, and SQLite matches (`LIKE ... ESCAPE`), sorts and limits. `GET /products?q=ngin` is now 0.02 s; the 231 ids with a colon show the right way round |
+| Low | The README did not say that a Linux distribution often repairs a CVE without changing the version number it shows | Fixed: one bullet added; for a distribution's packages the distribution's own tracker decides |
+| Low | The README example had numbers that did not belong together (`not_affected` 82, built from the contract) | Fixed: the example now uses the real numbers of a run (nginx 1.25.3: 1 affected, 2 maybe, 38 not affected, 3 results) |
+
+### Checks
+
+- 502 tests pass on Windows with Python 3.13 in 13.8 s (491 before the 17b fixes; the suite must stay under 20 s). No network in any test. The regression tests for the maintainer findings were written first and seen failing before the fixes.
+- Real refresh in a copy of the data folder, cached feeds, a fake session, `THREAT_PLUGINS` empty: 450,712 CVEs in 84.5 s, 2,546,095 affects rows, 112,896 products, 18 CPE entries skipped as unreadable or unnamed. The build went 493,486,080 → 558,350,336 bytes; the two new tables alone are 100,466,688 bytes (95.8 MiB, 39.5 bytes per row). The whole file grew by less than the tables cost because this run has no plugin values while the build it replaces does; with plugins the growth would be about 96 MiB, under the 200 MB aim.
+- Fast refresh on the same copy: 5.8 s, 0 re-imports, every feed year skipped, the same 558,350,336 bytes, the same 2,546,095 rows and 112,896 products.
+- Kinds of the 2,546,095 rows: 1,670,383 one exact version (65.6%), 538,417 a range (21.1%), 318,151 no version information (12.5%), 19,144 every version (0.8%); 476,858 name an update, 112,398 are a platform condition.
+- The three checks of the task: nginx 1.25.3 (`f5:nginx`, `nginx:nginx`) → CVE-2025-23419 affected, `fixed_in` 1.26.3; log4j 2.14.1 (`apache:log4j`) → CVE-2021-44228 affected (2.15.0) and CVE-2021-45046 affected (2.16.0), CVE-2021-4104 not affected; openssl 1.1.1k (`openssl:openssl`) → CVE-2022-0778 affected (1.1.1n), and CVE-2016-7798 is not named by `openssl:openssl` at all, so it is in no list.
+- 40 systems with 40 real products (18,234 rows, 3,325 results): 0.134 s in the service, 0.228 s through the app. `GET /products?q=ngin`: 0.24 s. 40 systems of the biggest products: 422 `too_many_results` after 0.71 s.
+- `without_products`: 102,403 of the 450,712 CVEs (22.7%) name no product.
+- After the 17b fixes the real data was rebuilt in a fresh copy with the version 4 schema: 450,712 CVEs in 85.5 s, 2,546,095 affects rows, 112,896 products, 18 CPE entries skipped. The build is 566,374,400 bytes (540.1 MiB); the products and affects tables alone are 107,454,464 bytes (102.5 MiB, 42.2 bytes per row). The kernel request the High finding refused is answered: 6.12.10 → 4,321 affected, 68 maybe, 11,292 not affected, 4,389 results, 0.55 s in the service (0.66 s through the app). 11 kernels with different versions: 4.5 s (4.9 s through the app). 12 kernels is refused before any judging (2,006,136 rows, over the 2,000,000 limit). The 40 small products from before: 0.10 s (0.16 s through the app). `GET /products?q=ngin`: 0.02 s.
+
 ## Unreleased: data plugins, 2026-12-21
 
 Self-review by the developer who wrote the code, then a maintainer review; the seven maintainer findings are in their own table.
