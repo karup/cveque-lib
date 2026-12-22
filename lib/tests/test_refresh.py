@@ -863,3 +863,133 @@ def test_products_search_keeps_a_colon_in_a_name(tmp_path, monkeypatch):
         "id": "archive::tar:project", "vendor": "archive::tar",
         "product": "project", "cves": 1,
     }]
+
+
+
+# ---------------------------------------------------------------- import checks (task 36)
+
+
+def test_odd_records_are_skipped_and_counted(tmp_path, monkeypatch):
+    # One feed carries a record with a wrong id (skipped whole), one with a
+    # score over 10 and one with a wrong date (both nulled, the CVEs stay),
+    # and one clean record. The counts land in the summary and the meta
+    # table, the way the sources show what they left out.
+    monkeypatch.setattr(refresh, "FULL_BUILD_START_YEAR", 2024)
+    session = feeds_session({
+        2024: [
+            {"id": "not-a-cve", "vulnStatus": "Analyzed"},
+            {
+                "id": "CVE-2024-00010",
+                "vulnStatus": "Analyzed",
+                "metrics": {"cvssMetricV31": [{
+                    "source": "nvd@nist.gov", "type": "Primary",
+                    "cvssData": {"version": "3.1", "baseScore": 11.0},
+                }]},
+            },
+            {
+                "id": "CVE-2024-00011",
+                "vulnStatus": "Analyzed",
+                "published": "yesterday",
+                "lastModified": "2024-01-02T00:00:00Z",
+            },
+            product_cve("CVE-2024-0001", "f5", "nginx", "1.25.3"),
+        ],
+    })
+    summary = refresh.refresh(tmp_path, session=session)
+
+    assert summary["cve_count"] == 3  # the three kept CVEs
+    assert summary["nvd_skipped"] == {"ids": 1, "values": 2}
+
+    conn = store.open_read(current_db(tmp_path))
+    try:
+        meta = store.get_meta(conn)
+        assert json.loads(meta["nvd_skipped"]) == {"ids": 1, "values": 2}
+        # the wrong id is gone; the other CVEs stay with their wrong values
+        # nulled and the rest of the record intact
+        assert store.fetch_cve(conn, "not-a-cve") is None
+        row = store.fetch_cve(conn, "CVE-2024-00010")
+        assert row is not None
+        cvss_data = json.loads(row["metrics"])["cvssMetricV31"][0]["cvssData"]
+        assert "baseScore" not in cvss_data
+        assert cvss_data["version"] == "3.1"
+        row = store.fetch_cve(conn, "CVE-2024-00011")
+        assert row is not None
+        assert row["published"] is None
+        assert row["modified"] == "2024-01-02T00:00:00Z"
+        assert store.fetch_cve(conn, "CVE-2024-0001") is not None
+    finally:
+        conn.close()
+
+
+def test_a_clean_build_counts_nothing(tmp_path, monkeypatch):
+    # no odd record: the counts are zero, the way a clean update says so
+    monkeypatch.setattr(refresh, "FULL_BUILD_START_YEAR", 2024)
+    session = feeds_session({2024: [product_cve("CVE-2024-0001", "f5", "nginx", "1.25.3")]})
+    summary = refresh.refresh(tmp_path, session=session)
+    assert summary["nvd_skipped"] == {"ids": 0, "values": 0}
+    conn = store.open_read(current_db(tmp_path))
+    try:
+        assert json.loads(store.get_meta(conn)["nvd_skipped"]) == {
+            "ids": 0, "values": 0,
+        }
+    finally:
+        conn.close()
+
+
+# ---------------------------------------------------------------- download checks (task 36)
+
+
+def test_a_damaged_kev_download_keeps_the_cached_file(tmp_path, monkeypatch):
+    # Task 36: KEV, EPSS and the NVD feeds check their download before it
+    # replaces the cached file. A damaged KEV (an error page served with
+    # 200) fails the refresh, and the cache keeps its old good file.
+    monkeypatch.setattr(refresh, "FULL_BUILD_START_YEAR", 2024)
+    feeds = FakeFeeds()
+    feeds.years = {2024: ["CVE-2024-0001"]}
+    refresh.refresh(tmp_path, session=feeds.build())  # a good build first
+
+    cache = tmp_path / "cache"
+    kev_files = list(cache.glob("known_exploited_vulnerabilities.json"))
+    assert len(kev_files) == 1
+    good_kev = kev_files[0].read_bytes()
+
+    session = feeds.build()
+    session.routes[sources.KEV_URL] = b"<html>error page</html>"
+    with pytest.raises(sources.SourceError):
+        refresh.refresh(tmp_path, session=session)
+    # the damaged download replaced nothing
+    assert kev_files[0].read_bytes() == good_kev
+    # the good build still serves
+    name = (tmp_path / "current.txt").read_text(encoding="utf-8").strip()
+    assert (tmp_path / name).is_file()
+
+
+def test_a_damaged_epss_download_keeps_the_cached_file(tmp_path, monkeypatch):
+    # the same for EPSS: a gz that is not one fails the check
+    monkeypatch.setattr(refresh, "FULL_BUILD_START_YEAR", 2024)
+    feeds = FakeFeeds()
+    feeds.years = {2024: ["CVE-2024-0001"]}
+    refresh.refresh(tmp_path, session=feeds.build())
+
+    cache = tmp_path / "cache"
+    epss_files = list(cache.glob("epss_scores-current.csv.gz"))
+    assert len(epss_files) == 1
+    good_epss = epss_files[0].read_bytes()
+
+    session = feeds.build()
+    session.routes[sources.EPSS_URL] = b"<html>error page</html>"
+    with pytest.raises(sources.SourceError):
+        refresh.refresh(tmp_path, session=session)
+    assert epss_files[0].read_bytes() == good_epss
+
+
+def test_the_skipped_counts_add_up_over_the_feed_years():
+    """A fast build imports only the years that changed; what the other
+    years left out still counts."""
+    meta = {
+        "nvd_skipped_2010": '{"ids":1,"values":2}',
+        "nvd_skipped_2026": '{"ids":0,"values":3}',
+        "nvd_skipped": '{"ids":9,"values":9}',
+        "nvd_sha_2010": "abc",
+    }
+    assert refresh._nvd_skipped_total(meta) == {"ids": 1, "values": 5}

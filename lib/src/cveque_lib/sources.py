@@ -13,6 +13,7 @@ import math
 import os
 import re
 import tempfile
+from datetime import datetime
 from pathlib import Path
 from typing import NamedTuple
 
@@ -28,6 +29,11 @@ NVD_FEED_URL = "https://nvd.nist.gov/feeds/json/cve/2.0/nvdcve-2.0-{year}.json.g
 NVD_META_URL = "https://nvd.nist.gov/feeds/json/cve/2.0/nvdcve-2.0-{year}.meta"
 EPSS_URL = "https://epss.empiricalsecurity.com/epss_scores-current.csv.gz"
 KEV_URL = "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
+
+# The CVE id form of the contract (^CVE-\d{4}-\d{4,19}$, ASCII): a record
+# whose id does not match it is skipped at import, so no later step ever
+# meets an odd id.
+CVE_ID_RE = re.compile(r"^CVE-\d{4}-\d{4,19}$", re.ASCII)
 
 # NVD vulnStatus -> snapshot status (everything else is "ok").
 _VULN_STATUS_MAP = {
@@ -53,6 +59,11 @@ class NotFoundError(SourceError):
     """The server answered 404. Never retried."""
 
 
+class _CheckFailed(Exception):
+    """The download failed its check (task 36): final, never retried,
+    never kept over by keep_on_error."""
+
+
 def map_vuln_status(vuln_status):
     """Map an NVD vulnStatus string to the snapshot status."""
     if isinstance(vuln_status, str):
@@ -67,7 +78,8 @@ def _cache_name(url: str) -> str:
 
 def download(url: str, cache_dir, *, session=None, use_cache: bool = True,
              name: str | None = None, max_bytes: int | None = None,
-             etag: bool = False, keep_on_error: bool = False) -> Path:
+             etag: bool = False, keep_on_error: bool = False,
+             check=None) -> Path:
     """Download url into cache_dir, returning the cached file path.
 
     Streams to a temp file (capped at MAX_DOWNLOAD_BYTES, or ``max_bytes``),
@@ -82,6 +94,11 @@ def download(url: str, cache_dir, *, session=None, use_cache: bool = True,
       If-None-Match next time; a 304 keeps the cached file.
     - ``keep_on_error``: when the download fails, return the last good
       file instead of raising (there must be one).
+    - ``check``: a callable run on the temp file before it replaces the
+      good one and before the ETag is stored (task 36). A failed check
+      keeps the old file and the old ETag and raises a SourceError; it
+      is never retried and ``keep_on_error`` does not keep over it, so
+      the caller's status can say the update failed.
     """
     if not url.startswith("https://"):
         raise SourceError(f"refusing non-https URL: {url!r}")
@@ -126,6 +143,12 @@ def download(url: str, cache_dir, *, session=None, use_cache: bool = True,
                 server_etag = response.headers.get("ETag") if etag else None
             finally:
                 response.close()
+            if check is not None:
+                try:
+                    check(tmp_path)
+                except Exception as exc:  # noqa: BLE001 - any failure is
+                    # a failed check: the old file and the old ETag stay
+                    raise _CheckFailed() from exc
             os.replace(tmp_path, dest)
             if etag:
                 if server_etag:
@@ -142,6 +165,11 @@ def download(url: str, cache_dir, *, session=None, use_cache: bool = True,
                     pass
             if not isinstance(exc, Exception):
                 raise  # KeyboardInterrupt and friends: clean, then pass on
+            if isinstance(exc, _CheckFailed):
+                # a failed check is final: never retried, never kept over
+                raise SourceError(
+                    f"download failed its check: {url}"
+                ) from exc.__cause__
             if isinstance(exc, NotFoundError):
                 if keep_on_error and dest.exists():
                     return dest  # the last good file stays
@@ -186,8 +214,10 @@ def ensure_nvd_feed_gz(year: int, meta_sha, cache_dir, *, session=None):
 
     A cached gz is used only when its uncompressed sha256 equals the .meta
     hash. If it does not match, or the file cannot be read, the feed is
-    downloaded once more and the fresh download is verified against the
-    .meta hash. Without a .meta hash the cached file is used as is.
+    downloaded once more; that download is checked against the .meta hash
+    during the download (task 36), so a damaged or wrong download never
+    replaces the cached file. Without a .meta hash the cached file is
+    used as is.
     """
     cache_dir = Path(cache_dir)
     gz_path = cache_dir / f"nvdcve-2.0-{year}.json.gz"
@@ -202,21 +232,59 @@ def ensure_nvd_feed_gz(year: int, meta_sha, cache_dir, *, session=None):
         if actual == meta_sha:
             return gz_path
         # content does not match the .meta hash: download once more
-    gz_path = download(
-        NVD_FEED_URL.format(year=year), cache_dir, session=session, use_cache=False
-    )
-    if meta_sha is not None:
-        actual = uncompressed_sha256(gz_path)
+
+    def check_feed_hash(path):
+        actual = uncompressed_sha256(path)
         if actual != meta_sha:
             raise SourceError(
                 f"nvdcve-2.0-{year}: downloaded feed hash {actual} does not match .meta {meta_sha}"
             )
+
+    gz_path = download(
+        NVD_FEED_URL.format(year=year), cache_dir, session=session,
+        use_cache=False,
+        check=check_feed_hash if meta_sha is not None else None,
+    )
+    if meta_sha is not None:
         sidecar.write_text(meta_sha, encoding="utf-8")
     return gz_path
 
 
-def reduce_metrics(metrics) -> dict:
-    """Keep only the keys select_cvss needs from an NVD metrics object."""
+def valid_cvss_score(value) -> bool:
+    """True when a CVSS base score is usable: a finite number (not a
+    bool) from 0 to 10. A NaN or an infinite score, a score outside the
+    range and anything else is not."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    try:
+        if not math.isfinite(value):
+            return False
+    except (OverflowError, ValueError):
+        return False
+    return 0.0 <= value <= 10.0
+
+
+def _valid_date(value) -> bool:
+    """True when a date field holds a real date: text that parses as an
+    ISO date or datetime (the NVD dates carry a time and sometimes a
+    "Z"). Anything else, a number included, is not."""
+    if not isinstance(value, str):
+        return False
+    try:
+        datetime.fromisoformat(value.strip())
+    except ValueError:
+        return False
+    return True
+
+
+def reduce_metrics(metrics, nulled=None) -> dict:
+    """Keep only the keys select_cvss needs from an NVD metrics object.
+
+    A base score that is not usable (see valid_cvss_score) leaves the
+    entry without it, so the CVE keeps the rest of its record and the
+    score is null; when ``nulled`` (a one-element list) is given, every
+    dropped score is counted in it.
+    """
     reduced = {}
     if not isinstance(metrics, dict):
         return reduced
@@ -233,6 +301,12 @@ def reduce_metrics(metrics) -> dict:
                 item["cvssData"] = {
                     k: cvss_data[k] for k in _CVSS_DATA_KEYS if k in cvss_data
                 }
+                if "baseScore" in item["cvssData"] and not valid_cvss_score(
+                    item["cvssData"]["baseScore"]
+                ):
+                    del item["cvssData"]["baseScore"]
+                    if nulled is not None:
+                        nulled[0] += 1
             kept.append(item)
         reduced[key] = kept
     return reduced
@@ -328,11 +402,14 @@ _CPE_NO_UPDATE = ("", "*", "-")
 
 
 class FeedItem(NamedTuple):
-    """One CVE of a feed: its cves row, its product rows, unreadable CPEs."""
+    """One CVE of a feed: its cves row, its product rows, unreadable CPEs
+    and the number of its values that became null (a wrong score or
+    date)."""
 
     row: dict
     products: list
     broken: int
+    nulled: int
 
 
 def _configurations(cve: dict):
@@ -562,23 +639,48 @@ def english_description(cve: dict):
 
 
 def cve_row(cve: dict, feed_year: int):
-    """Turn one NVD 2.0 CVE object into a cves-table row dict, or None."""
+    """Turn one NVD 2.0 CVE object into a cves-table row dict, or None
+    when its id is missing or not a CVE id (such a record is skipped).
+
+    A wrong score or date becomes null and the CVE stays; the number of
+    them is counted by the caller through ``_cve_row``.
+    """
+    return _cve_row(cve, feed_year)[0]
+
+
+def _cve_row(cve: dict, feed_year: int):
+    """(row or None, the number of values of this record that became
+    null): a score outside 0 to 10 or not finite, a date that is not a
+    date. None when the id is missing or does not match CVE_ID_RE."""
     cve_id = cve.get("id")
-    if not isinstance(cve_id, str) or not cve_id:
-        return None
+    if not isinstance(cve_id, str) or not CVE_ID_RE.fullmatch(cve_id):
+        return None, 0
+    nulled = [0]
+    published = cve.get("published")
+    if published is not None and not _valid_date(published):
+        published = None
+        nulled[0] += 1
+    modified = cve.get("lastModified")
+    if modified is not None and not _valid_date(modified):
+        modified = None
+        nulled[0] += 1
     vendor, product = vendor_product(cve)
-    return {
+    row = {
         "id": cve_id,
         "feed_year": feed_year,
         "status": map_vuln_status(cve.get("vulnStatus")),
-        "published": cve.get("published"),
-        "modified": cve.get("lastModified"),
+        "published": published,
+        "modified": modified,
         "vendor": vendor,
         "product": product,
         "description": english_description(cve),
-        "metrics": json.dumps(reduce_metrics(cve.get("metrics")), separators=(",", ":")),
+        "metrics": json.dumps(
+            reduce_metrics(cve.get("metrics"), nulled),
+            separators=(",", ":"),
+        ),
         "kev_added": None,
     }
+    return row, nulled[0]
 
 
 def _iter_cve_objects(gz_path):
@@ -595,19 +697,23 @@ def iter_nvd_rows(gz_path, feed_year: int):
             yield row
 
 
-def iter_nvd_products(gz_path, feed_year: int):
+def iter_nvd_products(gz_path, feed_year: int, skipped=None):
     """Stream a feed gz and yield one FeedItem per CVE.
 
-    The items carry the cves row, the product rows of that CVE and the
-    number of CPEs that could not be read, so one pass over the file fills
-    both tables and no feed is read twice.
+    The items carry the cves row, the product rows of that CVE, the
+    number of CPEs that could not be read and the number of values that
+    became null, so one pass over the file fills both tables and no feed
+    is read twice. ``skipped`` is an optional one-element list that
+    receives the number of records skipped for a wrong id.
     """
     for cve in _iter_cve_objects(gz_path):
-        row = cve_row(cve, feed_year)
+        row, nulled = _cve_row(cve, feed_year)
         if row is None:
+            if skipped is not None:
+                skipped[0] += 1
             continue
         products, broken = affects_rows(cve)
-        yield FeedItem(row, products, broken)
+        yield FeedItem(row, products, broken, nulled)
 
 
 def iter_epss(path):
@@ -652,6 +758,29 @@ def iter_epss(path):
                 continue
             rows.append((first.strip(), score, percentile))
     return score_date, rows, skipped
+
+
+def check_kev(path):
+    """The download check for the KEV file (task 36): the list can be read
+    and names at least one CVE. An error page served with 200, a cut
+    transfer or another json fails, before the file replaces the good one."""
+    try:
+        _version, rows = parse_kev(path)
+    except (ValueError, OSError, AttributeError, TypeError, KeyError) as exc:
+        raise SourceError("the KEV file cannot be read") from exc
+    if not rows:
+        raise SourceError("the KEV file names no CVE")
+
+
+def check_epss(path):
+    """The download check for the EPSS file (task 36): the scores can be
+    read to the end and there is at least one."""
+    try:
+        _date, rows, _skipped = iter_epss(path)
+    except (OSError, EOFError, ValueError) as exc:
+        raise SourceError("the EPSS file cannot be read") from exc
+    if not rows:
+        raise SourceError("the EPSS file holds no score")
 
 
 def parse_kev(path):

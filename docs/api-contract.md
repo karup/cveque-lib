@@ -34,7 +34,7 @@ Where the data comes from and which metrics each source adds. Built-in sources f
 `field` says where a Result holds the value: `extra` for plugins, a path such as `cvss.score` for built-in ones.
 `records` lists the record kinds a source declares, each `{"id", "label"}`, empty when it declares none; built-in sources have no `records` field.
 `skipped` counts what the last good update left out: values that do not fit their type and rows without a valid CVE id.
-null for built-in sources, for plugins that read the NVD feeds, and before the first good update.
+For NVD it counts records with a wrong id (`ids`) and wrong scores or dates that became null (`values`), null when there were none. null for the other built-in sources, for plugins that read the NVD feeds, and before the first good update.
 `not_loaded` is the number of configured plugins that could not be loaded; the server log says which and why.
 `stale` means the last update of this source failed and older data is shown. Plugins never change a priority.
 503 `no_data` when there is no snapshot.

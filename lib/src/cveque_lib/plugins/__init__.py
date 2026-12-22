@@ -341,7 +341,7 @@ class PluginContext:
 
     def download(self, url: str, *, name: str | None = None,
                  max_bytes: int | None = None, etag: bool = False,
-                 keep_on_error: bool = False) -> Path:
+                 keep_on_error: bool = False, check=None) -> Path:
         """Download url into this plugin's own cache folder; returns the path.
 
         The general options go to sources.download: ``name`` is the cache
@@ -349,12 +349,14 @@ class PluginContext:
         for this download, ``etag`` keeps the server's ETag and sends it as
         If-None-Match (a 304 keeps the cached file), ``keep_on_error``
         returns the last good file instead of raising when the download
-        fails.
+        fails, and ``check`` (task 36) is run on the temp file before it
+        replaces the good one; a failed check keeps the old file and the
+        old ETag and raises.
         """
         return sources.download(
             url, self._folder, session=self._session, use_cache=False,
             name=name, max_bytes=max_bytes, etag=etag,
-            keep_on_error=keep_on_error,
+            keep_on_error=keep_on_error, check=check,
         )
 
     def log(self, text: str) -> None:

@@ -1071,11 +1071,10 @@ def cve_detail(conn, cve_id, *, cvss_threshold, epss_threshold, cvss_version,
     return result
 
 
-def _skipped_from_meta(meta, source_id):
-    """The skipped counts of one source as GET /sources shows them, or
-    None: built-in sources, plugins that read the NVD feeds and a source
-    before its first good update have no count."""
-    raw = meta.get(f"plugin_{source_id}_skipped")
+def _counts_from_meta(meta, key):
+    """The {"values", "ids"} counts stored under one meta key, or None
+    when the key is missing, cannot be read or holds no whole numbers."""
+    raw = meta.get(key)
     if not raw:
         return None
     try:
@@ -1091,6 +1090,24 @@ def _skipped_from_meta(meta, source_id):
     if not isinstance(ids, int) or isinstance(ids, bool):
         return None
     return {"values": values, "ids": ids}
+
+
+def _skipped_from_meta(meta, source_id):
+    """The skipped counts of one source as GET /sources shows them, or
+    None: built-in sources, plugins that read the NVD feeds and a source
+    before its first good update have no count."""
+    return _counts_from_meta(meta, f"plugin_{source_id}_skipped")
+
+
+def _builtin_skipped_from_meta(meta, source_id):
+    """The skipped counts of one built-in source as GET /sources shows
+    them, or None: the refresh stores what its import left out under
+    "<source>_skipped" (task 36); a source without the key, a key that
+    cannot be read and a count with nothing left out have none."""
+    counts = _counts_from_meta(meta, f"{source_id}_skipped")
+    if counts is not None and not counts["values"] and not counts["ids"]:
+        return None  # nothing was left out: null, as before
+    return counts
 
 
 def _not_loaded_from_meta(meta):
@@ -1175,7 +1192,7 @@ def sources_response(conn, *, built_at, counts, public_only=False):
             "updated_at": built_at,
             "cves": counts[_BUILTIN_CVES_KEY[entry["id"]]],
             "error": None,
-            "skipped": None,
+            "skipped": _builtin_skipped_from_meta(meta, entry["id"]),
             "metrics": [
                 {
                     "id": metric["id"],

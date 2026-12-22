@@ -21,6 +21,7 @@ class FakeResponse:
             chunks = [bytes(chunks)]
         self.chunks = list(chunks)
         self.status_code = status_code
+        self.headers = {}  # the ETag download option reads this
         self.closed = False
 
     def raise_for_status(self):
@@ -276,7 +277,8 @@ def test_cve_row_placeholder_and_escaped_cpe():
     assert row["vendor"] == "acme:inc"
     assert row["product"] == "prod-uct"
 
-    star = {"id": "x", "configurations": {"nodes": [{"cpeMatch": [
+    # the id must be a CVE id (task 36); the point here is the "*" CPE
+    star = {"id": "CVE-2020-9998", "configurations": {"nodes": [{"cpeMatch": [
         {"criteria": "cpe:2.3:a:*:*:*:*:*:*:*:*:*:*"}]}]}}
     row = sources.cve_row(star, 2020)
     assert row["vendor"] is None and row["product"] is None
@@ -666,3 +668,211 @@ def test_iter_nvd_products_streams(tmp_path):
     assert (items[1].products[0]["vendor"], items[1].products[0]["product"]) == (
         "f5", "nginx"
     )
+
+
+# ---------------------------------------------------------------- import checks (task 36)
+#
+# One odd record must never stop a later export: the id is checked at the
+# contract's form (a wrong id skips the whole record), a CVSS score must be
+# a finite number from 0 to 10 and a date must be a date (a wrong score or
+# date becomes null and the CVE stays).
+
+
+def test_cve_row_skips_a_wrong_id():
+    for bad_id in [
+        "not-a-cve",
+        "CVE-24-1234",        # a two digit year
+        "CVE-2024-12",        # a two digit number
+        "CVE-2024-12345678901234567890",  # twenty digits
+        "cve-2024-0001",      # not upper case
+        "",
+        "x",
+        None,
+        5,
+    ]:
+        assert sources.cve_row({"id": bad_id}, 2024) is None, bad_id
+
+
+def test_cve_row_keeps_a_valid_id():
+    assert sources.cve_row({"id": "CVE-2024-0001"}, 2024)["id"] == "CVE-2024-0001"
+    assert sources.cve_row({"id": "CVE-2024-1234567890123"}, 2024) is not None
+    assert sources.cve_row({"id": "CVE-9999-9999"}, 9999) is not None
+
+
+def _scored_cve(score):
+    return {
+        "id": "CVE-2024-0002",
+        "metrics": {"cvssMetricV31": [{
+            "source": "nvd@nist.gov",
+            "type": "Primary",
+            "cvssData": {
+                "version": "3.1",
+                "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+                "baseScore": score,
+                "baseSeverity": "HIGH",
+            },
+        }]},
+    }
+
+
+def test_cve_row_nulls_a_wrong_score_and_keeps_the_cve():
+    for bad_score in [11.0, -0.1, float("nan"), float("inf"), "9.8", True]:
+        row = sources.cve_row(_scored_cve(bad_score), 2024)
+        assert row is not None, bad_score  # the CVE stays
+        cvss_data = json.loads(row["metrics"])["cvssMetricV31"][0]["cvssData"]
+        assert "baseScore" not in cvss_data, bad_score
+        assert cvss_data["vectorString"]  # the rest of the entry stays
+
+
+def test_cve_row_keeps_a_score_from_0_to_10():
+    for score in [0.0, 10, 9.8, 0]:
+        row = sources.cve_row(_scored_cve(score), 2024)
+        cvss_data = json.loads(row["metrics"])["cvssMetricV31"][0]["cvssData"]
+        assert cvss_data["baseScore"] == score
+
+
+def test_cve_row_nulls_a_wrong_date_and_keeps_the_cve():
+    cve = {
+        "id": "CVE-2024-0003",
+        "published": "not-a-date",
+        "lastModified": "2024-02-30T00:00Z",  # February has no 30th
+    }
+    row = sources.cve_row(cve, 2024)
+    assert row is not None  # the CVE stays
+    assert row["published"] is None
+    assert row["modified"] is None
+    # a real date stays exactly as it is, a missing date is not a wrong one
+    cve["published"] = "2024-01-02T03:04Z"
+    cve["lastModified"] = "2024-01-03"
+    row = sources.cve_row(cve, 2024)
+    assert row["published"] == "2024-01-02T03:04Z"
+    assert row["modified"] == "2024-01-03"
+    row = sources.cve_row({"id": "CVE-2024-0004"}, 2024)
+    assert row["published"] is None and row["modified"] is None
+
+
+def test_iter_nvd_products_counts_skips_and_nulls(tmp_path):
+    gz = tmp_path / "feed.json.gz"
+    gz.write_bytes(make_gz(nvd_payload(
+        {"id": "not-a-cve", "vulnStatus": "Analyzed"},   # skipped whole
+        _scored_cve(11.0),                               # kept, score nulled
+        {"id": "CVE-2024-0005", "vulnStatus": "Analyzed",
+         "published": "yesterday"},                      # kept, date nulled
+        SAMPLE_CVE,                                      # kept, clean
+    )))
+    skipped = [0]
+    items = list(sources.iter_nvd_products(gz, 2024, skipped=skipped))
+    assert [item.row["id"] for item in items] == [
+        "CVE-2024-0002", "CVE-2024-0005", "CVE-2020-1472",
+    ]
+    assert skipped == [1]
+    assert [item.nulled for item in items] == [1, 1, 0]
+
+
+# ---------------------------------------------------------------- the download check (task 36)
+#
+# download() gets an optional check(path), run on the temp file before it
+# replaces the good one and before the ETag is stored. A failed check
+# keeps the old file and the old ETag, raises (never retried, never kept
+# over by keep_on_error) and says so through the caller's status.
+
+
+def test_download_check_runs_on_the_temp_file_before_the_replace(tmp_path):
+    session = FakeSession({"https://example.test/f": b"new bytes"})
+    seen = []
+
+    def check(path):
+        with open(path, "rb") as handle:
+            seen.append(handle.read())
+
+    path = sources.download(
+        "https://example.test/f", tmp_path, session=session, check=check
+    )
+    assert path.read_bytes() == b"new bytes"
+    assert seen == [b"new bytes"]
+    assert not list(tmp_path.glob("*.part"))
+
+
+def test_download_check_not_run_on_a_cached_hit(tmp_path):
+    (tmp_path / "f").write_bytes(b"cached")
+    session = FakeSession({})
+
+    def check(path):  # pragma: no cover - must never run
+        raise AssertionError("the check must not run on a cached hit")
+
+    path = sources.download(
+        "https://example.test/f", tmp_path, session=session, check=check
+    )
+    assert path.read_bytes() == b"cached"
+    assert session.calls == []
+
+
+def test_download_failed_check_keeps_the_old_file_and_the_old_etag(tmp_path):
+    (tmp_path / "f").write_bytes(b"old good bytes")
+    (tmp_path / "f.etag").write_text('"old-etag"')
+    session = FakeSession({"https://example.test/f": b"damaged bytes"})
+
+    def check(path):
+        raise ValueError("not what it should be")
+
+    with pytest.raises(sources.SourceError):
+        sources.download(
+            "https://example.test/f", tmp_path, session=session,
+            use_cache=False, check=check, etag=True, keep_on_error=True,
+        )
+    # the old file and the old ETag stay, the failure is not retried and
+    # keep_on_error does not keep over it, and no temp file is left
+    assert (tmp_path / "f").read_bytes() == b"old good bytes"
+    assert (tmp_path / "f.etag").read_text() == '"old-etag"'
+    assert len(session.calls) == 1
+    assert not list(tmp_path.glob("*.part"))
+
+
+def test_check_kev(tmp_path):
+    path = tmp_path / "kev.json"
+    path.write_text(json.dumps({
+        "catalogVersion": "1",
+        "vulnerabilities": [{"cveID": "CVE-2021-44228"}],
+    }))
+    sources.check_kev(path)  # a list that names a CVE: no raise
+    for broken in ["<html>error page</html>", "[1, 2]", '"text"', "{",
+                   '{"error": "try later"}', '{"vulnerabilities": []}']:
+        path.write_text(broken)
+        with pytest.raises(sources.SourceError):
+            sources.check_kev(path)
+
+
+def test_check_epss(tmp_path):
+    buf = io.BytesIO()
+    with gzip.GzipFile(fileobj=buf, mode="wb") as handle:
+        handle.write(b"#comment\nCVE-2021-44228,0.5,0.5\n")
+    path = tmp_path / "epss.csv.gz"
+    path.write_bytes(buf.getvalue())
+    sources.check_epss(path)  # a readable gzip: no raise
+    # another text, a truncated gz and an error page all fail
+    path.write_bytes(gzip.compress(b"try again later"))
+    with pytest.raises(sources.SourceError):
+        sources.check_epss(path)
+    path.write_bytes(buf.getvalue()[: len(buf.getvalue()) // 2])
+    with pytest.raises(sources.SourceError):
+        sources.check_epss(path)
+    path.write_bytes(b"<html>error page</html>")
+    with pytest.raises(sources.SourceError):
+        sources.check_epss(path)
+
+
+def test_ensure_nvd_feed_gz_failed_check_keeps_the_cached_feed(tmp_path):
+    # The .meta hash check runs during the download (task 36): the new
+    # version's download is damaged, so the cached file (the previous
+    # good version) stays instead of being replaced by the damaged bytes
+    old = nvd_payload({"id": "CVE-2019-0001"})
+    good_digest = hashlib.sha256(nvd_payload(SAMPLE_CVE)).hexdigest()
+    cache = tmp_path / "cache"
+    cache.mkdir()
+    (cache / "nvdcve-2.0-2020.json.gz").write_bytes(make_gz(old))
+    session = FakeSession(
+        {sources.NVD_FEED_URL.format(year=2020): b"not a gzip at all"}
+    )
+    with pytest.raises(sources.SourceError):
+        sources.ensure_nvd_feed_gz(2020, good_digest, cache, session=session)
+    assert (cache / "nvdcve-2.0-2020.json.gz").read_bytes() == make_gz(old)

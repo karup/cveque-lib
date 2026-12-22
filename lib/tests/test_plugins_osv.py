@@ -324,6 +324,79 @@ def test_osv_broken_zip_keeps_the_old_records(tmp_path, plugins_env):
         conn.close()
 
 
+def test_osv_damaged_download_keeps_the_cached_file_and_the_etag(
+        tmp_path, plugins_env):
+    # Task 36: the zip check runs during the download, before the file
+    # replaces the good one and before the ETag is stored. A damaged dump
+    # (an error page served with 200) fails the check: the good file and
+    # the old ETag stay, the plugin fails and its status says so, and the
+    # refresh after it re-sends the old ETag and serves the good file.
+    good = osv_zip((
+        "GHSA-1.json",
+        osv_entry("GHSA-1", aliases=["CVE-2024-0001"],
+                  affected=[pkg("ok", "npm")]),
+    ))
+
+    def first_session():
+        routes = {}
+        for eco in osv.ECOSYSTEMS:
+            body = good if eco == "npm" else empty_zip()
+            routes[entry_url(eco)] = [EtagResponse(body, etag=f"{eco}-v1")]
+        return EtagSession(routes)
+
+    conn = build_conn(tmp_path)
+    try:
+        run_phase(conn, tmp_path, session=first_session())
+        folder = tmp_path / "cache" / "plugins" / "osv"
+        assert (folder / "npm-all.zip").read_bytes() == good
+        assert (folder / "npm-all.zip.etag").read_text() == "npm-v1"
+
+        # a damaged npm dump with a new ETag on the next full refresh
+        routes = {}
+        for eco in osv.ECOSYSTEMS:
+            if eco == "npm":
+                routes[entry_url(eco)] = [
+                    EtagResponse(b"<html>gateway error</html>", etag="npm-v2")
+                ]
+            else:
+                routes[entry_url(eco)] = [
+                    EtagResponse(empty_zip(), etag=f"{eco}-v1")
+                ]
+        counts = run_phase(conn, tmp_path, session=EtagSession(routes),
+                           prev_path=tmp_path / "not-here.db",
+                           built_at="2026-12-23T00:00:00Z")
+        assert counts == {"osv": 1}  # the kept count
+        row = store.get_source_row(conn, "osv")
+        assert row["status"] == "stale"
+        assert row["error"]
+        # the good file and the old ETag are untouched: the damaged
+        # download replaced nothing
+        assert (folder / "npm-all.zip").read_bytes() == good
+        assert (folder / "npm-all.zip.etag").read_text() == "npm-v1"
+        assert store.records(
+            conn, "packages", ["CVE-2024-0001"]
+        ) == {"CVE-2024-0001": [("npm", "ok")]}
+
+        # the refresh after the damaged one: every ETag goes out, the
+        # server answers 304, the good file serves and the plugin is ok
+        routes = {
+            entry_url(eco): [EtagResponse(status_code=304)]
+            for eco in osv.ECOSYSTEMS
+        }
+        counts = run_phase(conn, tmp_path, session=EtagSession(routes),
+                           prev_path=tmp_path / "not-here.db",
+                           built_at="2026-12-24T00:00:00Z")
+        assert counts == {"osv": 1}
+        row = store.get_source_row(conn, "osv")
+        assert row["status"] == "ok"
+        assert (folder / "npm-all.zip").read_bytes() == good
+        assert store.records(
+            conn, "packages", ["CVE-2024-0001"]
+        ) == {"CVE-2024-0001": [("npm", "ok")]}
+    finally:
+        conn.close()
+
+
 # ---------------------------------------------------------------- ETag and the last good file
 
 

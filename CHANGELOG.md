@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The NVD source in `GET /sources` can carry `skipped`: how many records
+  the last import left out (records with a wrong id skipped, wrong scores
+  or dates nulled), the way the plugin sources show theirs; null whenever
+  nothing was left out. The refresh log and its summary carry the same
+  counts.
 - The server answers only the Host names it serves: 127.0.0.1, localhost,
   [::1], the bind address and the names of the new `THREAT_ALLOWED_HOSTS`
   (comma-separated), with any port. Any other Host, also a missing or
@@ -355,6 +360,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- One odd record no longer stops every later export: the import checks
+  the CVE id form, the CVSS score (finite, 0 to 10) and the dates,
+  skipping a record with a wrong id and nulling a wrong score or date
+  (the CVE stays), and the export skips and counts the rows it cannot
+  hold instead of failing.
+- A damaged download no longer replaces the good cached file: the OSV
+  zips, the NVD feeds (against the .meta hash), the KEV json and the EPSS
+  gz are checked before they replace the good file and before the ETag is
+  stored; a failed check keeps the old file and the old ETag, and the
+  source's status says the update failed.
 - `start.py` without the `../CVE_Prioritizer` folder gave pip an address
   without a name, which fails: the core now installs as
   `cve-prioritizer @ git+https://github.com/karup/CVE_Prioritizer@<commit>`,

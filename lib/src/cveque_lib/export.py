@@ -61,7 +61,7 @@ from . import environment as environment_module
 from . import export_cases
 from . import facts as facts_module
 from . import overview as overview_module
-from . import service, store
+from . import service, sources, store
 from .config import (
     DEFAULT_CVSS_THRESHOLD,
     DEFAULT_CVSS_VERSION,
@@ -365,6 +365,8 @@ def _write_cve_files(conn, tmp_dir, files, plugins, log):
     part_entries = []
     part_index = 0
     row_count = 0
+    skipped_ids = 0   # rows whose id the format cannot hold
+    skipped_scores = 0  # rows whose score the files cannot hold
 
     def flush_part():
         nonlocal part_entries, part_index
@@ -381,6 +383,7 @@ def _write_cve_files(conn, tmp_dir, files, plugins, log):
 
     def handle_batch(batch):
         nonlocal last_year, last_number, row_count
+        nonlocal skipped_ids, skipped_scores
         ids = [row[0] for row in batch]
         epss = store.lookup_epss(conn, ids)
         kev = store.lookup_kev(conn, ids)
@@ -402,8 +405,21 @@ def _write_cve_files(conn, tmp_dir, files, plugins, log):
             cve_id, metrics_json, status, description, published, (
                 vendor, product
             ) = row[0], row[1], row[2], row[3], row[4], (row[5], row[6])
-            year, number = _id_parts(cve_id)
+            try:
+                year, number = _id_parts(cve_id)
+            except ExportError:
+                # one odd id must never stop the export: the row is
+                # skipped and counted (task 36)
+                skipped_ids += 1
+                continue
             cvss = stub["cvss"]
+            if cvss is not None and not sources.valid_cvss_score(
+                cvss.get("score")
+            ):
+                # a score the format cannot hold (NaN, infinite, out of
+                # range): the row is skipped and counted, like the id
+                skipped_scores += 1
+                continue
             score = cvss.get("score") if cvss else None
             attacked = bool(cvss) and bool(
                 is_attacked(cvss, DEFAULT_CVSS_VERSION)
@@ -548,6 +564,11 @@ def _write_cve_files(conn, tmp_dir, files, plugins, log):
     finally:
         cursor.close()
     flush_part()
+    if skipped_ids or skipped_scores:
+        log(
+            f"scores: skipped {skipped_ids} rows with wrong ids, "
+            f"{skipped_scores} rows with unusable scores"
+        )
 
     writer = _Writer(tmp_dir, "scores", ".bin")
     _write_columnar(writer, row_count, [

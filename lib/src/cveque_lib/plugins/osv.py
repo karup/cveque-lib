@@ -10,6 +10,10 @@ stays, like every plugin.
 Entries starting with "MAL-" (harmful packages, no CVE) are skipped by
 name, withdrawn entries are skipped, and one entry over ENTRY_MAX_BYTES or
 more than ENTRY_MAX_COUNT entries stops the plugin with a safe error.
+
+Every download is checked before it replaces the good one (task 36): a
+damaged zip (an error page, a cut transfer) fails the check, the last
+good file and its ETag stay, and the plugin fails with its old data.
 """
 
 import json
@@ -28,6 +32,14 @@ ECOSYSTEMS = (
 
 ENTRY_MAX_BYTES = 20 * 1024 * 1024  # one entry over this: stop
 ENTRY_MAX_COUNT = 1_000_000  # more entries than this: stop
+
+
+def check_zip(path):
+    """The download check (task 36): a readable zip whose entry list can
+    be read. A damaged download fails it before the file replaces the
+    good one and before the ETag is stored."""
+    with zipfile.ZipFile(path) as archive:
+        archive.infolist()
 
 
 def _cve_ids(entry):
@@ -66,14 +78,17 @@ class OsvPlugin(Plugin):
             yield from self._ecosystem_records(ctx, ecosystem)
 
     def _ecosystem_records(self, ctx, ecosystem):
-        """One ecosystem: download (ETag, last good file kept), then read
-        the zip entry by entry and yield the package records."""
+        """One ecosystem: download (ETag, last good file kept, the zip
+        checked before it replaces the good one), then read the zip entry
+        by entry and yield the package records."""
         url = URL.format(ecosystem=ecosystem)
         # keep_on_error: a failed download keeps this ecosystem's last good
         # file; without one the SourceError goes out and the runner keeps
-        # the plugin's old data.
+        # the plugin's old data. A failed check is not kept over: the
+        # plugin fails and its status says so (task 36).
         path = ctx.download(
             url, name=f"{ecosystem}-all.zip", etag=True, keep_on_error=True,
+            check=check_zip,
         )
         unreadable = 0
         without_cve = 0

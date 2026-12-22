@@ -3,6 +3,71 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: task 36, odd or damaged upstream data must not break anything, 2026-12-22
+
+One odd record in the NVD feeds (a wrong id, a NaN or out-of-range CVSS
+score, a wrong date) could stop every later export with an `ExportError`,
+and a damaged OSV download replaced the good cached file and stored its
+ETag, so every later refresh got a 304 and kept the damage. This round
+checks the records at import (a wrong id skips the record, a wrong score
+or date becomes null and the CVE stays, both counted and shown in the
+NVD source's status), makes the export skip and count the rows it cannot
+hold instead of failing, and gives `download()` an optional `check(path)`
+run on the temp file before it replaces the good one and before the ETag
+is stored: the OSV zips, the NVD feeds (against the .meta hash), the KEV
+json and the EPSS gz are checked; a failed check keeps the old file and
+the old ETag and the source's status says the update failed. Self-review
+by the developer who wrote the code, from the three seats; every finding
+was checked against the code or run.
+
+### Product (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| High | One odd record stopped every later export: a row whose id the format cannot give back raised `ExportError` from `_id_parts` and a NaN score raised out of the score column, so the whole set failed and nothing new was ever published | Fixed both ends. At import the id is checked at the contract's form (a record with a wrong id is skipped), a CVSS base score must be a finite number from 0 to 10 and a date must be a date (a wrong score or date becomes null, the CVE stays). The export skips and counts the rows it cannot hold (a wrong id, an unusable score) instead of failing, and logs the counts. Tested: the export test holds a padded id and a NaN score and the set completes, the clean rows exact; the import tests hold the skip, the null and the counts |
+| High | A damaged OSV download replaced the good cached file and stored its ETag: every later refresh sent that ETag, the server answered 304 and the damage stayed for good, the plugin stale forever | Fixed. `download()` runs an optional `check(path)` on the temp file before it replaces the good one and before the ETag is stored; the OSV check is a readable zip whose entry list reads. A failed check keeps the old file and the old ETag, raises (never retried, `keep_on_error` does not keep over it), so the plugin fails and its status says so; the next refresh re-sends the old ETag and the good file serves again. Tested end to end: good file and old ETag untouched after the damage, status stale with a reason, ok again after the 304 |
+| Medium | What the import left out was nowhere to see: the counts of skipped records and nulled values existed only inside the run | Fixed. The refresh stores `nvd_skipped` (`{"ids", "values"}`) in the snapshot's meta table and `GET /sources` shows it as the NVD source's `skipped` when it is not zero; the refresh log and its summary carry the same counts, the way the EPSS skips are logged. Tested at the library level and through a real refresh |
+| Medium | The contract (`docs/api-contract.md`, fixed) says a built-in source's `skipped` is null; the task says to show the counts in the source's status | Reported, not changed: the counts are shown only when something was left out (null otherwise, so the recorded responses and the existing tests stay byte-identical), and the contract sentence is flagged for the lead. The contract file itself is untouched |
+| Low | On an old snapshot (built before the import check) the export now skips the odd rows, so the files can hold fewer CVEs than the API answers | By design and bounded: only old snapshots hold such rows (a fast build keeps them until a year is re-imported or rebuilt), the log counts every skip, and the next full import removes them. The index's counts still count the snapshot; the files' own row count header is the truth a page reads |
+
+### Security (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| Info | The new log lines must not carry a CVE list | They carry counts only: "nvd: skipped N records with wrong ids, nulled M scores or dates" and "scores: skipped N rows with wrong ids, M rows with unusable scores"; no id, no path, no request body |
+| Info | A failed check must not leak or echo file contents | The raised `SourceError` is the fixed sentence "download failed its check: <url>" (the URL is one of the fixed source addresses, as in the existing download errors); the check's own exception stays chained for the refresh log's traceback and never reaches the API. The check functions raise fixed messages |
+| Medium | Lead review: a daily build that imports one year reset the counts of all others; an EPSS or KEV file that is readable but empty or something else passed the check and replaced the good one | Fixed: counts per feed year, added up; both checks read the file with the parser of the import and want at least one entry. The contract sentence is updated. All 451,456 real records run through the import checks: 0 wrong ids, 0 values nulled |
+| Info | The checks run on bytes nobody trusts yet | They strengthen integrity: the NVD feed's sha256 against the .meta hash, the OSV zip, KEV json and EPSS gz are verified before they replace a good file, so a damaged or wrong download can no longer enter the cache or the snapshot |
+| Info | The API must not change with this round | The recorded requests in `api/tests/fixtures/recorded_responses.json` are byte-identical (the replay test passes in the suite); both boundary tests pass; the only answer change is the NVD source's `skipped`, null whenever nothing was left out, which the recorded snapshot is |
+
+### Code (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| Medium | The task's file list omits two files the points need: showing the counts in the source's status lives in `service.py` (`sources_response`), and a plugin's check must pass through `PluginContext.download` in `plugins/__init__.py` | Both changed minimally: `service.py` gained `_builtin_skipped_from_meta` (the parser shared with the plugin counts, null when the count is zero or unreadable) and the built-in entries read it; `PluginContext.download` passes `check` through to `sources.download`. Reported as a departure from the file list |
+| Medium | An existing expectation met the task head-on: `test_cve_row_placeholder_and_escaped_cpe` used the incidental id `"x"`, which the new id check rejects | The incidental id became a valid one (`CVE-2020-9998`); the assertions are unchanged (the test's point is the `*` CPE placeholder giving null vendor and product). Reported, not weakened |
+| Medium | A failed check could have been retried and kept over by `keep_on_error`, which would let a plugin with a last good file report ok forever and the status could never say the update failed | A failed check is final: raised at once, never retried, never kept over (`keep_on_error` still covers network failures, the existing last-good-file tests pin that). The damaged-OSV test proves the status goes stale and the good file and old ETag stay |
+| Low | The task words the OSV check as "a readable zip with entries"; requiring at least one entry would break the existing tests, which route empty (valid) zips to most ecosystems and expect ok | The check verifies the archive and its entry list are readable, without an entry-count rule; reported as a departure from the wording, with the reason |
+| Low | Where the counts live across builds | A fast build that imports nothing keeps the previous build's `nvd_skipped` (the data it serves was counted before); a fast build that re-imports a year writes the re-imported years' counts (the unchanged years' older counts are lost); a full or partial build always counts fresh. The `nvd_skipped` key is written on every build, so a fast build never keeps a stale zero from a pre-task-36 snapshot |
+| Low | `test_sources.py`'s `FakeResponse` had no `.headers` (no existing test there used `etag=True`, the one option that reads it) | The helper got the attribute the other fakes carry (`self.headers = {}`); no expectation changed. Without it the new ETag test saw an `AttributeError` retried as a download failure |
+| Low | The NVD hash-mismatch detail (which hash differed) now stays in the chained cause; the top line says "download failed its check: <url>" | Accepted: the URL names the feed, the refresh log's traceback carries the detail, and the generic line keeps the public error text free of file contents. The plugin runner logs tracebacks for exactly these failures |
+| Info | `nvd_extra.py`, `metasploit.py` and `runner.py` are named by the task but needed no change | Checked: `metasploit`'s odd ids are already normalized and counted by the runner's `_normalize_id`; `nvd_extra`'s reads are all type-checked; the runner gets the NVD feed check through `ensure_nvd_feed_gz`. No change made |
+
+### Checks
+
+- The suite: `.venv\Scripts\python -m pytest -q` -> "1091 passed, 1 warning
+  in 23.95s" (HEAD collected 1070; the 21 new tests are the import checks
+  in `test_sources.py` (12), the refresh counts and the damaged KEV/EPSS
+  in `test_refresh.py` (4), the odd-rows export in `test_export.py` (1),
+  the built-in skipped counts in `test_service.py` (3) and the damaged
+  OSV download in `test_plugins_osv.py` (1)). The recorded-response replay
+  and both boundary tests are in that run. No network in any test.
+- Every point went test-first: each failing test was run and seen to fail
+  before its fix (the export one failed with "a CVE id does not fit the
+  format of the export", the damaged-download ones with the old file and
+  ETag replaced or the check missing), and the whole suite was run once
+  after the last change.
+
 ## Unreleased: task 35, the start command and the Host check, 2026-12-22
 
 Any website in the user's browser could read the local API: its script

@@ -283,17 +283,23 @@ def _flush_year(conn, cves, affects):
 def _import_feed_year(conn, gz_path, year, numbers):
     """Insert one feed year's CVEs and their product rows in one pass.
 
-    Returns (imported, unreadable). `numbers` is the id -> number cache of
-    the build under way, so every product is named once. The CVEs and their
-    product rows are written in batches, never all at once.
+    Returns (imported, unreadable, ids_skipped, values_nulled).
+    `numbers` is the id -> number cache of the build under way, so every
+    product is named once. The CVEs and their product rows are written in
+    batches, never all at once. A record with a wrong id is skipped and
+    counted in ids_skipped; a wrong score or date becomes null and is
+    counted in values_nulled, the CVE stays.
     """
     imported = 0
     unreadable = 0
+    nulled = 0
+    skipped_ids = [0]
     cves = []
     affects = []
-    for item in sources.iter_nvd_products(gz_path, year):
+    for item in sources.iter_nvd_products(gz_path, year, skipped=skipped_ids):
         cves.append(item.row)
         unreadable += item.broken
+        nulled += item.nulled
         cve_id = item.row["id"]
         for product in item.products:
             affects.append(
@@ -317,7 +323,19 @@ def _import_feed_year(conn, gz_path, year, numbers):
             affects = []
     if cves:
         imported += _flush_year(conn, cves, affects)
-    return imported, unreadable
+    return imported, unreadable, skipped_ids[0], nulled
+
+
+def _nvd_skipped_total(meta):
+    """The counts of every feed year of the snapshot, added up."""
+    total = {"ids": 0, "values": 0}
+    for key, raw in meta.items():
+        if not key.startswith("nvd_skipped_"):
+            continue
+        counts = json.loads(raw)
+        total["ids"] += counts["ids"]
+        total["values"] += counts["values"]
+    return total
 
 
 def refresh(data_dir, *, years=None, session=None, log=None) -> dict:
@@ -351,6 +369,7 @@ def refresh(data_dir, *, years=None, session=None, log=None) -> dict:
             "cve_count": 0,
             "products": 0,
             "cpe_skipped": 0,
+            "nvd_skipped": {"ids": 0, "values": 0},
         }
         prev_path = read_pointer(data_dir)
         prev_counts = None  # (cves, epss, kev) of the previous full build
@@ -393,6 +412,8 @@ def refresh(data_dir, *, years=None, session=None, log=None) -> dict:
             stored_meta = store.get_meta(conn)
             numbers = {}  # product id -> number, for the build under way
             unreadable = 0
+            ids_skipped = 0
+            values_nulled = 0
             for year in _year_list(years, started.year):
                 try:
                     meta_sha = sources.fetch_nvd_meta_sha256(
@@ -414,11 +435,33 @@ def refresh(data_dir, *, years=None, session=None, log=None) -> dict:
                         continue
                     raise
                 store.delete_feed_year(conn, year)
-                imported, broken = _import_feed_year(conn, gz_path, year, numbers)
+                imported, broken, year_ids, year_nulled = _import_feed_year(
+                    conn, gz_path, year, numbers
+                )
                 unreadable += broken
+                ids_skipped += year_ids
+                values_nulled += year_nulled
+                store.set_meta(conn, f"nvd_skipped_{year}", json.dumps(
+                    {"ids": year_ids, "values": year_nulled},
+                    separators=(",", ":"),
+                ))
                 store.set_meta(conn, f"nvd_sha_{year}", meta_sha or "")
                 summary["cves_imported"] += imported
                 log(f"feed {year}: {imported} cves imported")
+
+            # What is left out of the data this build serves: records with
+            # a wrong id are skipped, a wrong score or date became null and
+            # the CVE stays. Counted per feed year, because a fast build
+            # imports only the years that changed.
+            summary["nvd_skipped"] = _nvd_skipped_total(store.get_meta(conn))
+            store.set_meta(conn, "nvd_skipped", json.dumps(
+                summary["nvd_skipped"], separators=(",", ":")
+            ))
+            if ids_skipped or values_nulled:
+                log(
+                    f"nvd: skipped {ids_skipped} records with wrong ids, "
+                    f"nulled {values_nulled} scores or dates"
+                )
 
             # Every year is in: products nothing points to are gone and the
             # CVEs a lookup cannot find are counted for the API.
@@ -432,7 +475,8 @@ def refresh(data_dir, *, years=None, session=None, log=None) -> dict:
                 )
 
             epss_path = sources.download(
-                sources.EPSS_URL, cache_dir, session=session, use_cache=False
+                sources.EPSS_URL, cache_dir, session=session, use_cache=False,
+                check=sources.check_epss,
             )
             epss_date, epss_rows, epss_skipped = sources.iter_epss(epss_path)
             if epss_skipped:
@@ -442,7 +486,8 @@ def refresh(data_dir, *, years=None, session=None, log=None) -> dict:
             summary["epss"] = len(epss_rows)
 
             kev_path = sources.download(
-                sources.KEV_URL, cache_dir, session=session, use_cache=False
+                sources.KEV_URL, cache_dir, session=session, use_cache=False,
+                check=sources.check_kev,
             )
             kev_version, kev_rows = sources.parse_kev(kev_path)
             store.replace_kev(conn, kev_rows)

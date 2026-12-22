@@ -692,6 +692,80 @@ def test_awaiting_analysis_status(tmp_path):
     }
 
 
+def test_odd_rows_do_not_stop_the_export(tmp_path):
+    # Task 36: one odd record must never stop every later export. A row
+    # whose id the format cannot give back is skipped and counted; a row
+    # whose score is unusable (NaN) is skipped and counted too. The export
+    # completes, the read-back check passes, and the clean rows are all
+    # there.
+    data = tmp_path / "data"
+    data.mkdir(parents=True, exist_ok=True)
+    db_file = data / "threat-20261222T000000Z.db"
+    conn = store.connect_new(db_file)
+    store.insert_cves(conn, [
+        {
+            # a padded number below 10000: the format would rebuild the
+            # id as CVE-2026-0012, so the row cannot be held
+            "id": "CVE-2026-00012", "feed_year": 2026, "status": "ok",
+            "published": "2026-12-20T10:00:00Z", "modified": None,
+            "vendor": "some", "product": "thing",
+            "description": "A padded number.", "metrics": None,
+            "kev_added": None,
+        },
+        {
+            # a NaN score: the files cannot hold it
+            "id": "CVE-2026-0202", "feed_year": 2026, "status": "ok",
+            "published": "2026-12-20T10:00:00Z", "modified": None,
+            "vendor": "some", "product": "thing",
+            "description": "A NaN score.",
+            "metrics": json.dumps({"cvssMetricV31": [{
+                "source": "nvd@nist.gov", "type": "Primary",
+                "cvssData": {
+                    "version": "3.1", "vectorString": VECTOR_DIRECT,
+                    "baseScore": float("nan"),
+                },
+            }]}),
+            "kev_added": None,
+        },
+        {
+            "id": "CVE-2026-0203", "feed_year": 2026, "status": "ok",
+            "published": "2026-12-20T10:00:00Z", "modified": None,
+            "vendor": "some", "product": "thing",
+            "description": "A clean one.",
+            "metrics": metrics_v3(7.0, VECTOR_CLICK),
+            "kev_added": None,
+        },
+    ])
+    store.set_meta_many(conn, {
+        "built_at": "2026-12-22T00:00:00Z", "epss_date": None,
+        "kev_version": None, "cve_count": "3",
+        "schema_version": store.SCHEMA_VERSION, "partial": "false",
+    })
+    conn.close()
+    (data / "current.txt").write_text(db_file.name, encoding="utf-8")
+
+    lib = Library(Settings(data_dir=data, auto_refresh=False))
+    out = tmp_path / "out"
+    logs = []
+    lib.export(out, log=logs.append)  # this must not raise
+
+    index = load_index(out)
+    rows, _cols, _header, _count = decode_scores(
+        Path(out) / find(index, "scores")
+    )
+    assert [row["cve"] for row in rows] == ["CVE-2026-0203"]
+    assert rows[0]["cvss10"] == 70  # 7.0, the clean row is exact
+    # the skips are counted in the log, and no CVE id goes into it
+    assert any(
+        "skipped 1 rows with wrong ids" in line
+        and "1 rows with unusable scores" in line
+        for line in logs
+    )
+    # the c/ part holds the clean row alone
+    part = read_json(out, find(index, "c/000"))
+    assert [entry["cve"] for entry in part["cves"]] == ["CVE-2026-0203"]
+
+
 def test_percentile_ties_round_to_even(tmp_path):
     # the percentile is the stored value times 10,000, rounded, halves
     # to even: a fifth-decimal tie goes to the even side, as

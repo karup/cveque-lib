@@ -768,3 +768,35 @@ def test_lookup_applies_the_more_precise_exact_exception(tmp_path):
         assert sysans["maybe"] == []
     finally:
         conn.close()
+
+
+# --------------------------------------------- the built-in skipped counts (task 36)
+
+
+def test_sources_response_shows_the_builtin_skipped_counts(conn):
+    # the refresh stores what it left out in the meta table; GET /sources
+    # shows the counts of the built-in source that has them
+    store.set_meta(conn, "nvd_skipped", '{"ids": 2, "values": 3}')
+    answer = service.sources_response(conn, built_at=None, counts=(0, 0, 0))
+    by_id = {s["id"]: s for s in answer["sources"]}
+    assert by_id["nvd"]["skipped"] == {"values": 3, "ids": 2}
+    assert by_id["epss"]["skipped"] is None
+    assert by_id["kev"]["skipped"] is None
+
+
+def test_sources_response_builtin_skipped_is_null_when_nothing_left_out(conn):
+    # a clean build stores zero counts: nothing to show, so null
+    store.set_meta(conn, "nvd_skipped", '{"ids": 0, "values": 0}')
+    answer = service.sources_response(conn, built_at=None, counts=(0, 0, 0))
+    by_id = {s["id"]: s for s in answer["sources"]}
+    assert by_id["nvd"]["skipped"] is None
+
+
+def test_sources_response_builtin_skipped_ignores_a_broken_count(conn):
+    # a count that cannot be read is no count at all
+    for broken in ["not json", '{"ids": "two", "values": 3}',
+                   '["ids", 3]', '{"ids": 1.5, "values": 3}']:
+        store.set_meta(conn, "nvd_skipped", broken)
+        answer = service.sources_response(conn, built_at=None, counts=(0, 0, 0))
+        by_id = {s["id"]: s for s in answer["sources"]}
+        assert by_id["nvd"]["skipped"] is None, broken
