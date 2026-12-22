@@ -39,7 +39,9 @@ from cveque_lib import (
 )
 from cveque_lib import export as export_module
 from cveque_lib import export_cases
+from cveque_lib.plugins import runner
 from cveque_lib.rules import prioritize
+from .support import FakeSession
 
 # The priority codes and flag bits of scores.bin, as docs/data-files.md
 # defines them; the tests hold them independently of the module.
@@ -160,10 +162,12 @@ def build_snapshot(data_dir):
 
     # one plugin's weakness value and one record, through the store's
     # own functions; the overview and the export read them by kind and
-    # by fact, never by name
+    # by fact, never by name. The manifest is public (task 34): the
+    # export takes only public sources, and these tests read the source's
+    # data in the export
     manifest = json.dumps({
         "id": "custom", "name": "Custom", "description": "", "url": None,
-        "licence": "", "version": 1,
+        "licence": "", "version": 1, "public": True,
         "metrics": [
             {"id": "weakness", "label": "Weakness", "type": "text",
              "help": "", "fact": "weakness"},
@@ -295,11 +299,16 @@ def exported(snapshot):
 def test_index_shape(exported):
     index = load_index(exported)
     assert set(index) == {
-        "format", "built_at", "epss_date", "kev_version", "counts",
-        "defaults", "limits", "notice", "files",
+        "format", "built_at", "environment_version", "epss_date",
+        "kev_version", "counts", "defaults", "limits", "notice", "files",
     }
     assert index["format"] == 1
     assert index["built_at"] == "2026-12-22T00:00:00Z"
+    # the environment version: the sha256 of the served environment data,
+    # the same text the environment file's name and the ETag carry
+    assert index["environment_version"] == environment.version(
+        environment.served(environment.load_environment())
+    )
     assert index["epss_date"] == "2026-12-21"
     assert index["kev_version"] == "2026.12.18"
     assert index["counts"] == {"cves": 8, "epss": 6, "kev": 1, "products": 2}
@@ -1186,6 +1195,41 @@ def test_the_sweep_deletes_what_is_older_than_a_day(snapshot, tmp_path):
     assert young.exists()  # kept: younger than a day
 
 
+def test_the_sweep_uses_the_stamp_in_the_folder_name(snapshot, tmp_path):
+    # the age comes from the time stamp in the name, not the mtime: an
+    # old stamp is gone even with a fresh mtime, and a fresh stamp stays
+    # even with an old one (task 34: deleted at once or never)
+    lib = Library(Settings(data_dir=snapshot, auto_refresh=False))
+    out = tmp_path / "out"
+    lib.export(out)
+    past = 1_577_836_800  # 2020-01-01
+    old_stamp = tmp_path / "out.old-20200101000000000000"
+    old_stamp.mkdir()
+    os.utime(old_stamp, None)  # a fresh mtime, an old stamp
+    young_stamp = tmp_path / "out.old-20991231000000000000"
+    young_stamp.mkdir()
+    os.utime(young_stamp, (past, past))  # an old mtime, a fresh stamp
+    lib.export(out)
+    assert not old_stamp.exists()
+    assert young_stamp.exists()
+
+
+def test_the_in_place_write_sweeps_too(snapshot, tmp_path):
+    # both ways of writing sweep: the in-place one deletes the old
+    # siblings as well, by the stamp in their names
+    lib = Library(Settings(data_dir=snapshot, auto_refresh=False))
+    out = tmp_path / "served"
+    lib.export_in_place(out)
+    old = tmp_path / "served.old-20200101000000000000"
+    old.mkdir()
+    (old / "index.json").write_text("{}", encoding="utf-8")
+    young = tmp_path / "served.tmp-20991231000000000000-7"
+    young.mkdir()
+    lib.export_in_place(out)
+    assert not old.exists()
+    assert young.exists()  # kept: younger than a day
+
+
 def test_the_fallback_writes_in_place(snapshot, tmp_path, monkeypatch):
     lib = Library(Settings(data_dir=snapshot, auto_refresh=False))
     out = tmp_path / "out"
@@ -1411,6 +1455,83 @@ def test_only_public_data_in_the_files(exported, snapshot):
         text = path.read_text(encoding="utf-8", errors="ignore")
         for needle in forbidden:
             assert needle not in text, (path.name, needle)
+
+
+# ------------------------------------------------------------- public sources
+
+def test_the_export_holds_no_private_source(tmp_path):
+    # A CSV file under custom/ carries recognisable words in its file
+    # name, its column names and its values. None of those words may
+    # reach any exported file, packed or not: the export takes only the
+    # public sources. The local API still shows the source and its value,
+    # and a public source (a manifest like a shipped plugin's) still goes
+    # into the export.
+    data = tmp_path / "data"
+    build_snapshot(data)
+    custom = data / "custom"
+    custom.mkdir()
+    (custom / "Secretprojectfile.csv").write_text(
+        "cve,Privatecolq\nCVE-2021-44228,Hiddenvalueq\n", encoding="utf-8"
+    )
+    db_file = data / "threat-20261222T000000Z.db"
+
+    # the CSV goes through the real runner, so its manifest is the real
+    # one; the public source is written the way a shipped plugin writes it
+    conn = sqlite3.connect(db_file)
+    try:
+        runner.run_plugin_phase(
+            conn, data_dir=data, cache_dir=data / "cache", prev_path=None,
+            years_built=[], session=FakeSession({}),
+            log=lambda message: None, built_at="2026-12-22T00:00:00Z",
+        )
+        manifest = json.dumps({
+            "id": "publicprobe", "name": "Publicprobe", "description": "",
+            "url": None, "licence": "", "version": 1, "public": True,
+            "metrics": [
+                {"id": "probe", "label": "Probe", "type": "text",
+                 "help": "", "scale": None, "values": []},
+            ],
+        }, separators=(",", ":"))
+        store.set_source_row(conn, "publicprobe", manifest, 1, "ok",
+                             "2026-12-22T00:00:00Z", 1, None)
+        nums = store.register_source_metrics(
+            conn, "publicprobe", {"probe": "text"}
+        )
+        conn.execute(
+            "INSERT INTO source_values (cve, metric, value) VALUES (?,?,?)",
+            ("CVE-2021-44228", nums["probe"], "Publicprobevalue"),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    out = tmp_path / "out"
+    lib = Library(Settings(data_dir=data, auto_refresh=False))
+    lib.export(out)
+
+    # the local API still shows every source, the private one included
+    answer = lib.sources()
+    shown = {entry["id"] for entry in answer["sources"]}
+    assert "csv_secretprojectfile" in shown
+    assert "publicprobe" in shown
+
+    # every exported file, as bytes, packed sidecars unpacked: none of
+    # the private words is in any of them, and the public value is
+    words = [b"secretprojectfile", b"privatecolq", b"hiddenvalueq"]
+    kept = False
+    for path in out.rglob("*"):
+        if not path.is_file():
+            continue
+        blob = path.read_bytes()
+        candidates = [blob]
+        if path.suffix == ".gz":
+            candidates.append(gzip.decompress(blob))
+        for candidate in candidates:
+            lowered = candidate.lower()
+            for word in words:
+                assert word not in lowered, (path.name, word)
+            kept = kept or b"publicprobevalue" in lowered
+    assert kept, "the public source's value never reached the export"
 
 
 def test_cli_export(snapshot, tmp_path, capsys):

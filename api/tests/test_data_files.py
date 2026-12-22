@@ -8,6 +8,7 @@ import gzip
 import json
 import os
 import sqlite3
+import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -265,6 +266,53 @@ def test_a_symlink_out_of_the_folder_is_404(tmp_path):
         assert client.get(f"/data/{name}").status_code == 404
 
 
+def test_the_first_parallel_requests_never_404(tmp_path):
+    # the cache is filled while a second thread asks: the state is one
+    # tuple, assigned whole and last, so the second thread never sees
+    # half of it (empty names, bytes without an etag) and the first
+    # parallel requests to /data/ get no false 404 (task 34)
+    folder = tmp_path / "files"
+    folder.mkdir()
+    name = "fake.0123456789abcdef.json"
+    (folder / name).write_text("{}", encoding="utf-8")
+    (folder / "index.json").write_text(json.dumps({
+        "format": 1, "files": {name: {"bytes": 2, "sha256": "x" * 64}},
+    }), encoding="utf-8")
+    cache = data_files._IndexCache(folder)
+    real_read = cache._read_bytes
+    slow = threading.Event()
+    inside = threading.Event()
+    release = threading.Event()
+
+    def slow_read(file_name):
+        raw = real_read(file_name)
+        if file_name == "index.json" and not slow.is_set():
+            slow.set()
+            inside.set()
+            release.wait(5)  # hold the first reader inside the read
+        return raw
+
+    cache._read_bytes = slow_read
+    results = []
+
+    def worker():
+        results.append(cache.current())
+
+    first = threading.Thread(target=worker)
+    first.start()
+    assert inside.wait(5)  # the first thread is inside the read
+    second = threading.Thread(target=worker)
+    second.start()
+    second.join(5)  # it must answer on its own, whole or not at all
+    release.set()
+    first.join(5)
+    assert len(results) == 2
+    for names, index_bytes, etag in results:
+        assert name in names  # the listed file is servable, never 404
+        assert index_bytes is not None
+        assert etag is not None
+
+
 def test_data_without_an_export_yet(tmp_path):
     app = api.create_app(api_settings(tmp_path))
     with TestClient(app) as client:
@@ -343,7 +391,11 @@ def test_threat_export_setting(raw, expected):
 # ---------------------------------------------------------------- scheduling
 
 class FakeLibrary:
-    """The library's face the scheduling uses: refresh, export, health."""
+    """The library's face the scheduling uses: refresh, export, health and
+    export_state (the two stamps a fresh export's index carries)."""
+
+    BUILT_AT = "2026-12-22T00:00:00Z"
+    ENV_VERSION = "a" * 64
 
     def __init__(self, *, status="ok", refreshing=False, export_error=None):
         self.calls = []
@@ -362,6 +414,12 @@ class FakeLibrary:
 
     def health(self):
         return {"status": self.status, "refreshing": self.refreshing}
+
+    def export_state(self):
+        return {
+            "built_at": self.BUILT_AT,
+            "environment_version": self.ENV_VERSION,
+        }
 
 
 def test_export_after_refresh_exports(tmp_path):
@@ -382,17 +440,41 @@ def test_a_failed_export_never_fails_the_refresh(tmp_path):
         assert fake.calls == ["refresh", "export"]
 
 
-def test_start_export_only_when_missing(tmp_path):
+def test_start_export_when_missing_or_stale(tmp_path):
     export_dir = tmp_path / "files"
     fake = FakeLibrary()
     thread = data_files.start_export_if_missing(fake, export_dir)
     thread.join(timeout=10)
     assert fake.calls == ["export"]  # nothing there: it exports
 
+    # a fresh export: the index carries today's two stamps, nothing more
     export_dir.mkdir()
-    (export_dir / "index.json").write_text("{}", encoding="utf-8")
+    (export_dir / "index.json").write_text(
+        json.dumps(fake.export_state()), encoding="utf-8"
+    )
     assert data_files.start_export_if_missing(fake, export_dir) is None
-    assert fake.calls == ["export"]  # an export is there: nothing more
+    assert fake.calls == ["export"]
+
+    # an older built_at than the snapshot's: the export runs again
+    (export_dir / "index.json").write_text(json.dumps({
+        "built_at": "2020-01-01T00:00:00Z",
+        "environment_version": FakeLibrary.ENV_VERSION,
+    }), encoding="utf-8")
+    thread = data_files.start_export_if_missing(fake, export_dir)
+    assert thread is not None
+    thread.join(timeout=10)
+    assert fake.calls == ["export", "export"]
+
+    # an older environment version: the export runs again
+    fake.calls.clear()
+    (export_dir / "index.json").write_text(json.dumps({
+        "built_at": FakeLibrary.BUILT_AT,
+        "environment_version": "b" * 64,
+    }), encoding="utf-8")
+    thread = data_files.start_export_if_missing(fake, export_dir)
+    assert thread is not None
+    thread.join(timeout=10)
+    assert fake.calls == ["export"]
 
 
 def test_start_export_runs_in_the_background(tmp_path):
@@ -415,6 +497,42 @@ def test_start_export_skips_without_a_snapshot(tmp_path):
     thread = data_files.start_export_if_missing(fake, tmp_path / "files")
     thread.join(timeout=10)
     assert fake.calls == []
+
+
+def test_a_stale_export_is_redone_at_the_start(tmp_path):
+    # the whole path: a snapshot whose export carries an older built_at
+    # than the snapshot; /data/ must not answer older data than the API,
+    # so the start exports again, in the background
+    data_dir = build_snapshot(tmp_path / "stale-data")
+    lib = Library(LibSettings(data_dir=data_dir, auto_refresh=False))
+    lib.export_in_place(data_dir / "files")
+    index = json.loads((data_dir / "files" / "index.json").read_text("utf-8"))
+    old_built_at = index["built_at"]
+
+    # a newer snapshot: built_at moves on, the export does not follow
+    db_file = data_dir / "threat-20261222T000000Z.db"
+    newer = "2027-01-01T00:00:00Z"
+    conn = sqlite3.connect(db_file)
+    try:
+        conn.execute(
+            "UPDATE meta SET value = ? WHERE key = 'built_at'", (newer,)
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    app = api.create_app(api_settings(data_dir))
+    client = TestClient(app)
+    started = time.monotonic()
+    while time.monotonic() - started < 30:
+        index = client.get("/data/index.json").json()
+        if index["built_at"] == newer:
+            break
+        time.sleep(0.05)
+    else:
+        pytest.fail("the stale export was never redone")
+    assert index["built_at"] == newer
+    assert old_built_at != newer
 
 
 def test_the_startup_export_makes_the_files_answer(tmp_path):

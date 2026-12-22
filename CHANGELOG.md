@@ -239,6 +239,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The export takes only public sources: the plugins that ship with the
+  server carry `"public": true` in their manifest, and their names,
+  labels and values go into the files; the CSV files in `custom/` and
+  the plugins from others are not public, and none of their data reaches
+  any exported file, while the API (`GET /sources`, `GET /cves/{id}`, ...)
+  still shows every source. `docs/data-files.md` states the rule.
 - `check-known` now judges the known CVEs through the public `Library.lookup`
   instead of judging the rows itself, so it proves what a user really sees
   (the version-form gate and the completion included); ProxyLogon
@@ -330,6 +336,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `/data/` is never stale after a start: `index.json` carries
+  `environment_version` beside `built_at`, and the start exports again
+  when either differs from today's (in the background, the page answers
+  meanwhile), so the data files never answer older data than the API.
+- Old export folders are deleted at once or never: their age comes from
+  the time stamp in the folder name, not from an mtime anything can
+  move, and both ways of writing (the swap and the in-place one) sweep
+  the `.old-*` and `.tmp-*` siblings, keeping an old set for one day.
+- The first parallel requests to `/data/` no longer get a false 404: the
+  index cache builds its whole state (key, names, bytes, etag) as one
+  tuple and assigns it last, so a reader never sees half of it.
 - Every Windows release and Java now carries a version form: a version in
   another form answers maybe with the product's example, never "not
   affected" (Windows Server 2022 "2022" no longer says 5,010 CVEs are

@@ -479,6 +479,32 @@ def load_sources(conn: sqlite3.Connection) -> list:
     ]
 
 
+def manifest_is_public(manifest) -> bool:
+    """True when a stored manifest declares its source public: the
+    plugins that ship do, the CSV files and the plugins from others do
+    not. A manifest without the property (an older snapshot wrote none)
+    or one that cannot be read is not public."""
+    if not manifest:
+        return False
+    try:
+        data = json.loads(manifest)
+    except (ValueError, TypeError):
+        return False
+    return isinstance(data, dict) and data.get("public") is True
+
+
+def public_source_ids(conn: sqlite3.Connection) -> frozenset:
+    """The ids of the sources whose manifest is public; the export takes
+    only these, in every file it writes."""
+    if not plugin_tables_present(conn):
+        return frozenset()
+    return frozenset(
+        row[0]
+        for row in conn.execute("SELECT id, manifest FROM sources")
+        if manifest_is_public(row[1])
+    )
+
+
 # ---------------------------------------------------------------- records
 # One table for every record kind (plugins/records.py); a plugin writes
 # (source, kind, cve, key, value) rows during a refresh, and readers ask
@@ -566,22 +592,37 @@ def records(conn: sqlite3.Connection, kind: str, ids) -> dict:
     return out
 
 
-def records_for_cves(conn: sqlite3.Connection, ids) -> dict:
+def records_for_cves(conn: sqlite3.Connection, ids, *, only_sources=None) -> dict:
     """{cve: {kind: [(key, value), ...]}} for these CVEs, every record
     kind, from any source; {} when the table is absent. The export reads
-    all kinds without naming one. Chunked like the other lookups."""
+    all kinds without naming one. `only_sources` restricts the rows to
+    these source ids (the export passes the public ones); None takes
+    every source. Chunked like the other lookups."""
     if not records_present(conn):
         return {}
+    if only_sources is not None:
+        only_sources = sorted(only_sources)
+        if not only_sources:
+            return {}
     ids = list(ids)
     out = {}
+    source_sql = ""
+    if only_sources is not None:
+        source_sql = (
+            " AND source IN ("
+            + ",".join("?" for _ in only_sources) + ")"
+        )
     for i in range(0, len(ids), LOOKUP_CHUNK):
         chunk = ids[i:i + LOOKUP_CHUNK]
         placeholders = ",".join("?" for _ in chunk)
         sql = (
             f"SELECT cve, kind, key, value FROM source_records "
-            f"WHERE cve IN ({placeholders})"
+            f"WHERE cve IN ({placeholders}){source_sql}"
         )
-        for row in conn.execute(sql, chunk):
+        params = list(chunk)
+        if only_sources is not None:
+            params.extend(only_sources)
+        for row in conn.execute(sql, params):
             out.setdefault(row[0], {}).setdefault(row[1], []).append(
                 (row[2], row[3])
             )

@@ -1156,8 +1156,11 @@ def _plugin_source_entry(row, skipped=None):
     }
 
 
-def sources_response(conn, *, built_at, counts):
-    """The GET /sources body: built-in sources first, then plugins by id."""
+def sources_response(conn, *, built_at, counts, public_only=False):
+    """The GET /sources body: built-in sources first, then plugins by id.
+    `public_only` (the export, task 34) takes only the sources whose
+    manifest is public; the API shows every source, the operator's own
+    included."""
     meta = store.get_meta(conn)
     sources = []
     for entry in BUILTIN_SOURCES:
@@ -1186,6 +1189,8 @@ def sources_response(conn, *, built_at, counts):
             ],
         })
     for row in store.load_sources(conn):
+        if public_only and not store.manifest_is_public(row["manifest"]):
+            continue
         sources.append(
             _plugin_source_entry(row, _skipped_from_meta(meta, row["id"]))
         )

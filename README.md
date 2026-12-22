@@ -260,7 +260,10 @@ priority, the version and the update rules. Every file over 1 KB gets a `.gz` si
 beside it (not listed in the index), so a server can send it
 pre-compressed. The files always hold the default thresholds, whatever
 the operator's `THREAT_*` settings are; only public data goes in, never
-anything a user asked; the set is built in a temporary folder beside the
+anything a user asked. Sources you add yourself, the CSV files in
+`custom/` and the plugins from others, stay in the local API and never
+reach the exported files: only the plugins that ship with the server go
+into them. The set is built in a temporary folder beside the
 target and swapped in, and an old set is kept for one day so open pages go
 on working. A folder served while it changes (the server's `<data>/files/`)
 is written in place instead: the new files go in beside the old, the index

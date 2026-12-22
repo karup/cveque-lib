@@ -10,9 +10,10 @@ accepts it, with Content-Encoding: gzip and Vary; compressing a big
 file on every request is not acceptable.
 
 The module also schedules the export: after every good refresh, and at
-the start when a snapshot has no export yet. An export that fails
-leaves the old set in place and is only logged; it never fails a
-refresh.
+the start when a snapshot has no export yet or the exported index is
+stale (its built_at or environment version differs from today's). An
+export that fails leaves the old set in place and is only logged; it
+never fails a refresh.
 """
 
 import hashlib
@@ -74,14 +75,15 @@ def _accepts_gzip(request):
 class _IndexCache:
     """The two indexes of the folder, read and cached by their mtime:
     the names a page may ask for are the ones they list, the index of
-    today and the index of before."""
+    today and the index of before. The whole state is one tuple (key,
+    names, bytes, etag), built to completion and assigned in a single
+    step, last: a second thread that asks while the first reads never
+    sees half of it, so the first parallel requests get no false 404
+    (task 34)."""
 
     def __init__(self, folder):
         self._folder = Path(folder)
-        self._key = None
-        self._names = frozenset()
-        self._index_bytes = None
-        self._etag = None
+        self._state = None  # (key, names, index bytes, etag), or None
 
     def _stat_key(self):
         parts = []
@@ -113,17 +115,18 @@ class _IndexCache:
     def current(self):
         """(the servable names, the index bytes, the ETag of the index)."""
         key = self._stat_key()
-        if key != self._key:
-            self._key = key
+        state = self._state
+        if state is None or state[0] != key:
             names = self._read_names(PREV_NAME) | self._read_names(INDEX_NAME)
-            self._names = names
-            self._index_bytes = self._read_bytes(INDEX_NAME)
-            if self._index_bytes is None:
-                self._etag = None
+            index_bytes = self._read_bytes(INDEX_NAME)
+            if index_bytes is None:
+                etag = None
             else:
-                digest = hashlib.sha256(self._index_bytes).hexdigest()
-                self._etag = '"' + digest + '"'
-        return self._names, self._index_bytes, self._etag
+                digest = hashlib.sha256(index_bytes).hexdigest()
+                etag = '"' + digest + '"'
+            state = (key, names, index_bytes, etag)
+            self._state = state  # one assignment, and it is complete
+        return state[1], state[2], state[3]
 
 
 # ---------------------------------------------------------------- the route
@@ -247,12 +250,38 @@ def export_after_refresh(library, export_dir):
     return do_refresh
 
 
+def _export_is_current(library, export_dir):
+    """True when the exported index carries today's two stamps: the same
+    built_at and the same environment version as the library's. An index
+    that is missing, unreadable, older than today or written before the
+    stamps existed is not current, and the export runs again: /data/ must
+    never answer older data than the API after a start (task 34)."""
+    try:
+        raw = (Path(export_dir) / INDEX_NAME).read_bytes()
+    except OSError:
+        return False
+    try:
+        index = json.loads(raw.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError):
+        return False
+    if not isinstance(index, dict):
+        return False
+    try:
+        state = library.export_state()
+    except LibraryError:
+        return False  # no snapshot: the thread below finds that out
+    return (index.get("built_at") == state.get("built_at")
+            and index.get("environment_version")
+            == state.get("environment_version"))
+
+
 def start_export_if_missing(library, export_dir):
-    """A snapshot without an export at the start: the export runs in the
-    background; the page answers meanwhile and /data/ has the set as
-    soon as it is written. Returns the thread, or None when there is
-    nothing to do."""
-    if (Path(export_dir) / INDEX_NAME).exists():
+    """A snapshot whose export is missing or stale at the start: the
+    export runs in the background; the page answers meanwhile and /data/
+    has the fresh set as soon as it is written. An export counts as stale
+    when its index's built_at or environment version differs from today's
+    (task 34). Returns the thread, or None when there is nothing to do."""
+    if _export_is_current(library, export_dir):
         return None
 
     def run():

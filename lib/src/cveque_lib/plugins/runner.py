@@ -71,7 +71,8 @@ def _plugin_manifest(plugin, spec) -> str:
     package.module:Class plugin cannot be imported; the API never shows
     it. A metric carries the fact it answers (null when none), so the
     facts never name a plugin; the declared record kinds go next to the
-    metrics."""
+    metrics. "public" is true only for the plugins that ship (the fixed
+    dictionary in loader.py); the export takes only public sources."""
     return json.dumps(
         {
             "id": plugin.id,
@@ -81,6 +82,7 @@ def _plugin_manifest(plugin, spec) -> str:
             "licence": plugin.licence,
             "version": plugin.version,
             "spec": spec,
+            "public": loader.is_shipped(spec),
             "metrics": [
                 {
                     "id": metric.id,
@@ -881,6 +883,9 @@ def _run_one_csv(conn, source_id, path, *, log, built_at, custom_dir=None) -> in
                 "url": None,
                 "licence": "",
                 "version": 1,
+                # a CSV file is the operator's own data: never public, so
+                # the export leaves it out (task 34)
+                "public": False,
                 "metrics": [
                     {
                         "id": metric.id,

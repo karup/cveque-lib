@@ -286,7 +286,10 @@ def _id_parts(cve_id):
 def _write_cve_files(conn, tmp_dir, files, plugins, log):
     """One pass over the CVEs, by id: the columns of scores.bin, the CWE
     numbers of weakness.bin and the c/ parts. The lookups (EPSS, KEV,
-    values, records, facts) come in batches, never one each."""
+    values, records, facts) come in batches, never one each. The export
+    takes only the public sources (task 34): the values and the records
+    of the other sources stay out of every file."""
+    public_ids = store.public_source_ids(conn)
     years = array.array("i")
     numbers = array.array("i")
     priorities = array.array("B")
@@ -321,7 +324,9 @@ def _write_cve_files(conn, tmp_dir, files, plugins, log):
         epss = store.lookup_epss(conn, ids)
         kev = store.lookup_kev(conn, ids)
         extra = service.extra_all(conn, ids)
-        records = store.records_for_cves(conn, ids)
+        records = store.records_for_cves(
+            conn, ids, only_sources=public_ids
+        )
         stubs = [
             {
                 "cve": row[0],
@@ -400,7 +405,11 @@ def _write_cve_files(conn, tmp_dir, files, plugins, log):
                     "vendor_project": kev_row["vendor_project"],
                     "product": kev_row["product"],
                 },
-                "extra": extra.get(cve_id, {}),
+                "extra": {
+                    full: value
+                    for full, value in extra.get(cve_id, {}).items()
+                    if full.partition(".")[0] in public_ids
+                },
                 "records": {
                     kind: [[key, value] for key, value in pairs]
                     for kind, pairs in sorted(
@@ -571,6 +580,7 @@ def _write_operation_files(conn, tmp_dir, files, plugins, log):
             store.count_epss(conn),
             store.count_kev(conn),
         ),
+        public_only=True,  # the export takes only public sources
     )))
     name, size, digest = writer.close()
     files[name] = {"bytes": size, "sha256": digest}
@@ -617,16 +627,48 @@ def _swap(folder, tmp_dir, log):
         shutil.rmtree(tmp_dir, ignore_errors=True)
 
 
+STAMP_FORMAT = "%Y%m%d%H%M%S%f"  # the time stamp a folder name carries
+
+
+def _sweep_age(path, now):
+    """The age of an export sibling folder in seconds, from the time stamp
+    in its name (the stamp `_stamp` writes: `.old-<stamp>` or
+    `.tmp-<stamp>-<pid>`); None when the name carries no readable stamp.
+    The name is the export's own record of when the folder was made; an
+    mtime can be moved by anything (task 34)."""
+    name = path.name
+    for marker in (".old-", ".tmp-"):
+        index = name.find(marker)
+        if index < 0:
+            continue
+        rest = name[index + len(marker):]
+        stamp = rest.split("-", 1)[0]
+        try:
+            moment = datetime.strptime(
+                stamp, STAMP_FORMAT
+            ).replace(tzinfo=timezone.utc)
+        except ValueError:
+            return None
+        return (now - moment).total_seconds()
+    return None
+
+
 def _sweep_old(folder, log):
     """Delete old sets older than one day: the .old-* folders of earlier
-    swaps and the .tmp-* leftovers of runs that did not finish. A folder
-    that cannot be deleted (a file in it is open) keeps its place; the
-    next export tries again."""
-    cutoff = time.time() - OLD_SET_SECONDS
+    swaps and the .tmp-* leftovers of runs that did not finish. The age
+    comes from the time stamp in the folder name; a name without a
+    readable stamp falls back to its mtime. A folder that cannot be
+    deleted (a file in it is open) keeps its place; the next export tries
+    again. Both ways of writing the export sweep, so an old set is
+    deleted at once or never."""
+    now = datetime.now(timezone.utc)
     for pattern in (f"{folder.name}.old-*", f"{folder.name}.tmp-*"):
         for path in sorted(folder.parent.glob(pattern)):
             try:
-                if path.stat().st_mtime >= cutoff:
+                age = _sweep_age(path, now)
+                if age is None:
+                    age = time.time() - path.stat().st_mtime
+                if age < OLD_SET_SECONDS:
                     continue
                 if path.is_dir():
                     shutil.rmtree(path, ignore_errors=True)
@@ -651,11 +693,16 @@ def _write_cases(conn, tmp_dir, files, log):
 
 
 def _build_index(conn, files):
-    """The index dict of a set whose files are already written."""
+    """The index dict of a set whose files are already written. The two
+    stamps a start checks (task 34): built_at and the version of the
+    environment data, the same text GET /environment's ETag comes from."""
     snapshot = store.get_meta(conn)
     return {
         "format": FORMAT,
         "built_at": snapshot.get("built_at"),
+        "environment_version": environment_module.version(
+            environment_module.served(environment_module.load_environment())
+        ),
         "epss_date": snapshot.get("epss_date") or None,
         "kev_version": snapshot.get("kev_version") or None,
         "counts": {
@@ -800,7 +847,8 @@ def run_in_place(conn, folder, *, plugins=None, log=None):
     today is kept as index.prev.json; index.json is replaced last, with
     retries while a reader holds it; then the files that neither index
     names are deleted, so a page that opened before the change still
-    gets its files.
+    gets its files. Old `.old-*` and `.tmp-*` siblings are swept, as in
+    the swap mode (task 34).
 
     A failure leaves the old set in place and raises: the caller decides
     what to do (the server logs it and keeps serving). The temporary
@@ -851,6 +899,7 @@ def run_in_place(conn, folder, *, plugins=None, log=None):
         _delete_unnamed(
             folder, _keep_names(set(files), prev_names), log,
         )
+        _sweep_old(folder, log)  # both ways of writing sweep (task 34)
     except BaseException:
         _remove_parts(folder)
         raise

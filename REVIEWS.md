@@ -3,6 +3,72 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: task 34, the export publishes only public data, and is never stale, 2026-12-22
+
+The export went to a public website while carrying the operator's own CSV
+sources (their names, column labels and values) in `sources.<hash>.json` and
+in the `extra` of the `c/` parts; `/data/` answered older data than the API
+after a start; the old export folders were deleted by mtime and never by the
+in-place write; and the first parallel requests to `/data/` could 404 on the
+index cache's half-built state. This round fixes all four: a source's
+manifest carries `"public"` (true for the plugins that ship, false for the
+CSV files and the plugins from others), the export takes only the public
+sources in every file it writes, the index carries `environment_version`
+beside `built_at` and a start exports again when either differs, both ways
+of writing sweep the old siblings by the stamp in their name, and the index
+cache assigns one whole tuple. Self-review by the developer who wrote the
+code, from the three seats; every finding was checked against the code or
+run.
+
+### Product (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| High | The values and names of the CSV sources (and of any plugin from others) went into the exported files, which are put on a public website | Fixed. The manifest carries `"public"`: true only for the plugins in the loader's fixed shipped dictionary, false for the CSV files (written by the runner) and for `package.module:Class` plugins. The export takes only the public sources: `sources.<hash>.json` lists only them, and the `extra` values and `records` of the `c/` parts hold none of the others. A test drops a CSV with recognisable words in its file name, column names and values through the real runner, exports, and reads EVERY exported file as bytes (the `.gz` sidecars unpacked): none of the words is in any file, while the local API (`lib.sources()`) still shows the source and a public source's value is still in the export |
+| High | After a start, `/data/` could answer older data than the API: a snapshot refreshed elsewhere, or environment data changed with a new release, left the old export in place because an export was "there" | Fixed. `index.json` carries `environment_version` (the sha256 of the served environment data, the text the environment file's name and the `GET /environment` ETag carry) beside `built_at`; `Library.export_state()` gives today's two stamps; the start exports again when the exported index differs in either, in the background as before. Tested with a fake library (stale `built_at`, stale environment version) and end to end: a snapshot whose `built_at` moved on is re-exported at the start and `/data/index.json` carries the new stamp |
+| Medium | The first parallel requests to `/data/` got a false 404: the index cache set names, bytes and etag one after the other, so a second thread could see the key set with empty names | Fixed. The cache builds one tuple (key, names, bytes, etag) to completion and assigns it in a single step, last; a reader gets either the old whole state or the new whole one. Tested with threads: the first reader is held inside the read while a second asks; both answers are whole (the listed name is servable, bytes and etag present), five runs in a row |
+| Low | Old export folders were deleted by mtime, which anything can move, and the in-place write (the server's path) never swept at all: old sets stayed forever | Fixed. The age comes from the time stamp in the folder name (`.old-<stamp>`, `.tmp-<stamp>-<pid>`, the stamp the export writes in UTC); a name without a readable stamp falls back to its mtime. Both `run` and `run_in_place` sweep, keeping an old set for one day. Tested both ways, and against moved mtimes: an old stamp is gone with a fresh mtime, a fresh stamp stays with an old one |
+| Medium | "The export takes only public sources, in every file it writes" cannot reach the fact-derived files: the flag bits of `scores.bin`, `weakness.bin` and the `overview-*.json` files still carry what every source answered | Decided and explained: those files are the unchanged answers of the operations, byte-identical to `GET /overview` and the facts the API serves from ALL sources; filtering them in the export only would break that guarantee (and the tests that compare them to `lib.overview`). The stated threat, the CSV files, cannot reach them at all: a CSV metric cannot declare a fact and a CSV file writes no records. Only a plugin from others that declares a fact or writes records could appear there, as it appears in the API |
+| Low | A snapshot written before this change holds manifests without `"public"`, so even a shipped plugin's source is not public until its next refresh | Accepted, per the task's rule ("false when absent"): the next refresh rewrites the manifests with `"public": true` and the export after it carries them again; the auto-refresh at the start does it on its own. Reported, not changed |
+
+### Security (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| Info | The export is destined for a public website; the operator's own data must never be in it | The fix is a deny-by-default filter: `store.manifest_is_public` reads the stored manifest and takes `"public"` only when it is exactly `true` (a missing key, `1`, `"yes"` or an unreadable manifest is not public). The export filters the sources list, the `extra` values and the `records` with it; the test reads every file as bytes, sidecars unpacked, and the words of a private CSV are in none |
+| Info | A plugin from others must not be able to mark itself public | The decision reads the loader's fixed shipped dictionary (`loader.is_shipped(spec)`): only a plain spec in `SHIPPED` is public. A `package.module:Class` spec, however it sets its attributes, is another's and stays out of the export |
+| Info | Exports written before this change hold the private data and no `environment_version` | They are stale by the new start rule (the key is absent), so the next start re-exports them without the private sources; the leak does not survive a restart |
+| Info | The API must not change with this round | `sources_response` gained `public_only`, default false: `GET /sources` and `lib.sources()` show every source as before. The recorded requests in `api/tests/fixtures/recorded_responses.json` are byte-identical (the replay test passes in the suite) |
+| Info | No new logging, no new data in the index | `environment_version` is a hash of shipped public data; the staleness check and the sweep log nothing about a snapshot's content, and the export error texts stay the safe ones |
+
+### Code (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| Medium | The `extra` filter must tell the source from the metric in `"<source>.<metric>"` | The ids cannot hold a dot (`ID_RE` is `^[a-z][a-z0-9_]{1,31}$` for both), so `full.partition(".")[0]` is the source exactly; the filter runs per CVE on the batch's answer, one pass, no extra query |
+| Medium | `records_for_cves` must filter by source without breaking the other reader | It is the export's only caller; the new `only_sources` keyword adds `AND source IN (...)` to the same chunked query, and an empty set returns `{}` before any query. The API's record reads (`store.records` by kind) are untouched |
+| Low | The API may not name the database's tables, and `meta` is one of them, so it cannot call `library.meta()` for `built_at` | The library grew `export_state()`, the two stamps a fresh index carries; the API compares them with the exported index and names no table. `api/tests/test_boundaries.py` passes |
+| Low | `start_export_if_missing` now also covers a stale export; the name says "missing" | Kept the name to avoid a rename through `app.py` and the tests the task does not list; the docstring states the rule (missing or stale). Reported |
+| Low | The sweep's age must not trust an mtime | `_sweep_age` parses the 20-digit stamp of the name as UTC (the stamp `_stamp` writes); a name without a readable stamp falls back to its mtime, so a foreign folder is still swept instead of staying forever. The boundary: age at or over one day goes, under stays |
+| Low | Two existing expectations met the new contract head-on | `test_start_export_only_when_missing` expected an empty `{}` index to mean "nothing more to do"; task 34 replaces that (an index without the stamps is stale), so the test became `test_start_export_when_missing_or_stale` (missing, fresh, stale `built_at`, stale environment version). `test_index_shape` gained `environment_version` in the key set and a value check. The export fixture's `custom` manifest gained `"public": true` so its data stays in the shared export; that is test data meeting the new contract, not a weakened expectation |
+| Info | The thread test must not be a race window left to luck | The first reader is held by an event inside the index read, so the second thread always asks against the half-built state; deterministic, run five times in a row |
+
+### Checks
+
+- The suite: `.venv\Scripts\python -m pytest -q` -> "1018 passed, 1 warning in 22.52s"
+  (library and API together, no network in any test; run once more after
+  this file and the changelog were written, same result). The
+  recorded-response replay and both boundary tests are in that run.
+- The privacy test reads every exported file as bytes with the `.gz`
+  sidecars unpacked; the private words are in none, the public value is in.
+- The stale-export test runs the whole path: a snapshot whose `built_at`
+  moved on is re-exported at the start, `/data/index.json` carries the new
+  stamp within the poll window.
+
+### Maintainer check, 2026-12-22
+
+1,018 tests pass. A snapshot built before this change marks no plugin as public, so the export leaves out the shipped plugins too until each one is refreshed. Safe, and nobody has such a snapshot yet (nothing is released). To do before a release that updates existing data: mark shipped plugins at the start.
+
 ## Unreleased: task 38, a version form for every product that needs one, 2026-12-22
 
 This round fills the version forms the maintainer check left open: every Windows

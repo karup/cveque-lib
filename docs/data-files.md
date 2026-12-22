@@ -25,6 +25,13 @@ Guarantees the export keeps:
 - Only public data: no path, no setting, no name of the machine in any
   file, and never anything a user asked. The records and the values come
   from the snapshot by kind and by metric id; nothing names a plugin.
+- Only public sources: a source's manifest carries `"public": true` for
+  the plugins that ship with the server, and false (or nothing, for an
+  older manifest) for the CSV files in `custom/` and the plugins from
+  others. The export takes only the public sources, in every file it
+  writes: the sources file, the `extra` values and the `records` of the
+  c/ parts hold none of the others' names, labels or values. The local
+  API still shows every source.
 - The set is written to a temporary folder beside the target and swapped
   in; an old set is kept for one day, so open pages go on working.
 
@@ -67,6 +74,7 @@ A page reads `index.json` first. It gives the names of the other files
 
     {"format": 1,
      "built_at": "2026-12-22T09:31:45Z",
+     "environment_version": "9f2c1e...",
      "epss_date": "2026-12-21",
      "kev_version": "2026.12.18",
      "counts": {"cves": 451456, "epss": 449000, "kev": 1500, "products": 112897},
@@ -80,6 +88,7 @@ A page reads `index.json` first. It gives the names of the other files
 | --- | --- |
 | `format` | the format number of the set; 1 today. A reader that meets another number must stop. |
 | `built_at` | when the snapshot was built, UTC. |
+| `environment_version` | the version of the environment data: the sha256 of its canonical JSON, the same text the `environment.<hash>.json` name and the `GET /environment` ETag carry. A server compares it and `built_at` with today's at the start and exports again when either differs, so `/data/` never answers older data than the API. |
 | `epss_date` | the date of the EPSS file, `null` when the snapshot has none. |
 | `kev_version` | the version of the KEV catalogue, `null` when there is none. |
 | `counts` | how many CVEs, EPSS scores, KEV entries and products the set holds. |
@@ -580,13 +589,15 @@ parts in ascending CVE id order, `c/000` first. Each part is
 | `cvss` | the selected CVSS: `{"score", "version", "severity", "vector", "source"}`, or `null` |
 | `reason` | the priority reason at the default thresholds (the text below) |
 | `kev` | the KEV entry or `null`: `{"added", "due", "ransomware", "name", "vendor_project", "product"}` |
-| `extra` | the plugin values of the CVE: `{"<source>.<metric>": value}`, only the metrics that have a value; a flag metric holds a bool, the others their stored value, `null` when unknown |
-| `records` | the CVE's records by kind: `{"packages": [[key, value], ...], ...}` |
+| `extra` | the plugin values of the CVE, from the public sources: `{"<source>.<metric>": value}`, only the metrics that have a value; a flag metric holds a bool, the others their stored value, `null` when unknown |
+| `records` | the CVE's records by kind, from the public sources: `{"packages": [[key, value], ...], ...}` |
 
-The records are every kind the snapshot holds, today `packages`, for any
-kind, from any source: the export reads them by kind and never names a
+The records are every kind the snapshot holds, today `packages`, from
+the public sources: the export reads them by kind and never names a
 plugin. The pairs of one kind have no guaranteed order (the API's answer
-is the same); treat them as a set.
+is the same); treat them as a set. The values and records of a source
+that is not public (a CSV file in `custom/`, a plugin from others) are
+in no file of the set (task 34).
 
 `cvss.score` is a number, `cvss.version` is `"2.0"`, `"3.0"`, `"3.1"` or
 `"4.0"`, `cvss.severity` the band (`"LOW"`, `"MEDIUM"`, `"HIGH"`,
@@ -603,7 +614,11 @@ The KEV entry: `added` and `due` are `YYYY-MM-DD` dates (`due` may be
 `sources.<hash>.json` hold the answers of those operations, unchanged:
 the same bytes the API serves for `GET /overview/week`,
 `GET /overview/month`, `GET /overview/year`, `GET /environment` and
-`GET /sources` (`docs/api-contract.md` describes their shapes).
+`GET /sources` (`docs/api-contract.md` describes their shapes). The
+sources file is the one exception to "the same bytes": it holds only the
+public sources, so when the snapshot also holds a source that is not
+public (a CSV file, a plugin from others) the API lists it under
+`GET /sources` and the file does not list it (task 34).
 
 The top-level keys, for orientation:
 
@@ -743,9 +758,13 @@ For the operator, not the page:
   `<folder>.old-<stamp>` and the temporary one renamed in. A page that
   holds the old set open goes on working.
 - An old set is kept for one day; the next export deletes the `.old-*`
-  and `.tmp-*` siblings older than a day. A folder that cannot be
-  deleted (a file in it is open) keeps its place; the next export tries
-  again.
+  and `.tmp-*` siblings older than a day. The age comes from the time
+  stamp in the folder name (the stamp the export writes), not from an
+  mtime that anything can move; a name without a readable stamp falls
+  back to its mtime. Both ways of writing sweep, the swap and the
+  in-place one, so an old set is deleted at once or never. A folder that
+  cannot be deleted (a file in it is open) keeps its place; the next
+  export tries again.
 - When the swap cannot happen (a file in place is open), the files are
   written into the old folder one by one, `index.json` last, so a page
   never sees an index without its files.

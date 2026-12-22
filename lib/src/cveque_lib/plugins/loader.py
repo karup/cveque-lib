@@ -43,6 +43,15 @@ def legacy_fact(full_id):
     return LEGACY_FACTS.get(full_id)
 
 
+def is_shipped(spec) -> bool:
+    """True when a THREAT_PLUGINS spec names one of the plugins that ship
+    with the server (the fixed dictionary above). The runner marks such a
+    source public in its manifest, and the export takes only public
+    sources; a plugin from a ``package.module:Class`` spec is another's
+    and is not shipped."""
+    return spec in SHIPPED
+
+
 def parse_specs(raw) -> tuple:
     """Split a THREAT_PLUGINS value into specs. Empty value: no plugins."""
     if raw is None:

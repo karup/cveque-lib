@@ -187,6 +187,23 @@ class Library:
         ETag."""
         return environment_module.version(self.environment())
 
+    def export_state(self):
+        """The two stamps a fresh export's index.json carries about today:
+        the snapshot's built_at and the version of the environment data.
+        The server compares them with the exported index at the start and
+        exports again when either differs (task 34), so /data/ never
+        answers older data than the API. LibraryError("no_data") without a
+        snapshot."""
+        conn = self._require_db()
+        try:
+            snapshot = store.get_meta(conn)
+        finally:
+            conn.close()
+        return {
+            "built_at": snapshot.get("built_at"),
+            "environment_version": self.environment_version(),
+        }
+
     def overview(self, period=_MISSING):
         """The first page's data for one period: the answer stored in the
         snapshot, or computed once and kept for a snapshot that has none.
