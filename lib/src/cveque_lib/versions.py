@@ -281,14 +281,17 @@ def _bound(value, inclusive):
     return (text, bool(inclusive))
 
 
-def _limit(text, bound, *, lower):
-    """True, False or None for one range limit."""
+def _limit(text, bound, *, lower, past=False):
+    """True, False or None for one range limit. `past` reads the version as
+    one just after `text`, so an equal limit lies below it."""
     if bound is None:
         return True  # no limit here
     value, inclusive = bound
     found = _compare(text, value)
     if found is None:
         return None
+    if past and found == 0:
+        found = 1
     if lower:
         result = found >= 0 if inclusive else found > 0
     else:
@@ -326,7 +329,7 @@ def _last_affected(text, end):
     return None
 
 
-def judge(row, version, precise_exact=None):
+def judge(row, version, precise_exact=None, past=False):
     """One `affects` row against one version.
 
     `row` is a mapping with the affects columns; `version` is the text the
@@ -339,7 +342,10 @@ def judge(row, version, precise_exact=None):
     these products (or None). It carries one exception: when an exact row's
     version is only the beginning of the user's version the answer is a
     maybe, but when the CVE also names a more precise exact version in the
-    same line, that beginning is outside and the answer is "no"."""
+    same line, that beginning is outside and the answer is "no".
+
+    `past` judges the range limits for a version just after `version` (an
+    update "later than 5.2.14"), so an inclusive end there is outside."""
     text = _text(version)
     platform = bool(row.get("platform"))
     update = _text(row.get("version_update"))
@@ -353,8 +359,8 @@ def judge(row, version, precise_exact=None):
         if text is None:
             inside = None
         else:
-            low = _limit(text, start, lower=True)
-            high = _limit(text, end, lower=False)
+            low = _limit(text, start, lower=True, past=past)
+            high = _limit(text, end, lower=False, past=past)
             if low is False or high is False:
                 # one limit already says outside, whatever the other says
                 inside = False
@@ -419,7 +425,8 @@ def better(a, b):
     affected beats maybe, maybe beats no; of two maybes the reason comes in
     the contract's order: platform, update, version. The winner keeps its
     own verdict and reason; `fixed_in` keeps the winner's candidate, or the
-    smaller of the two when the verdict and the reason are equal, so the
+    smaller of the two (or the only one) when the verdict and the reason
+    are equal, so the
     answer names the first fix; `last_affected` keeps the larger of the
     two, the widest inclusive end.
     """
@@ -433,7 +440,11 @@ def better(a, b):
             return Judgement(b.verdict, b.why, b.fixed_in, last)
         if b.why is not None and WHY_ORDER.index(b.why) < WHY_ORDER.index(a.why):
             return Judgement(b.verdict, b.why, b.fixed_in, last)
-    if a.fixed_in and b.fixed_in and _compare(b.fixed_in, a.fixed_in) == -1:
+    if b.fixed_in and (
+        not a.fixed_in or _compare(b.fixed_in, a.fixed_in) == -1
+    ):
+        # the smaller of the two, or the only one there is: the answer does
+        # not depend on the order of the rows
         return Judgement(a.verdict, a.why, b.fixed_in, last)
     return Judgement(a.verdict, a.why, a.fixed_in, last)
 

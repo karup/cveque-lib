@@ -496,14 +496,15 @@ The rules, in order:
      of `8.0.2`, so a row that names `8.0` against `8.0.2` is a maybe, never
      a "no"; `8.0` is not the beginning of `8.01` (the second token differs),
      so that stays a "no". One exception, to avoid noise: when the same CVE
-     lists, for this product, more precise exact versions in the same line
+     lists, for the products of the system, more precise exact versions in the same line
      (it names `1.2`, `1.2.1` and `1.2.2`), then `1.2.5` is outside, a "no":
      the CVE has said precisely which versions it means.
 7. A range limit that puts the version outside is a maybe, not a "no", when
    the version is only the beginning of that limit and that is what decides
    it: a version `15.0.2000` against a range that starts at `15.0.2000.5` is
    below the start, but `15.0.2000` may be the `15.0.2000` line, so the
-   answer is inside unknown. (The version is the beginning of the limit; the
+   answer is inside unknown. The same when both compare equal: `1.2`
+   against "before `1.2.0`". (The version is the beginning of the limit; the
    other way round, a version `8.0.2` past an end `8.0`, is a clear "no".)
 8. The fix candidate (`fixed_in`) of the row: the row's upper limit when
    it exists, is exclusive, and compares greater than the version
@@ -526,10 +527,14 @@ The reason is set for a maybe only. The fix candidate comes along with
 - `affected` beats `maybe`, `maybe` beats `no`;
 - of two maybes, when one reason is earlier in the order `platform`,
   `update`, `version`, that judgement wins outright, reason and fix;
-- otherwise, when both hold a fix candidate and one compares smaller
-  with `compare_versions`, the smaller candidate takes the place of the
-  other while the verdict and the reason stay; texts that cannot be
-  compared keep the candidate they already have.
+- otherwise the verdict and the reason stay and the fix candidate is the
+  smaller of the two by `compare_versions`, or the only one there is;
+  texts that cannot be compared keep the candidate they already have;
+- `last_affected` is the larger one there is, whichever judgement wins. An
+  affected CVE with a fix names no `last_affected`.
+
+The version "later than X" of an update is judged as a version just after
+X: a limit that compares equal to X lies below it.
 
 `best_of` folds all rows of one CVE with `better`. No rows at all means
 `no`, which is what a CVE with nothing to say about the version is.

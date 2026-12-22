@@ -781,9 +781,9 @@ def test_lookup_joins_the_same_products_and_version_once(client, monkeypatch):
     calls = []
     original = versions.judge
 
-    def counted(row, version, precise_exact=None):
+    def counted(row, version, precise_exact=None, **kw):
         calls.append(version)
-        return original(row, version, precise_exact)
+        return original(row, version, precise_exact, **kw)
 
     monkeypatch.setattr(versions, "judge", counted)
     one = lookup(client, [

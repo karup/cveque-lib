@@ -8,6 +8,8 @@ The reviews below were AI-assisted: independent first and final passes, then a m
 | Severity | Finding | Result |
 |---|---|---|
 | Medium | The quick count of repairs did not know the exception for CVEs that also name a more precise version, so it could stand below the exact count and stop the search early. For php 5.2.3 the near was "later than 5.2.14" (91 repairs) where 5.2.15 repairs 98. The counts shown were always exact. Found by comparing with the browser's own exact count | Fixed: the quick count makes the same exception. On 361 recorded systems one answer changes, this one. Test: `test_the_near_counts_a_cve_that_names_its_versions_precisely` |
+| Medium | Two rows of one CVE that both hold the version, one with a fix and one with only a last affected version: the fix was lost when the row without it came first (2 of 400 systems with several products) | Fixed: the only fix there is stays, in any order. Test: `test_better_keeps_the_only_fix_in_any_order` |
+| Low | "Later than X" next to a range that starts just after X counted as a repair, and an end written differently (5.2 and 5.2.0) did not | Fixed: `judge(..., past=True)` reads the version as one just after X |
 | Low | Versions with letters or brackets (Cisco "14.1(1)") have no full order, so the quick count can still stand 1 to 3 below the exact one there: 8 of 2,069 candidates, no recorded answer changes | Accepted for the beta, written down here |
 
 ## Unreleased: task 37, rules that were written twice, 2026-12-22

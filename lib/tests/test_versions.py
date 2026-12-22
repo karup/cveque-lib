@@ -425,3 +425,18 @@ def test_version_form_fits_ignores_odd_add_texts():
     assert versions.version_form_fits(
         "22631.3000", ["10.0.22631."], ["", None, 7, "10.0."]
     ) == (True, "10.0.22631.3000")
+
+def test_better_keeps_the_only_fix_in_any_order():
+    fixed = versions.Judgement(versions.AFFECTED, None, "8.1", None)
+    reach = versions.Judgement(versions.AFFECTED, None, None, "8.0.5")
+    for a, b in ((fixed, reach), (reach, fixed)):
+        assert versions.best_of([a, b]) == ("affected", None, "8.1", "8.0.5")
+
+
+def test_just_past_a_version_lies_above_an_equal_limit():
+    row = {"version": "", "start": "", "end": "5.2.0", "end_incl": 1}
+    assert versions.judge(row, "5.2.0").verdict == versions.AFFECTED
+    assert versions.judge(row, "5.2.0", past=True).verdict == versions.NO
+    row = {"version": "", "start": "5.2", "start_incl": 0, "end": "6"}
+    assert versions.judge(row, "5.2").verdict == versions.NO
+    assert versions.judge(row, "5.2", past=True).verdict == versions.AFFECTED

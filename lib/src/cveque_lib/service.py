@@ -643,7 +643,8 @@ def _group_repairs(rows_by_cve, cand, later_than, of):
 def _rejudge(rows_by_cve, cand_version, later_than):
     """(repairs, maybe, repaired_ids) of the affected CVEs at the chosen
     candidate, judged row by row. `later_than` True judges a version just
-    past the candidate, so an inclusive end at it does not hold the version.
+    past the candidate, so an inclusive end at it does not hold the version
+    and an excluding start at it does.
     This is the exact count the difference array only estimates, so the
     answer never rests on the estimate. The exact versions each CVE names go
     to `versions.judge` as `precise_exact`, so the more-precise-exact
@@ -655,16 +656,9 @@ def _rejudge(rows_by_cve, cand_version, later_than):
         precise = _exact_versions(rows)
         best = None
         for row in rows:
-            if (
-                later_than
-                and row.get("end") == cand_version
-                and row.get("end_incl")
-            ):
-                judged = versions.judge(
-                    {**row, "end_incl": 0}, cand_version, precise
-                )
-            else:
-                judged = versions.judge(row, cand_version, precise)
+            judged = versions.judge(
+                row, cand_version, precise, past=later_than
+            )
             best = judged if best is None else versions.better(best, judged)
         verdict = versions.NO if best is None else best.verdict
         if verdict == versions.NO:
