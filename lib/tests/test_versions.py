@@ -372,3 +372,56 @@ def test_best_of_fixed_in_picks_the_smallest_of_several_matches():
 
 def test_best_of_empty_is_no():
     assert versions.best_of([]) == (versions.NO, None, None, None)
+
+
+# ------------------------------------------------------------ version_form_fits
+
+
+def test_version_form_fits_without_starts_takes_any_version():
+    # no `starts` is no form to check against, so every text fits as it is
+    assert versions.version_form_fits("anything", None, None) == (True, "anything")
+    assert versions.version_form_fits("0.1.2", [], ["10.0."]) == (True, "0.1.2")
+
+
+def test_version_form_fits_without_text_fits():
+    # no version given: nothing to check, the caller judges with None
+    assert versions.version_form_fits(None, ["10.0."], ["10.0."]) == (True, None)
+    assert versions.version_form_fits("", ["10.0."], ["10.0."]) == (True, "")
+
+
+def test_version_form_fits_takes_a_version_in_the_form_as_it_is():
+    assert versions.version_form_fits(
+        "10.0.20348.1000", ["10.0.20348."], ["10.0."]
+    ) == (True, "10.0.20348.1000")
+
+
+def test_version_form_fits_completes_a_short_version_and_returns_it():
+    # "22631.3000", what winver shows, becomes "10.0.22631.3000"; the
+    # completed text is returned, so the caller judges the completed one
+    assert versions.version_form_fits(
+        "22631.3000", ["10.0.22631."], ["10.0."]
+    ) == (True, "10.0.22631.3000")
+    # a version in the form is taken as it is, whatever the `add` texts are
+    assert versions.version_form_fits(
+        "1.8.0_301", ["1.8.0_", "1.7.0_"], ["6.", "1."]
+    ) == (True, "1.8.0_301")
+
+
+def test_version_form_fits_says_no_to_a_version_in_another_form():
+    assert versions.version_form_fits(
+        "2022", ["10.0.20348."], ["10.0."]
+    ) == (False, None)
+    assert versions.version_form_fits(
+        "1.8.0_301", ["11", "17"], None
+    ) == (False, None)
+    # a build of another release does not fit either
+    assert versions.version_form_fits(
+        "10.0.20348.1000", ["10.0.19045."], ["10.0."]
+    ) == (False, None)
+
+
+def test_version_form_fits_ignores_odd_add_texts():
+    # an `add` text that is not a text, or empty, is skipped, never raises
+    assert versions.version_form_fits(
+        "22631.3000", ["10.0.22631."], ["", None, 7, "10.0."]
+    ) == (True, "10.0.22631.3000")

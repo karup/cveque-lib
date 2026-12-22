@@ -13,7 +13,7 @@ import sqlite3
 
 import pytest
 
-from cveque_lib import check_products
+from cveque_lib import check_products, store
 
 
 # ------------------------------------------------------------ the snapshot
@@ -70,13 +70,15 @@ def make_snapshot(rows, cves=None, affects=None, built_at=None):
     return conn
 
 
-def product(pid, name, cpe, cpe_not=None, order=None):
+def product(pid, name, cpe, cpe_not=None, order=None, versions=None):
     """One product of the environment data."""
     out = {"id": pid, "name": name, "cpe": list(cpe)}
     if cpe_not:
         out["cpe_not"] = list(cpe_not)
     if order is not None:
         out["order"] = order
+    if versions is not None:
+        out["versions"] = dict(versions)
     return out
 
 
@@ -410,3 +412,179 @@ def test_format_lists_reports_the_two_lists():
     text = "\n".join(check_products.format_lists(lists))
     assert "since 2024-12-22" in text
     assert "0 undecided" in text
+
+
+# ------------------------------------------------------------ version forms
+
+
+def cve_row(cve_id):
+    """One cves row for the full-schema snapshot."""
+    return {
+        "id": cve_id, "feed_year": 2025, "status": "ok",
+        "published": "2025-01-01T00:00Z", "modified": "2025-02-01T00:00Z",
+        "vendor": None, "product": None, "description": "d",
+        "metrics": None, "kev_added": None,
+    }
+
+
+def full_snapshot(tmp_path, cves, affects):
+    """A snapshot with the whole schema, so the lookup runs on it; `affects`
+    are (cpe id, cve, version, start, start_incl, end, end_incl)."""
+    conn = store.connect_new(tmp_path / "build.db")
+    cve_ids = sorted({row[1] for row in affects} | set(cves))
+    store.insert_cves(conn, [cve_row(cid) for cid in cve_ids])
+    numbers = {}
+    entries = []
+    for cpe_id, cve_id, version, start, start_incl, end, end_incl in affects:
+        vendor, _, ppart = cpe_id.partition(":")
+        num = store.product_number(conn, numbers, vendor, ppart)
+        entries.append((num, cve_id, version, "", start, start_incl, end,
+                        end_incl, 0))
+    store.insert_affects(conn, entries)
+    store.finish_products(conn)
+    return conn
+
+
+def test_a_version_form_that_holds_up_gives_no_problem(tmp_path):
+    """The example fits its own form, gives a CVE that is judged, and the
+    text "zzz" gives no "no": nothing to fix."""
+    conn = full_snapshot(tmp_path, [], [
+        ("acme:widget", "CVE-2025-00001", "10.0.1.0", "", 0, "", 0),
+        ("acme:widget", "CVE-2025-00002", "", "10.0.0.0", 1, "10.0.2.0", 0),
+    ])
+    try:
+        data = data_of(product("w", "Widget", ["acme:widget"], versions={
+            "starts": ["10.0."], "add": ["10.0."],
+            "example": "10.0.1.0", "where": "the OS build",
+        }))
+        _rows, problems, _lists = check_products.check(conn, data)
+        assert problems == []
+    finally:
+        conn.close()
+
+
+def test_a_version_form_whose_example_gives_no_judged_cve_is_a_problem(tmp_path):
+    """The example fits but the only row is a platform one, so the example
+    gives no CVE that is judged and the field would promise a verdict the
+    data cannot give."""
+    conn = full_snapshot(tmp_path, [], [
+        ("acme:widget", "CVE-2025-00003", "-", "", 0, "", 0),
+    ])
+    try:
+        data = data_of(product("w", "Widget", ["acme:widget"], versions={
+            "starts": ["10.0."], "example": "10.0.1.0", "where": "the OS build",
+        }))
+        _rows, problems, _lists = check_products.check(conn, data)
+        assert len(problems) == 1
+        assert "gives no CVE that is judged" in problems[0]
+    finally:
+        conn.close()
+
+
+def test_a_version_form_whose_example_does_not_fit_is_a_problem(tmp_path):
+    """An example in another form than the product's own starts is a
+    problem before any lookup runs."""
+    conn = full_snapshot(tmp_path, [], [
+        ("acme:widget", "CVE-2025-00001", "10.0.1.0", "", 0, "", 0),
+    ])
+    try:
+        data = data_of(product("w", "Widget", ["acme:widget"], versions={
+            "starts": ["10.0."], "example": "22631.3000",
+            "where": "the OS build",
+        }))
+        _rows, problems, _lists = check_products.check(conn, data)
+        assert len(problems) == 1
+        assert "does not fit its own form" in problems[0]
+    finally:
+        conn.close()
+
+
+def test_a_version_form_whose_zzz_says_no_is_a_problem(tmp_path):
+    """A form so wide that the nonsense text "zzz" fits it and judges "no"
+    is a problem: a version in a form the data does not use must never
+    answer "not affected". The row ends exclusively at "zzz", so "zzz"
+    itself is outside it."""
+    conn = full_snapshot(tmp_path, [], [
+        ("acme:widget", "CVE-2025-00001", "", "", 0, "zzz", 0),
+    ])
+    try:
+        data = data_of(product("w", "Widget", ["acme:widget"], versions={
+            "starts": ["z"], "example": "zzz", "where": "the letter",
+        }))
+        _rows, problems, _lists = check_products.check(conn, data)
+        assert len(problems) == 1
+        assert "zzz" in problems[0] and "do not affect" in problems[0]
+    finally:
+        conn.close()
+
+
+def test_the_version_form_check_is_skipped_without_the_lookup_tables():
+    """The poor snapshot of the cpe lists has neither the version columns
+    nor the cves table: nothing is checked and nothing fails."""
+    conn = make_snapshot([("acme:widget", "acme", "widget", 10)])
+    try:
+        data = data_of(product("w", "Widget", ["acme:widget"], versions={
+            "starts": ["10.0."], "example": "10.0.1.0", "where": "the OS build",
+        }))
+        rows, problems, _lists = check_products.check(conn, data)
+        assert problems == []
+        assert rows[0]["groups"] == []
+    finally:
+        conn.close()
+
+
+# ------------------------------------------------------------ the version groups
+
+
+def test_rows_in_groups_that_cannot_be_compared_are_warned_about(tmp_path):
+    """A product without `versions` whose rows hold NGINX Plus style texts
+    ("r32" and "37.0.0.1") is warned about, with the groups and the reason
+    a warning is not a failure."""
+    conn = full_snapshot(tmp_path, [], [
+        ("acme:widget", "CVE-2025-00001", "r32", "", 0, "", 0),
+        ("acme:widget", "CVE-2025-00002", "37.0.0.1", "", 0, "", 0),
+    ])
+    try:
+        data = data_of(product("w", "Widget", ["acme:widget"]))
+        rows, problems, _lists = check_products.check(conn, data)
+        assert len(rows[0]["groups"]) == 2
+        assert problems == []
+        text = "\n".join(check_products.format_table(rows))
+        assert "2 groups that cannot be compared" in text
+        assert "never a \"no\"" in text
+    finally:
+        conn.close()
+
+
+def test_a_product_with_versions_is_not_group_warned(tmp_path):
+    """The same rows under a product that declares a version form: the
+    groups are its business, the warning is not."""
+    conn = full_snapshot(tmp_path, [], [
+        ("acme:widget", "CVE-2025-00001", "r32", "", 0, "", 0),
+        ("acme:widget", "CVE-2025-00002", "37.0.0.1", "", 0, "", 0),
+    ])
+    try:
+        data = data_of(product("w", "Widget", ["acme:widget"], versions={
+            "starts": ["r", "37."], "example": "r32", "where": "the release",
+        }))
+        rows, problems, _lists = check_products.check(conn, data)
+        assert rows[0]["groups"] == []
+        assert problems == []
+    finally:
+        conn.close()
+
+
+def test_comparable_versions_are_one_group(tmp_path):
+    """Versions that compare are one group, so a product with a single form
+    is never warned about."""
+    conn = full_snapshot(tmp_path, [], [
+        ("acme:widget", "CVE-2025-00001", "1.25.3", "", 0, "", 0),
+        ("acme:widget", "CVE-2025-00002", "1.26.3", "", 0, "", 0),
+        ("acme:widget", "CVE-2025-00003", "", "1.0.0", 1, "1.26.3", 0),
+    ])
+    try:
+        data = data_of(product("w", "Widget", ["acme:widget"]))
+        rows, _problems, _lists = check_products.check(conn, data)
+        assert len(rows[0]["groups"]) == 1
+    finally:
+        conn.close()

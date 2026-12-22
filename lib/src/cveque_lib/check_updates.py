@@ -5,7 +5,10 @@ again: it takes the advised version, judges every affected CVE's rows at it
 from the snapshot, and counts the CVEs that are really gone and the ones
 that are really a maybe. The gone CVEs must be exactly the N counted, the
 maybes exactly the M, and N + M must be at most M. A mismatch means the
-answer would reassure wrongly, so it is a failure.
+answer would reassure wrongly, so it is a failure. The advised version must
+also never be older than the version the answer judges (the version the
+product forms complete the given one to, when they complete it): advice
+older than what a person runs would tell them to step back.
 
 The counting here is the slow, plain way - judge every row at the advised
 version - so it does not trust the fast difference array of the lookup; it
@@ -71,7 +74,13 @@ def _rejudge_count(rows_by_cve, affected, advised_version, later_than):
 
 def check_one(conn, product_id, version, version_forms=None):
     """Look one product up at one version and verify its update and near.
-    Returns (ok, detail); detail is None when it is fine."""
+    Returns (ok, detail); detail is None when it is fine.
+
+    The advice must never be older than the version the answer judges: the
+    version the forms complete the given one to when they complete it, the
+    given version otherwise. An advised version below it would tell a person
+    to step back, so it fails the check however the counting went.
+    """
     numbers = store.lookup_product_numbers(conn, [product_id])
     number = numbers.get(product_id)
     if number is None:
@@ -83,10 +92,22 @@ def check_one(conn, product_id, version, version_forms=None):
     )
     system = answer["systems"][0]
     affected = system["affected"]
+    judged_at = system.get("version_used")
+    if judged_at is None:
+        judged_at = version
     for field in ("update", "near"):
         advised = system[field]
         if advised is None:
             continue
+        if (
+            judged_at is not None
+            and versions._compare(advised["version"], judged_at) == -1
+        ):
+            return False, (
+                f"{product_id} at {version}: {field} advises "
+                f"{advised['version']}, older than the version given "
+                f"{judged_at}"
+            )
         rows_by_cve = store.affects_by_cve(
             conn, [number], [entry["cve"] for entry in affected]
         )

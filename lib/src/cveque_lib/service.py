@@ -386,19 +386,27 @@ def _judge_system(conn, nums, version, forms_by_number=None):
     for the products that declare a version form. A version that fits none
     of a product's forms puts every one of that product's rows at a maybe
     (reason version), never a "no"; `versions.version_form_fits` is the one
-    shared rule, no product is named here. The exact versions each CVE names
-    are collected in a first light pass so `versions.judge` can apply its
-    more-precise-exact exception (`precise_exact`) on the second.
+    shared rule, no product is named here. A version a form completes (an
+    `add` text put in front of it) is judged as the completed text, row by
+    row under the form of its own product, so "22631.3000" is judged as
+    "10.0.22631.3000" where the form completes it that way; `lookup` reports
+    the completed text as the system's `version_used`. The exact versions
+    each CVE names are collected in a first light pass so `versions.judge`
+    can apply its more-precise-exact exception (`precise_exact`) on the
+    second.
     """
     forms_by_number = forms_by_number or {}
-    # whether the version fits each product's declared form, decided once
-    # per product and not once per row
+    # whether the version fits each product's declared form, and the text
+    # it is judged as under that form, decided once per product and not
+    # once per row
     fits_by_num = {}
+    used_by_num = {}
     for num, field in forms_by_number.items():
-        fits, _ = versions.version_form_fits(
+        fits, used = versions.version_form_fits(
             version, field.get("starts"), field.get("add")
         )
         fits_by_num[num] = fits
+        used_by_num[num] = used
     # a first light pass gathers the exact versions each CVE names, so the
     # more-precise-exact exception can be applied on the second
     exact_by_cve = {}
@@ -425,7 +433,8 @@ def _judge_system(conn, nums, version, forms_by_number=None):
             )
         else:
             judgement = versions.judge(
-                row, version, exact_by_cve.get(cve_id)
+                row, used_by_num.get(row["product"], version),
+                exact_by_cve.get(cve_id),
             )
         current = best.get(cve_id)
         best[cve_id] = (
@@ -794,7 +803,10 @@ def lookup(conn, systems, *, cvss_threshold, epss_threshold, cvss_version,
     order). `version_forms` is {product id: the product's `versions` field}
     for the products that declare a version form; a version that fits none
     of a named product's forms makes that product's CVEs a maybe, never a
-    "no", and the system reports `version_form` "unknown"."""
+    "no", and the system reports `version_form` "unknown". A version a
+    form completes (an `add` text put in front of it) is judged, and the
+    update advised, as the completed text, which the system reports as
+    `version_used` (null when it is the same as given)."""
     wanted = []
     seen = set()
     for system in systems:
@@ -931,15 +943,54 @@ def lookup(conn, systems, *, cvss_threshold, epss_threshold, cvss_version,
                 not_affected += 1
         affected.sort(key=lambda entry: _result_key(by_cve[entry["cve"]]))
         maybe.sort(key=lambda entry: _result_key(by_cve[entry["cve"]]))
+        # the version form of this system: a named product that declares a
+        # version form the system's version fits none of makes the answer
+        # "unknown", with that product's example and where to look; a
+        # product whose form completes the version (an `add` text put in
+        # front of it) makes the completed text the version judged, and the
+        # system's `version_used` when every completing product completes
+        # it to the same text
+        version_form = "ok"
+        version_example = None
+        version_where = None
+        completions = set()
+        for product_id in system["products"]:
+            if product_id not in numbers:
+                continue
+            field = version_forms.get(product_id)
+            if not isinstance(field, dict) or not field:
+                continue
+            fits, used = versions.version_form_fits(
+                system["version"], field.get("starts"), field.get("add")
+            )
+            if not fits:
+                # the first product that declares a form the version does
+                # not fit names the answer; its example and where are shown
+                if version_form == "ok":
+                    version_form = "unknown"
+                    version_example = field.get("example")
+                    version_where = field.get("where")
+            elif system["version"] is not None and used != system["version"]:
+                # a product's form completes the version (an `add` text put
+                # in front of it); the completed text is what is judged
+                completions.add(used)
+        version_used = (
+            next(iter(completions)) if len(completions) == 1 else None
+        )
+        judge_version = (
+            version_used if version_used is not None else system["version"]
+        )
         # the same products and version are repaired the same way, whatever
-        # many systems name them
+        # many systems name them; the update and the near are judged at the
+        # version the forms complete to, so the advice is never older than
+        # the version the answer judges
         cache_key = (tuple(sorted(sys_nums)), system["version"],
                      frozenset(affected_ids))
         if cache_key in repair_cache:
             update, near, repaired_by = repair_cache[cache_key]
         else:
             update, near, repaired_by = _repair_analysis(
-                conn, sys_nums, affected_ids, system["version"]
+                conn, sys_nums, affected_ids, judge_version
             )
             repair_cache[cache_key] = (update, near, repaired_by)
         for entry in affected:
@@ -948,26 +999,6 @@ def lookup(conn, systems, *, cvss_threshold, epss_threshold, cvss_version,
                     entry["cve"], {"update": False, "near": False}
                 )
             )
-        # the version form of this system: a named product that declares a
-        # version form the system's version fits none of makes the answer
-        # "unknown", with that product's example and where to look
-        version_form = "ok"
-        version_example = None
-        version_where = None
-        for product_id in system["products"]:
-            if product_id not in numbers:
-                continue
-            field = version_forms.get(product_id)
-            if not isinstance(field, dict) or not field:
-                continue
-            fits, _ = versions.version_form_fits(
-                system["version"], field.get("starts"), field.get("add")
-            )
-            if not fits:
-                version_form = "unknown"
-                version_example = field.get("example")
-                version_where = field.get("where")
-                break
         answers.append(
             {
                 "ref": system["ref"],
@@ -980,6 +1011,7 @@ def lookup(conn, systems, *, cvss_threshold, epss_threshold, cvss_version,
                 "version_form": version_form,
                 "version_example": version_example,
                 "version_where": version_where,
+                "version_used": version_used,
                 "update": update,
                 "near": near,
                 "affected": affected,

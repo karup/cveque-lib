@@ -323,11 +323,14 @@ def test_lookup_answers_every_row(client):
     system = body["systems"][0]
     assert set(system) == {
         "ref", "unknown_products", "not_affected", "version_form",
-        "version_example", "version_where", "update", "near", "affected",
-        "maybe",
+        "version_example", "version_where", "version_used", "update",
+        "near", "affected", "maybe",
     }
     assert system["ref"] == "t1"
     assert system["unknown_products"] == []
+    # no version form is declared for these products and nothing completes
+    # the version, so the version judged is the version given
+    assert system["version_used"] is None
     assert system["not_affected"] == 1  # CVE-2016-7798 names another version
     # only CVE-2025-23419 names a fix, so updating to it repairs 1 of 4
     assert system["update"] == {

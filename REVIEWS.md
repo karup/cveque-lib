@@ -3,6 +3,59 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: task 38, a version form for every product that needs one, 2026-12-22
+
+This round fills the version forms the maintainer check left open: every Windows
+release and Java carry a `versions` field, the version a form completes is the
+one judged and advised (`version_used`), `check-products` warns about products
+whose row versions fall into groups that cannot be compared and checks every
+version form against the snapshot, and `check-updates` fails when an advised
+version is older than the version judged. Self-review by the developer who
+wrote the code, from the three seats; every finding below was checked against
+the code or measured on the real snapshot.
+
+### Product (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| High | Only 4 products carried a version form; Windows Server 2022 "2022" and "20348.1000" said 5,010 CVEs do not affect them, and 22H2 "19045.3000", 24H2 "26100.1000" and Server 2016 "2016" the same way | Fixed. All 14 `windows_*` products carry `versions`: the build of that release in `starts`, taken from the product's own rows (a build of another release does not fit either), and `add: ["10.0."]` for the 10.0-based ones. Server 2022 "20348.1000" now answers exactly like "10.0.20348.1000" (5,019 affected, update 10.0.20348.6019) and "2022" answers maybe with the example; 22H2, 24H2 and Server 2016 likewise |
+| High | The version completed with `add` was thrown away (`fits, _ = ...`), so a short text would be judged | Fixed. `_judge_system` keeps the completed text per product and judges each row under the form of its own product; the system reports `version_used` (null when it is the same as given) and the update and near are advised at the completed version |
+| Medium | Java "1.8.0_301" was told to update to "later than 7" and "8u301" was all maybe | Fixed. Java carries `versions` with the majors 11, 17, 21 and newer in `starts`: those are judged, and the Java 8 spellings ("1.8.0_301", "8u301", "1.8.0") answer maybe with the example "17.0.20.1" and no advice at all |
+| Medium | `check-products` did not warn when a product's row versions fall into groups that cannot be compared | Fixed. The command groups the row version texts with `compare_versions` and warns, with the groups and the reason, for a product without `versions`; 15 warnings on the real snapshot, all listed with the reason, none a failure |
+| Medium | Nothing checked that a version form is true | Fixed. For every product with `versions`: its example fits and gives at least one CVE that is judged, and "zzz" gives no "no"; run as part of `check-products` (12.6 s on the real snapshot) and tested on a small snapshot |
+| Medium | Windows Server 2012 has no builds in part of its rows | Decided and explained: its rows hold the builds in 49 range ends (`6.2.9200.x`) only; 5,194 rows name the edition "r2" and 4,940 name nothing ("-"). It carries `starts: ["6.2.9200."]` and no `add`: the builds the data has, and no short everyday form to complete ("10.0." would complete to a text no row holds); a 6.3/R2 build answers maybe until the data carries R2 builds |
+
+### Security (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| Info | The new checks must not reach outside the snapshot | `check-products` reads the snapshot read-only and runs the library's own lookup on it; no network, no path, no plugin code. The form check runs 34 lookups on the real snapshot and adds 12.6 s to the command |
+| Info | `version_used` must not leak or guess | It is the user's own version with the product's `add` prefix in front of it, given back to the same user in the same answer; no user data, no logging |
+| Info | The version forms must hold no user data | They are shipped public data (the builds and majors each product's own rows use); `entities.json` gains no path, no host and no CVE list |
+
+### Code (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| High | A system naming two products whose forms complete differently has no single completed version | Impossible in the shipped data (the only `add` family is the Windows "10.0.", so every completing product completes to the same text); the rule is stated anyway: `version_used` is the single distinct completion, null when there is none or more than one, and the rows are judged per product under their own form in every case (tested with two forms, one as-is and one completing) |
+| Medium | The advice-age rule must compare against the completed version, not the typed text | Fixed in `check-updates`: an advised "10.0.20348.6019" is above the completed "10.0.20348.1000" but below the typed "20348.1000", so a guard on the typed text would fail every correct answer; tested with crafted answers in both directions |
+| Medium | The form check must run the real lookup, not a helper | Fixed: `_version_form_problems` calls `service.lookup`, so the gate, the completion and the judging are the ones a user gets; it is skipped on a snapshot without the lookup tables (the poor snapshot of the cpe-list tests) |
+| Low | `check_products` now imports `environment` and `service` | Both are library-internal; `lib/tests/test_boundaries.py` and `api/tests/test_boundaries.py` pass |
+| Info | The recorded fixture had to be re-recorded | The lookup answers gained `version_used` and the environment data gained version forms, so every system answer and the environment ETag changed legitimately; re-recorded with `tools/record_responses.py`, the note in the fixture says why, and the replay test passes |
+| Low | `check-known` still fails its Exchange case (CVE-2021-26855, "14.03.0047.028" judges "no") | Pre-existing, verified identical at cf54fe1 by stashing; `check_known` judges the rows directly and does not apply the version-form gate the lookup now applies, and neither `check_known.py` nor the known case is in this task's file list; reported, not changed |
+
+### Checks
+
+- The suite: 613 library and 373 API tests, all pass; no network in any test.
+- `check-environment`: "51 entities, 156 products, 16 table rows and 4 parsers
+  are fine", then the pre-existing single-use tag hints.
+- `check-products`: 12.6 s, "156 products, every cpe name decided, are fine",
+  with the 15 version-group warnings listed as notes.
+- `check-updates`: "499 lookups over 400 products: every advised version
+  really repairs what it counts, are fine", with the advice-age rule on every
+  lookup.
+- `check-known`: "1 of 26 to look at", the pre-existing Exchange case above.
+
 ## Unreleased: task 32a, the lookup must never reassure wrongly, 2026-12-22
 
 This round replaces 8737e0b's update rule. A review of 8737e0b found the

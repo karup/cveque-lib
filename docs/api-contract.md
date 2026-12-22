@@ -130,7 +130,7 @@ A `v` before a digit is removed; an empty version means null. Response:
     {"meta": {as in /score, plus "without_products": 100240},
      "systems": [{"ref": "t1", "unknown_products": [], "not_affected": 82,
        "version_form": "ok" | "unknown", "version_example": "10.0.22631.4037" | null,
-       "version_where": "the OS build, for example from winver" | null,
+       "version_where": "the OS build, for example from winver" | null, "version_used": "10.0.22631.3000" | null,
        "update": {"version": "1.27.4", "later_than": false, "repairs": 12, "maybe": 1, "of": 14} | null,
        "near": {"version": "1.26.3", "later_than": false, "repairs": 1, "maybe": 0, "of": 14} | null,
        "affected": [{"cve": "CVE-2025-23419", "fixed_in": "1.26.3" | null, "last_affected": null,
@@ -162,6 +162,8 @@ equals the `update`.
 number where the rows hold `10.0.x`, an Exchange `15.2` where the rows hold the full build): every CVE of such a product
 is then a maybe and `version_example` shows the form the data uses, with `version_where` (the product's `where`) telling where that version is found.
 "ok" otherwise, and always when no version was given.
+`version_used` is the version that was judged when it is not the one given: `22631.3000`, as `winver` shows it, is judged as
+`10.0.22631.3000`. null when the version was judged as given.
 `unknown_products` lists ids that no CVE in the snapshot names. `not_affected` counts CVEs of these products that do not apply to this version.
 `without_products` counts CVEs without product data; a lookup cannot find them. Rejected CVEs are left out.
 More than 30,000 different CVEs give 422 `too_many_results`, naming the systems with the most CVEs so the page can say which one to

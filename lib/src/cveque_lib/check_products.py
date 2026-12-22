@@ -34,6 +34,19 @@ characters), the same first two words, or at least two shared words. The
 vendor does not matter for an equal product part, so ``magento:magento``
 and ``adobe:magento`` are both the product "magento".
 
+Two more things are looked at, both about versions:
+
+- a product that carries no ``versions`` field whose rows hold version
+  texts in groups that cannot be compared with each other (NGINX Plus
+  "r32" and "37.0.0.1") is warned about, with the groups and the reason a
+  warning is not a failure: texts of different groups cannot be compared,
+  so a version of one is a maybe against the rows of the other, never a
+  "no";
+- a product that carries a ``versions`` field is checked against the
+  snapshot: its ``example`` fits its own form and gives at least one CVE
+  that is judged (affected or no), and the text "zzz" gives no "no" at
+  all. A failure here means the field would mislead.
+
 The snapshot is read read-only; no network.
 
     python -m cveque_lib check-products [--data-dir DIR] [folder]
@@ -41,7 +54,7 @@ The snapshot is read read-only; no network.
 
 import sqlite3
 
-from . import store
+from . import environment, service, store, versions
 
 # A product covers less than this and it is worth a look: NVD tracks so
 # few CVEs under it that a lookup says almost nothing. A note, never a
@@ -239,6 +252,123 @@ def _decided_by_not_offered(name, prefixes):
     return best
 
 
+# ---------------------------------------------------------------- versions
+
+
+def _row_version_texts(conn, num):
+    """{version text: rows} of one product's rows: the `version`, `start`
+    and `end` texts, the ones a lookup compares a user version with. "*",
+    "-" and empty texts name no version and are left out. Empty when the
+    snapshot has no affects table with those columns (a snapshot built for
+    a test of the cpe lists)."""
+    texts = {}
+    try:
+        found = conn.execute(
+            "SELECT version, start, end FROM affects WHERE product=?", (num,)
+        )
+    except sqlite3.Error:
+        return texts
+    for version, start, end in found:
+        for text in (version, start, end):
+            if isinstance(text, str):
+                text = text.strip()
+                if text and text not in ("*", "-"):
+                    texts[text] = texts.get(text, 0) + 1
+    return texts
+
+
+def comparable_groups(texts):
+    """The version texts grouped by comparability, biggest group first, as
+    [[representative, rows, [sample texts]], ...].
+
+    A text joins the first group whose representative it can be compared
+    with (`versions.compare_versions` is not None); a text that compares
+    with no representative starts a group of its own. A product whose texts
+    fall into more than one group holds versions in forms that cannot be
+    compared with each other, which is worth a look but is not a failure:
+    two texts that cannot be compared answer a maybe, never a "no"."""
+    groups = []
+    for text in sorted(texts):
+        for group in groups:
+            if versions.compare_versions(text, group[0]) is not None:
+                group[1] += texts[text]
+                if len(group[2]) < 4 and text not in group[2]:
+                    group[2].append(text)
+                break
+        else:
+            groups.append([text, texts[text], [text]])
+    groups.sort(key=lambda group: (-group[1], group[0]))
+    return groups
+
+
+def _version_form_problems(conn, data):
+    """The version forms of the data, checked against the snapshot.
+
+    For every product that carries a `versions` field: its `example` fits
+    its own form and gives at least one CVE that is judged (affected or
+    no), and the text "zzz" gives no "no" at all, so a version in a form
+    the data does not use can never answer "not affected". Empty when the
+    snapshot has no lookup tables (a snapshot built for a test of the cpe
+    lists); the lookups are the real `service.lookup`, so the gate, the
+    completion and the judging are the ones a user gets.
+    """
+    needed = ("products", "affects", "cves", "epss", "kev", "meta")
+    if not all(_has_table(conn, name) for name in needed):
+        return []
+    problems = []
+    forms = environment.version_forms(data)
+    for product in data.get("products", []):
+        if not isinstance(product, dict):
+            continue
+        field = product.get("versions")
+        if not isinstance(field, dict) or not field:
+            continue
+        product_id = product.get("id")
+        cpes = [cpe for cpe in product.get("cpe", []) if isinstance(cpe, str)]
+        example = field.get("example")
+        if not isinstance(example, str) or not example:
+            problems.append(
+                f"{product_id}: versions has no example to check"
+            )
+            continue
+        fits, _used = versions.version_form_fits(
+            example, field.get("starts"), field.get("add")
+        )
+        if not fits:
+            problems.append(
+                f"{product_id}: versions example {example!r} does not fit "
+                "its own form"
+            )
+        elif cpes:
+            answer = service.lookup(
+                conn,
+                [{"ref": "check", "products": cpes, "version": example}],
+                cvss_threshold=6.0, epss_threshold=0.2, cvss_version=3,
+                version_forms=forms,
+            )
+            system = answer["systems"][0]
+            judged = len(system["affected"]) + system["not_affected"]
+            if not judged:
+                problems.append(
+                    f"{product_id}: the example {example!r} gives no CVE "
+                    "that is judged (affected or no)"
+                )
+        if cpes:
+            answer = service.lookup(
+                conn,
+                [{"ref": "check", "products": cpes, "version": "zzz"}],
+                cvss_threshold=6.0, epss_threshold=0.2, cvss_version=3,
+                version_forms=forms,
+            )
+            system = answer["systems"][0]
+            if system["not_affected"]:
+                problems.append(
+                    f"{product_id}: the text \"zzz\" gives "
+                    f"{system['not_affected']} CVEs that do not affect it"
+                )
+    return problems
+
+
 def check(conn, data):
     """Check every product of `data` against the snapshot in `conn`.
 
@@ -253,8 +383,11 @@ def check(conn, data):
     ``{"kev": [(cpe, cves), ...], "top": [(cpe, cves), ...]}`` with a
     ``"decided"`` reason per name. `problems` lists what is not decided
     yet: a similar name no product covers and nothing decides, a cpe the
-    snapshot does not know, and a name in either list that nothing covers
-    or puts in ``not_offered``.
+    snapshot does not know, a name in either list that nothing covers
+    or puts in ``not_offered``, and a version form of the data that the
+    snapshot cannot back (see `_version_form_problems`). Every row carries
+    ``groups``, the version texts of the product's rows in groups that
+    cannot be compared with each other, for a product without ``versions``.
     """
     data = data if isinstance(data, dict) else {}
     snapshot = _load_snapshot(conn)
@@ -334,6 +467,18 @@ def check(conn, data):
 
         no_cpe = not cpes
         low = bool(cpes) and covered_total < LOW_COVERAGE
+        # the version texts of the rows, in groups that cannot be compared
+        # with each other, for a product that declares no version form
+        groups = []
+        if not product.get("versions"):
+            texts = {}
+            for cpe in cpes:
+                num = nums_of.get(cpe)
+                if num is None:
+                    continue
+                for text, count in _row_version_texts(conn, num).items():
+                    texts[text] = texts.get(text, 0) + count
+            groups = comparable_groups(texts)
         rows.append({
             "id": product_id,
             "name": name,
@@ -344,6 +489,7 @@ def check(conn, data):
             "missing": missing,
             "no_cpe": no_cpe,
             "low": low,
+            "groups": groups,
         })
         for cpe in absent:
             problems.append(
@@ -380,6 +526,8 @@ def check(conn, data):
                     f"last {RECENT_YEARS} years) is covered by no product "
                     "and not in not_offered"
                 )
+    # the version forms of the data, checked against the snapshot
+    problems.extend(_version_form_problems(conn, data))
     return rows, problems, lists
 
 
@@ -421,6 +569,15 @@ def format_table(rows):
             lines.append(
                 f"    low coverage: under {LOW_COVERAGE} cves, a lookup "
                 "says almost nothing"
+            )
+        groups = row.get("groups") or []
+        if len(groups) > 1:
+            reps = ", ".join(group[0] for group in groups[:4])
+            lines.append(
+                f"    versions in {len(groups)} groups that cannot be "
+                f"compared ({reps}): no version form declared; texts of "
+                "different groups cannot be compared, so a version of one "
+                "is a maybe against the rows of the other, never a \"no\""
             )
     return lines
 

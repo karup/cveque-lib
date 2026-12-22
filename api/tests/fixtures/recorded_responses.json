@@ -1,5 +1,5 @@
 {
- "note": "Recorded before the library/API split and re-recorded for task 25 (GET /environment gained layouts and its ETag changed with it), task 30 (the environment data gained tags, entities and products, so the ETag changed again), and this round (POST /lookup gained the near field, so every system answer changed, and GET /environment and the exported environment file gained the does table, so its ETag changed again). built_at is fixed in the past so meta.stale is always true.",
+ "note": "Recorded before the library/API split and re-recorded for task 25 (GET /environment gained layouts and its ETag changed with it), task 30 (the environment data gained tags, entities and products, so the ETag changed again), the near-field round (POST /lookup gained the near field, so every system answer changed, and GET /environment and the exported environment file gained the does table, so its ETag changed again), and task 38 (the lookup answers gained version_used and every Windows release and Java gained a version form in the environment data, so every system answer and the environment ETag changed again). built_at is fixed in the past so meta.stale is always true.",
  "snapshot": {
   "cves": [
    {
@@ -11471,8 +11471,8 @@
    "name": "environment",
    "status": 200,
    "headers": {
-    "etag": "\"5bc34d1dd9a30ad98094856bf59955e46c90ae3c0c07d8493a7ed7e1e0fa34e8\"",
-    "content-length": "59198",
+    "etag": "\"511b44e715530a67a49dbe810f31714bb4e38af0a79a241735969137d70583ea\"",
+    "content-length": "61170",
     "content-type": "application/json",
     "vary": "Accept-Encoding",
     "x-content-type-options": "nosniff",
@@ -13604,6 +13604,16 @@
       "cpe": [
        "microsoft:windows_11_26h2"
       ],
+      "versions": {
+       "starts": [
+        "10.0.26300."
+       ],
+       "add": [
+        "10.0."
+       ],
+       "example": "10.0.26300.1000",
+       "where": "the OS build number, for example from the winver dialog"
+      },
       "tags": [
        "microsoft",
        "operating system",
@@ -13632,6 +13642,16 @@
       "cpe": [
        "microsoft:windows_11_26h1"
       ],
+      "versions": {
+       "starts": [
+        "10.0.28000."
+       ],
+       "add": [
+        "10.0."
+       ],
+       "example": "10.0.28000.1000",
+       "where": "the OS build number, for example from the winver dialog"
+      },
       "tags": [
        "microsoft",
        "operating system",
@@ -13646,6 +13666,16 @@
       "cpe": [
        "microsoft:windows_11_25h2"
       ],
+      "versions": {
+       "starts": [
+        "10.0.26200."
+       ],
+       "add": [
+        "10.0."
+       ],
+       "example": "10.0.26200.1000",
+       "where": "the OS build number, for example from the winver dialog"
+      },
       "tags": [
        "microsoft",
        "operating system",
@@ -13660,6 +13690,16 @@
       "cpe": [
        "microsoft:windows_11_24h2"
       ],
+      "versions": {
+       "starts": [
+        "10.0.26100."
+       ],
+       "add": [
+        "10.0."
+       ],
+       "example": "10.0.26100.1000",
+       "where": "the OS build number, for example from the winver dialog"
+      },
       "tags": [
        "microsoft",
        "operating system",
@@ -13676,6 +13716,10 @@
       ],
       "versions": {
        "starts": [
+        "10.0.22621.",
+        "10.0.22631."
+       ],
+       "add": [
         "10.0."
        ],
        "example": "10.0.22631.3000",
@@ -13695,6 +13739,16 @@
       "cpe": [
        "microsoft:windows_10_22h2"
       ],
+      "versions": {
+       "starts": [
+        "10.0.19045."
+       ],
+       "add": [
+        "10.0."
+       ],
+       "example": "10.0.19045.3000",
+       "where": "the OS build number, for example from the winver dialog"
+      },
       "tags": [
        "microsoft",
        "operating system",
@@ -13719,6 +13773,16 @@
       "cpe": [
        "microsoft:windows_10_21h2"
       ],
+      "versions": {
+       "starts": [
+        "10.0.19044."
+       ],
+       "add": [
+        "10.0."
+       ],
+       "example": "10.0.19044.3000",
+       "where": "the OS build number, for example from the winver dialog"
+      },
       "tags": [
        "microsoft",
        "operating system",
@@ -13733,6 +13797,16 @@
       "cpe": [
        "microsoft:windows_10_1809"
       ],
+      "versions": {
+       "starts": [
+        "10.0.17763."
+       ],
+       "add": [
+        "10.0."
+       ],
+       "example": "10.0.17763.1000",
+       "where": "the OS build number, for example from the winver dialog"
+      },
       "tags": [
        "microsoft",
        "operating system",
@@ -13747,6 +13821,16 @@
       "cpe": [
        "microsoft:windows_10_1607"
       ],
+      "versions": {
+       "starts": [
+        "10.0.14393."
+       ],
+       "add": [
+        "10.0."
+       ],
+       "example": "10.0.14393.4000",
+       "where": "the OS build number, for example from the winver dialog"
+      },
       "tags": [
        "microsoft",
        "operating system",
@@ -13761,6 +13845,16 @@
       "cpe": [
        "microsoft:windows_server_2025"
       ],
+      "versions": {
+       "starts": [
+        "10.0.26100."
+       ],
+       "add": [
+        "10.0."
+       ],
+       "example": "10.0.26100.1000",
+       "where": "the OS build number, for example from the winver dialog"
+      },
       "tags": [
        "microsoft",
        "operating system",
@@ -13785,6 +13879,16 @@
       "cpe": [
        "microsoft:windows_server_2022"
       ],
+      "versions": {
+       "starts": [
+        "10.0.20348."
+       ],
+       "add": [
+        "10.0."
+       ],
+       "example": "10.0.20348.1000",
+       "where": "the OS build number, for example from the winver dialog"
+      },
       "tags": [
        "microsoft",
        "operating system",
@@ -13801,6 +13905,9 @@
       ],
       "versions": {
        "starts": [
+        "10.0.17763."
+       ],
+       "add": [
         "10.0."
        ],
        "example": "10.0.17763.1000",
@@ -13820,6 +13927,16 @@
       "cpe": [
        "microsoft:windows_server_2016"
       ],
+      "versions": {
+       "starts": [
+        "10.0.14393."
+       ],
+       "add": [
+        "10.0."
+       ],
+       "example": "10.0.14393.4000",
+       "where": "the OS build number, for example from the winver dialog"
+      },
       "tags": [
        "microsoft",
        "operating system",
@@ -13834,6 +13951,13 @@
       "cpe": [
        "microsoft:windows_server_2012"
       ],
+      "versions": {
+       "starts": [
+        "6.2.9200."
+       ],
+       "example": "6.2.9200.24710",
+       "where": "the OS build number, for example from the winver dialog"
+      },
       "tags": [
        "microsoft",
        "operating system",
@@ -14044,6 +14168,21 @@
        "sun:jdk",
        "sun:jre"
       ],
+      "versions": {
+       "starts": [
+        "11",
+        "17",
+        "21",
+        "22",
+        "23",
+        "24",
+        "25",
+        "26",
+        "27"
+       ],
+       "example": "17.0.20.1",
+       "where": "the Java version number, for example from java -version"
+      },
       "tags": [
        "language",
        "jdk"
@@ -16389,8 +16528,8 @@
    "name": "environment_head",
    "status": 200,
    "headers": {
-    "etag": "\"5bc34d1dd9a30ad98094856bf59955e46c90ae3c0c07d8493a7ed7e1e0fa34e8\"",
-    "content-length": "59198",
+    "etag": "\"511b44e715530a67a49dbe810f31714bb4e38af0a79a241735969137d70583ea\"",
+    "content-length": "61170",
     "content-type": "application/json",
     "vary": "Accept-Encoding",
     "x-content-type-options": "nosniff",
@@ -16405,7 +16544,7 @@
    "name": "environment_304",
    "status": 304,
    "headers": {
-    "etag": "\"5bc34d1dd9a30ad98094856bf59955e46c90ae3c0c07d8493a7ed7e1e0fa34e8\"",
+    "etag": "\"511b44e715530a67a49dbe810f31714bb4e38af0a79a241735969137d70583ea\"",
     "x-content-type-options": "nosniff",
     "referrer-policy": "no-referrer",
     "x-frame-options": "DENY",
@@ -16418,8 +16557,8 @@
    "name": "environment_bad_etag",
    "status": 200,
    "headers": {
-    "etag": "\"5bc34d1dd9a30ad98094856bf59955e46c90ae3c0c07d8493a7ed7e1e0fa34e8\"",
-    "content-length": "59198",
+    "etag": "\"511b44e715530a67a49dbe810f31714bb4e38af0a79a241735969137d70583ea\"",
+    "content-length": "61170",
     "content-type": "application/json",
     "vary": "Accept-Encoding",
     "x-content-type-options": "nosniff",
@@ -18551,6 +18690,16 @@
       "cpe": [
        "microsoft:windows_11_26h2"
       ],
+      "versions": {
+       "starts": [
+        "10.0.26300."
+       ],
+       "add": [
+        "10.0."
+       ],
+       "example": "10.0.26300.1000",
+       "where": "the OS build number, for example from the winver dialog"
+      },
       "tags": [
        "microsoft",
        "operating system",
@@ -18579,6 +18728,16 @@
       "cpe": [
        "microsoft:windows_11_26h1"
       ],
+      "versions": {
+       "starts": [
+        "10.0.28000."
+       ],
+       "add": [
+        "10.0."
+       ],
+       "example": "10.0.28000.1000",
+       "where": "the OS build number, for example from the winver dialog"
+      },
       "tags": [
        "microsoft",
        "operating system",
@@ -18593,6 +18752,16 @@
       "cpe": [
        "microsoft:windows_11_25h2"
       ],
+      "versions": {
+       "starts": [
+        "10.0.26200."
+       ],
+       "add": [
+        "10.0."
+       ],
+       "example": "10.0.26200.1000",
+       "where": "the OS build number, for example from the winver dialog"
+      },
       "tags": [
        "microsoft",
        "operating system",
@@ -18607,6 +18776,16 @@
       "cpe": [
        "microsoft:windows_11_24h2"
       ],
+      "versions": {
+       "starts": [
+        "10.0.26100."
+       ],
+       "add": [
+        "10.0."
+       ],
+       "example": "10.0.26100.1000",
+       "where": "the OS build number, for example from the winver dialog"
+      },
       "tags": [
        "microsoft",
        "operating system",
@@ -18623,6 +18802,10 @@
       ],
       "versions": {
        "starts": [
+        "10.0.22621.",
+        "10.0.22631."
+       ],
+       "add": [
         "10.0."
        ],
        "example": "10.0.22631.3000",
@@ -18642,6 +18825,16 @@
       "cpe": [
        "microsoft:windows_10_22h2"
       ],
+      "versions": {
+       "starts": [
+        "10.0.19045."
+       ],
+       "add": [
+        "10.0."
+       ],
+       "example": "10.0.19045.3000",
+       "where": "the OS build number, for example from the winver dialog"
+      },
       "tags": [
        "microsoft",
        "operating system",
@@ -18666,6 +18859,16 @@
       "cpe": [
        "microsoft:windows_10_21h2"
       ],
+      "versions": {
+       "starts": [
+        "10.0.19044."
+       ],
+       "add": [
+        "10.0."
+       ],
+       "example": "10.0.19044.3000",
+       "where": "the OS build number, for example from the winver dialog"
+      },
       "tags": [
        "microsoft",
        "operating system",
@@ -18680,6 +18883,16 @@
       "cpe": [
        "microsoft:windows_10_1809"
       ],
+      "versions": {
+       "starts": [
+        "10.0.17763."
+       ],
+       "add": [
+        "10.0."
+       ],
+       "example": "10.0.17763.1000",
+       "where": "the OS build number, for example from the winver dialog"
+      },
       "tags": [
        "microsoft",
        "operating system",
@@ -18694,6 +18907,16 @@
       "cpe": [
        "microsoft:windows_10_1607"
       ],
+      "versions": {
+       "starts": [
+        "10.0.14393."
+       ],
+       "add": [
+        "10.0."
+       ],
+       "example": "10.0.14393.4000",
+       "where": "the OS build number, for example from the winver dialog"
+      },
       "tags": [
        "microsoft",
        "operating system",
@@ -18708,6 +18931,16 @@
       "cpe": [
        "microsoft:windows_server_2025"
       ],
+      "versions": {
+       "starts": [
+        "10.0.26100."
+       ],
+       "add": [
+        "10.0."
+       ],
+       "example": "10.0.26100.1000",
+       "where": "the OS build number, for example from the winver dialog"
+      },
       "tags": [
        "microsoft",
        "operating system",
@@ -18732,6 +18965,16 @@
       "cpe": [
        "microsoft:windows_server_2022"
       ],
+      "versions": {
+       "starts": [
+        "10.0.20348."
+       ],
+       "add": [
+        "10.0."
+       ],
+       "example": "10.0.20348.1000",
+       "where": "the OS build number, for example from the winver dialog"
+      },
       "tags": [
        "microsoft",
        "operating system",
@@ -18748,6 +18991,9 @@
       ],
       "versions": {
        "starts": [
+        "10.0.17763."
+       ],
+       "add": [
         "10.0."
        ],
        "example": "10.0.17763.1000",
@@ -18767,6 +19013,16 @@
       "cpe": [
        "microsoft:windows_server_2016"
       ],
+      "versions": {
+       "starts": [
+        "10.0.14393."
+       ],
+       "add": [
+        "10.0."
+       ],
+       "example": "10.0.14393.4000",
+       "where": "the OS build number, for example from the winver dialog"
+      },
       "tags": [
        "microsoft",
        "operating system",
@@ -18781,6 +19037,13 @@
       "cpe": [
        "microsoft:windows_server_2012"
       ],
+      "versions": {
+       "starts": [
+        "6.2.9200."
+       ],
+       "example": "6.2.9200.24710",
+       "where": "the OS build number, for example from the winver dialog"
+      },
       "tags": [
        "microsoft",
        "operating system",
@@ -18991,6 +19254,21 @@
        "sun:jdk",
        "sun:jre"
       ],
+      "versions": {
+       "starts": [
+        "11",
+        "17",
+        "21",
+        "22",
+        "23",
+        "24",
+        "25",
+        "26",
+        "27"
+       ],
+       "example": "17.0.20.1",
+       "where": "the Java version number, for example from java -version"
+      },
       "tags": [
        "language",
        "jdk"
@@ -22160,7 +22438,7 @@
    "name": "lookup_nginx",
    "status": 200,
    "headers": {
-    "content-length": "1591",
+    "content-length": "1611",
     "content-type": "application/json",
     "vary": "Accept-Encoding",
     "x-content-type-options": "nosniff",
@@ -22186,6 +22464,7 @@
       "version_form": "ok",
       "version_example": null,
       "version_where": null,
+      "version_used": null,
       "update": {
        "version": "1.26.3",
        "later_than": false,
@@ -22290,7 +22569,7 @@
    "name": "lookup_log4j_facts",
    "status": 200,
    "headers": {
-    "content-length": "939",
+    "content-length": "959",
     "content-type": "application/json",
     "x-content-type-options": "nosniff",
     "referrer-policy": "no-referrer",
@@ -22315,6 +22594,7 @@
       "version_form": "ok",
       "version_example": null,
       "version_where": null,
+      "version_used": null,
       "update": null,
       "near": null,
       "affected": [],
@@ -22372,7 +22652,7 @@
    "name": "lookup_unknown_product",
    "status": 200,
    "headers": {
-    "content-length": "352",
+    "content-length": "372",
     "content-type": "application/json",
     "x-content-type-options": "nosniff",
     "referrer-policy": "no-referrer",
@@ -22399,6 +22679,7 @@
       "version_form": "ok",
       "version_example": null,
       "version_where": null,
+      "version_used": null,
       "update": null,
       "near": null,
       "affected": [],

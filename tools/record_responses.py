@@ -336,11 +336,15 @@ def main():
                 "task 25 (GET /environment gained layouts and its ETag "
                 "changed with it), task 30 (the environment data gained "
                 "tags, entities and products, so the ETag changed again), "
-                "and this round (POST /lookup gained the near field, so "
-                "every system answer changed, and GET /environment and the "
-                "exported environment file gained the does table, so its "
-                "ETag changed again). built_at is fixed in the past so "
-                "meta.stale is always true.",
+                "the near-field round (POST /lookup gained the near field, "
+                "so every system answer changed, and GET /environment and "
+                "the exported environment file gained the does table, so "
+                "its ETag changed again), and task 38 (the lookup answers "
+                "gained version_used and every Windows release and Java "
+                "gained a version form in the environment data, so every "
+                "system answer and the environment ETag changed again). "
+                "built_at is fixed in the past so meta.stale is always "
+                "true.",
         "snapshot": SNAPSHOT,
         "requests": resolved_requests,
         "recorded": recorded,

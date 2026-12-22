@@ -316,6 +316,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Every Windows release and Java now carries a version form: a version in
+  another form answers maybe with the product's example, never "not
+  affected" (Windows Server 2022 "2022" no longer says 5,010 CVEs are
+  safe, and Java "1.8.0_301" no longer gets "later than 7"). A version a
+  form completes (an `add` text put in front of it) is judged, and the
+  update advised, as the completed text, which the system reports as
+  `version_used`; `check-products` warns about products whose row versions
+  fall into groups that cannot be compared and checks every version form
+  against the snapshot, and `check-updates` fails when an advised version
+  is older than the version judged.
 - "update to" ignored a range that ends with "up to and including": it
   named no bound, so MySQL 8.0.34 was told 8.0.43, which repairs 2 of 220,
   although 135,960 rows of the snapshot have such an end. The update reads

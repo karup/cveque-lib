@@ -520,6 +520,7 @@ def test_lookup_version_form_unknown_never_says_no(tmp_path):
         assert sysans["version_form"] == "unknown"
         assert sysans["version_example"] == "2019"
         assert sysans["version_where"] == "the year"
+        assert sysans["version_used"] is None
         assert sysans["not_affected"] == 0
         assert sysans["affected"] == []
         assert [entry["cve"] for entry in sysans["maybe"]] == [
@@ -554,6 +555,193 @@ def test_lookup_judges_a_version_that_fits_the_form(tmp_path):
         assert [entry["cve"] for entry in sysans["affected"]] == [
             "CVE-2024-00002"
         ]
+    finally:
+        conn.close()
+
+
+def _build_rows(conn, rows):
+    """rows of (vendor, product, cve, version, start, start_incl, end,
+    end_incl) as affects entries; returns nothing, commits."""
+    numbers = {}
+    entries = []
+    for vendor, product, cve_id, version, start, start_incl, end, end_incl in rows:
+        num = store.product_number(conn, numbers, vendor, product)
+        entries.append(
+            (num, cve_id, version, "", start, start_incl, end, end_incl, 0)
+        )
+    store.insert_affects(conn, entries)
+    conn.commit()
+
+
+def test_lookup_judges_the_version_the_form_completes(tmp_path):
+    # a product whose form completes the version (an `add` text put in
+    # front of it) is judged as the completed text: "20348.300" answers as
+    # "10.0.20348.300", the system says so in `version_used`, and the
+    # update is advised at the completed version, never below it
+    conn = store.connect_new(tmp_path / "build.db")
+    try:
+        add_cve(conn, "CVE-2024-00004", vendor="microsoft",
+                product="windows_server_2022")
+        add_cve(conn, "CVE-2024-00005", vendor="microsoft",
+                product="windows_server_2022")
+        _build_rows(conn, [
+            ("microsoft", "windows_server_2022", "CVE-2024-00004", "",
+             "10.0.20348.0", 1, "10.0.20348.500", 0),
+            ("microsoft", "windows_server_2022", "CVE-2024-00005",
+             "10.0.20348.900", "", 0, "", 0),
+        ])
+        forms = {"microsoft:windows_server_2022": {
+            "starts": ["10.0.20348."], "add": ["10.0."],
+            "example": "10.0.20348.1000", "where": "the OS build",
+        }}
+        systems = operations.lookup_systems([
+            {"ref": "t", "products": ["microsoft:windows_server_2022"],
+             "version": "20348.300"},
+        ])
+        answer = service.lookup(
+            conn, systems, cvss_threshold=6.0, epss_threshold=0.2,
+            cvss_version=3, version_forms=forms,
+        )
+        sysans = answer["systems"][0]
+        assert sysans["version_form"] == "ok"
+        assert sysans["version_used"] == "10.0.20348.300"
+        # the range holds the completed version; the exact row is below it
+        assert [entry["cve"] for entry in sysans["affected"]] == [
+            "CVE-2024-00004"
+        ]
+        assert sysans["not_affected"] == 1
+        # the update is at the end of the range, above the completed
+        # version; judged at the short text nothing would be affected and
+        # there would be no update at all
+        assert sysans["update"] == {
+            "version": "10.0.20348.500", "later_than": False,
+            "repairs": 1, "maybe": 0, "of": 1,
+        }
+        assert sysans["affected"][0]["repaired_by"] == {
+            "update": True, "near": False,
+        }
+    finally:
+        conn.close()
+
+
+def test_lookup_version_used_is_null_when_the_version_is_taken_as_it_is(tmp_path):
+    # the same answer at the completed text itself: nothing to complete,
+    # so `version_used` is null and the verdicts are the ones above
+    conn = store.connect_new(tmp_path / "build.db")
+    try:
+        add_cve(conn, "CVE-2024-00004", vendor="microsoft",
+                product="windows_server_2022")
+        add_cve(conn, "CVE-2024-00005", vendor="microsoft",
+                product="windows_server_2022")
+        _build_rows(conn, [
+            ("microsoft", "windows_server_2022", "CVE-2024-00004", "",
+             "10.0.20348.0", 1, "10.0.20348.500", 0),
+            ("microsoft", "windows_server_2022", "CVE-2024-00005",
+             "10.0.20348.900", "", 0, "", 0),
+        ])
+        forms = {"microsoft:windows_server_2022": {
+            "starts": ["10.0.20348."], "add": ["10.0."],
+            "example": "10.0.20348.1000", "where": "the OS build",
+        }}
+        systems = operations.lookup_systems([
+            {"ref": "t", "products": ["microsoft:windows_server_2022"],
+             "version": "10.0.20348.300"},
+        ])
+        answer = service.lookup(
+            conn, systems, cvss_threshold=6.0, epss_threshold=0.2,
+            cvss_version=3, version_forms=forms,
+        )
+        sysans = answer["systems"][0]
+        assert sysans["version_used"] is None
+        assert [entry["cve"] for entry in sysans["affected"]] == [
+            "CVE-2024-00004"
+        ]
+        assert sysans["not_affected"] == 1
+    finally:
+        conn.close()
+
+
+def test_lookup_judges_each_products_rows_under_its_own_form(tmp_path):
+    # two products and one version: the product whose form takes the
+    # version as it is is judged as given, the one whose form completes it
+    # is judged as the completed text, and `version_used` names the
+    # completion; judging every row at the completed text alone would
+    # lose the first product's CVE
+    conn = store.connect_new(tmp_path / "build.db")
+    try:
+        add_cve(conn, "CVE-2024-00006", vendor="acme", product="widget")
+        add_cve(conn, "CVE-2024-00007", vendor="acme", product="gadget")
+        _build_rows(conn, [
+            ("acme", "widget", "CVE-2024-00006", "0.1.2", "", 0, "", 0),
+            ("acme", "gadget", "CVE-2024-00007", "10.0.0.1.2", "", 0, "", 0),
+        ])
+        forms = {
+            "acme:widget": {"starts": ["0."]},
+            "acme:gadget": {"starts": ["10.0."], "add": ["10.0."]},
+        }
+        systems = operations.lookup_systems([
+            {"ref": "t", "products": ["acme:widget", "acme:gadget"],
+             "version": "0.1.2"},
+        ])
+        answer = service.lookup(
+            conn, systems, cvss_threshold=6.0, epss_threshold=0.2,
+            cvss_version=3, version_forms=forms,
+        )
+        sysans = answer["systems"][0]
+        assert sysans["version_form"] == "ok"
+        assert sysans["version_used"] == "10.0.0.1.2"
+        assert [entry["cve"] for entry in sysans["affected"]] == [
+            "CVE-2024-00006", "CVE-2024-00007",
+        ]
+        assert sysans["not_affected"] == 0
+    finally:
+        conn.close()
+
+
+def test_lookup_java_style_form_gates_the_old_spellings(tmp_path):
+    # the Java field: the majors 11 and up are judged as they are, and the
+    # Java 8 spellings ("1.8.0_301", "8u301") answer maybe with the
+    # example, never "no" and never an update below what a person runs
+    conn = store.connect_new(tmp_path / "build.db")
+    try:
+        add_cve(conn, "CVE-2024-00008", vendor="oracle", product="jdk")
+        add_cve(conn, "CVE-2024-00009", vendor="oracle", product="jdk")
+        add_cve(conn, "CVE-2024-00010", vendor="oracle", product="jdk")
+        _build_rows(conn, [
+            ("oracle", "jdk", "CVE-2024-00008", "1.8.0", "", 0, "", 0),
+            ("oracle", "jdk", "CVE-2024-00009", "", "11.0.0", 1, "11.0.9", 0),
+            ("oracle", "jdk", "CVE-2024-00010", "17.0.20.1", "", 0, "", 0),
+        ])
+        forms = {"oracle:jdk": {
+            "starts": ["11", "17"], "example": "17.0.20.1",
+            "where": "the Java version number",
+        }}
+        for version, affected, not_affected in (
+            ("1.8.0_301", [], 0),
+            ("8u301", [], 0),
+            ("1.8.0", [], 0),
+            ("11.0.2", ["CVE-2024-00009"], 2),
+            ("17.0.20.1", ["CVE-2024-00010"], 2),
+        ):
+            systems = operations.lookup_systems([
+                {"ref": "t", "products": ["oracle:jdk"], "version": version},
+            ])
+            answer = service.lookup(
+                conn, systems, cvss_threshold=6.0, epss_threshold=0.2,
+                cvss_version=3, version_forms=forms,
+            )
+            sysans = answer["systems"][0]
+            in_form = version in ("11.0.2", "17.0.20.1")
+            assert sysans["version_form"] == ("ok" if in_form else "unknown")
+            assert sysans["version_used"] is None
+            assert [entry["cve"] for entry in sysans["affected"]] == affected
+            assert sysans["not_affected"] == not_affected
+            if not in_form:
+                assert [entry["why"] for entry in sysans["maybe"]] == [
+                    "version", "version", "version"
+                ]
+                assert sysans["update"] is None
+                assert sysans["near"] is None
     finally:
         conn.close()
 
