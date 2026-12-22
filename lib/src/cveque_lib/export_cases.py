@@ -1,11 +1,13 @@
 """The test cases of the export: cases.json (task 27).
 
-2,000 priorities and 2,000 version cases (comparisons and range
-decisions), each with its input and its expected answer. Another
-developer implements the priority and the version comparison in
-JavaScript from cases.json and docs/data-files.md alone; the expected
-answers come from the library that works today (the core scoring rules
-and versions.judge), so a correct implementation agrees with every case.
+2,000 priorities, 2,000 version cases (comparisons and range decisions)
+and 300 update cases (the update and the near of one system), each with
+its input and its expected answer. Another developer implements the
+priority, the version comparison and the update answer in JavaScript
+from cases.json and docs/data-files.md alone; the expected answers come
+from the library that works today (the core scoring rules, versions.judge
+and service._update_answers), so a correct implementation agrees with
+every case.
 
 The cases are chosen with a fixed seed (SEED) from real values of the
 snapshot and from constructed edges; the same snapshot always gives the
@@ -17,7 +19,7 @@ import json
 import random
 from pathlib import Path
 
-from . import store, versions
+from . import service, store, versions
 from .config import DEFAULT_CVSS_THRESHOLD, DEFAULT_CVSS_VERSION, DEFAULT_EPSS_THRESHOLD
 from .rules import prioritize, select_cvss
 
@@ -25,6 +27,7 @@ SEED = 27
 PRIORITY_COUNT = 2000
 COMPARISON_COUNT = 1000
 JUDGEMENT_COUNT = 1000
+UPDATE_COUNT = 300
 
 # The search cases ship beside the code (task 30): each word with the
 # first entry the library search must give, or null with a why.
@@ -104,6 +107,7 @@ def build(conn):
             "comparisons": _comparison_cases(conn, rng),
             "judgements": _judgement_cases(conn, rng),
         },
+        "updates": {"cases": _update_cases(conn, rng)},
         "search": {"cases": _search_cases()},
     }
 
@@ -380,3 +384,190 @@ def _judgement_cases(conn, rng):
                 _judgement_case(_random_row(rng), _random_user_version(rng))
             )
     return cases[:JUDGEMENT_COUNT]
+
+
+# ---------------------------------------------------------------- updates
+
+# The structural cases of the update answers: the odd shapes of the rule
+# (no bound, one bound, a tie, a near that equals the update, a near in a
+# different line), each with its own affected list and version. The bound
+# kind is the second field of the row: "f" a fixed_in, "l" a last_affected.
+_STRUCTURAL_UPDATES = [
+    # no affected CVE at all: no update, no near
+    ([], "8.0.34"),
+    # no bound at all: no update, no near
+    ([("CVE-1", None, None)], "8.0.34"),
+    # one fixed_in: the update is it, the near is it too (same line)
+    ([("CVE-1", "1.26.3", None)], "1.25.3"),
+    # one last_affected: the update is it, later_than true
+    ([("CVE-1", None, "8.0.45")], "8.0.34"),
+    # the highest bound wins; a row with no bound counts in of only
+    ([("CVE-1", "1.26.3", None), ("CVE-2", "1.27.0", None),
+      ("CVE-3", None, None)], "1.25.3"),
+    # a tie on repairs: the lower version wins
+    ([("CVE-1", "1.26.3", None), ("CVE-2", "1.27.0", None)], "1.25.3"),
+    # the same version as a fixed_in and a last_affected: the fix wins
+    ([("CVE-1", "2.0", None), ("CVE-2", None, "2.0")], "1.0"),
+    # the near stays in the version line of the system version
+    ([("CVE-1", None, "8.0.45"), ("CVE-2", None, "8.4.0"),
+      ("CVE-3", "8.0.43", None)], "8.0.34"),
+    # the near is null when it would equal the update
+    ([("CVE-1", "9.0.1", None)], "9.0.0"),
+    # the near is null without a version
+    ([("CVE-1", None, "8.0.45")], None),
+    # a lone major is its own line: 9.1.0 is in it, 10.0.1 is not
+    ([("CVE-1", None, "9.1.0"), ("CVE-2", None, "10.0.1")], "9"),
+]
+
+
+def _update_case(affected, version):
+    """One update case: the affected list and the version, with the
+    expected update and near of the library that serves the data today.
+    `affected` is a list of (cve, fixed_in, last_affected) tuples or of
+    {cve, fixed_in, last_affected} dicts; both are stored as the dicts
+    the API answer carries."""
+    rows = [
+        entry if isinstance(entry, dict) else {
+            "cve": entry[0], "fixed_in": entry[1], "last_affected": entry[2],
+        }
+        for entry in affected
+    ]
+    update, near = service._update_answers(rows, version)
+    return {
+        "version": version,
+        "affected": rows,
+        "update": update,
+        "near": near,
+    }
+
+
+# The 13 products of the update/near table, each with its version and the
+# CPE ids its environment product names; the case is computed over every
+# id of the product, merged, as the table does. The first CPE id is the
+# primary one.
+_TABLE_PRODUCTS = [
+    ("f5:nginx", "1.25.3", ["f5:nginx", "f5:nginx_open_source", "f5:nginx_plus"]),
+    ("jenkins:jenkins", "2.426.2", ["jenkins:jenkins"]),
+    ("gitlab:gitlab", "16.5.0", ["gitlab:gitlab"]),
+    ("apache:log4j", "2.14.1", ["apache:log4j"]),
+    ("atlassian:confluence", "8.5.3",
+     ["atlassian:confluence_server", "atlassian:confluence_data_center",
+      "atlassian:confluence"]),
+    ("php:php", "8.1.20", ["php:php"]),
+    ("apache:tomcat", "9.0.80", ["apache:tomcat"]),
+    ("wordpress:wordpress", "6.4.1", ["wordpress:wordpress"]),
+    ("docker:docker", "24.0.5",
+     ["docker:docker", "mobyproject:moby", "docker:docker_desktop"]),
+    ("haproxy:haproxy", "2.8.3", ["haproxy:haproxy"]),
+    ("postgresql:postgresql", "15.3", ["postgresql:postgresql"]),
+    ("oracle:mysql", "8.0.34",
+     ["oracle:mysql", "oracle:mysql_server", "mysql:mysql"]),
+    ("redis:redis", "7.0.11", ["redis:redis", "redislabs:redis"]),
+]
+
+
+def _update_cases(conn, rng):
+    """The update cases: the structural ones first, then the 13 products
+    of the table (each over every CPE id it names, merged), then real
+    products of the snapshot, each with a version picked from the rows'
+    own bounds."""
+    cases = [
+        _update_case(affected, version)
+        for affected, version in _STRUCTURAL_UPDATES
+    ]
+    cases.extend(_table_cases(conn))
+    products = _real_update_products(conn, rng)
+    while len(cases) < UPDATE_COUNT:
+        if not products:
+            break
+        product_id, rows = rng.choice(products)
+        version = _update_version(rows, rng)
+        affected = _update_affected(conn, rows, version)
+        cases.append(_update_case(affected, version))
+    return cases[:UPDATE_COUNT]
+
+
+def _table_cases(conn):
+    """The 13 products of the table, each as one case over every CPE id
+    the product names, at the version the table gives."""
+    by_num = {num: product_id for num, product_id, _cves in store.iter_products(conn)}
+    nums = {product_id: num for num, product_id in by_num.items()}
+    cases = []
+    for _primary, version, product_ids in _TABLE_PRODUCTS:
+        numbers = [nums[pid] for pid in product_ids if pid in nums]
+        rows = list(store.iter_affects(conn, numbers))
+        affected = _update_affected(conn, rows, version)
+        cases.append(_update_case(affected, version))
+    return cases
+
+
+def _real_update_products(conn, rng):
+    """Real products with at least one bound, as (id, rows), chosen with
+    the fixed seed. The rows are the affects rows of the product."""
+    products = list(store.iter_products(conn))  # (num, id, cves)
+    if not products:
+        return []
+    by_num = {num: product_id for num, product_id, _cves in products}
+    nums = [num for num, _pid, _cves in products]
+    picked = rng.sample(nums, min(120, len(nums)))
+    by_product = {}
+    for row in store.iter_affects(conn, picked):
+        by_product.setdefault(row["product"], []).append(row)
+    found = []
+    for number, rows in by_product.items():
+        if not any(_text(row["end"]) for row in rows):
+            continue  # no bound at all
+        product_id = by_num.get(number)
+        if product_id:
+            found.append((product_id, rows))
+    return found
+
+
+def _text(value):
+    """A stored text field, or None when it names nothing."""
+    if not isinstance(value, str):
+        return None
+    text = value.strip()
+    return text or None
+
+
+def _update_version(rows, rng):
+    """A version for the case: the end of one real row (an inclusive end
+    is a version the range names, an exclusive one the fix), or None now
+    and then for the near-null-without-a-version shape. A version that is
+    inside some range gives a non-empty affected list."""
+    ends = [_text(row["end"]) for row in rows if _text(row["end"])]
+    if not ends:
+        return None
+    if rng.random() < 0.1:
+        return None
+    return rng.choice(ends)
+
+
+def _update_affected(conn, rows, version):
+    """The affected list of one product's rows at the version the case
+    uses: judge each row, merge the rows of one CVE, keep the affected
+    ones as {cve, fixed_in, last_affected}, rejected CVEs left out. The
+    version is the normalised text the case gives (None for no version)."""
+    text = versions.normalize_version(version)
+    best = {}
+    for row in rows:
+        judgement = versions.judge(row, text)
+        cve_id = row["cve"]
+        current = best.get(cve_id)
+        best[cve_id] = (
+            judgement if current is None else versions.better(current, judgement)
+        )
+    ids = list(best)
+    statuses = store.lookup_statuses(conn, ids)
+    affected = []
+    for cve_id, judgement in best.items():
+        if statuses.get(cve_id) == "rejected":
+            continue
+        if judgement.verdict == versions.AFFECTED:
+            affected.append({
+                "cve": cve_id,
+                "fixed_in": judgement.fixed_in,
+                "last_affected": judgement.last_affected,
+            })
+    return affected

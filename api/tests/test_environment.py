@@ -845,7 +845,7 @@ def test_environment_endpoint_shape_and_cache_headers():
             body = response.json()
             assert set(body) == {
                 "decision", "weakness_groups", "entities", "products",
-                "parsers", "layouts",
+                "parsers", "layouts", "does",
             }
             assert len(body["decision"]["rows"]) == 16
             # the layouts of the first page, as data (task 25)

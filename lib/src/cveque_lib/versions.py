@@ -148,6 +148,59 @@ def _compare(a, b):
     return compare_versions(a, b)
 
 
+def _version_tokens(version):
+    """The tokens of a version text, or empty when it is not text."""
+    if not isinstance(version, str):
+        return []
+    return [t for t in _SEP.split(version.strip()) if t]
+
+
+def _line_width(version):
+    """How many numbers a version line holds: three when the version has
+    four or more numbers (a Windows build such as 10.0.26100.1 is one
+    line), two otherwise, and one when it has a single number."""
+    tokens = _version_tokens(version)
+    if len(tokens) >= 4:
+        return 3
+    if len(tokens) >= 2:
+        return 2
+    return 1
+
+
+def version_line(version, width=None):
+    """The version line of a version text, or None when it names none.
+
+    The line is the first `width` numbers; `width` defaults to the rule
+    above and can be fixed from another version, so a lone "9" and 9.1.0
+    share the line of their single major.
+    """
+    tokens = _version_tokens(version)
+    if not tokens:
+        return None
+    if width is None:
+        width = _line_width(version)
+    return ".".join(tokens[:width])
+
+
+def same_version_line(version, line_version):
+    """True when `version` is in the same version line as `line_version`.
+
+    `line_version` sets the width of the line (three numbers for a four
+    number build, two otherwise, one for a lone major); `version` is read
+    with that same width, so 9.0.80 and 9.1.0 are both in the line of a
+    lone "9". The lines are compared with compare_versions, so 8.0 and
+    8.0.0 are one line and 8.0 and 8.4 are not.
+    """
+    if not _version_tokens(line_version):
+        return False
+    width = _line_width(line_version)
+    a = version_line(version, width)
+    b = version_line(line_version, width)
+    if a is None or b is None:
+        return False
+    return _compare(a, b) == 0
+
+
 def _text(value):
     """A stored text field, or None when it names nothing."""
     if not isinstance(value, str):

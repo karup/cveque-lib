@@ -432,27 +432,105 @@ text (or none). The whole algorithm:
    - `maybe`: `{cve, why, fixed_in}`.
 7. Sort both lists by the ranking key (priority, then EPSS, then id), as
    the API does.
-8. The `update` of the system: the highest bound of its affected CVEs.
-   An entry's bound is its higher `fixed_in` (the version that fixes it,
-   an excluding end) or `last_affected` (the last version it reaches, an
-   inclusive end), the inclusive one winning a tie. The best is the
-   highest of all those bounds, the inclusive one winning a tie (a fold
-   over `compare_versions`; a text that cannot be compared with the
-   running highest is left out); `later_than` says whether that best is
-   an inclusive end. An entry is repaired when its bound is below the
-   best, or equal and fitting (`fixed_in` is the best, or `last_affected`
-   is the best and `later_than` is true); a row with neither bound counts
-   in `of` only. The answer is
-   `{"version": best, "later_than": bool, "repairs": n, "of": m}`, or
-   `null` when no affected CVE has a bound. It says "repairs these",
-   never "is safe": a newer version can have CVEs of its own.
+8. The `update` of the system: the bound of its affected CVEs that
+   repairs the most. An entry's bound is its higher `fixed_in` (the
+   version that fixes it, an excluding end) or `last_affected` (the last
+   version it reaches, an inclusive end). The best is the bound that
+   repairs the most affected CVEs; with equal repairs the lowest version,
+   and at the same version `fixed_in` (an excluding end) before
+   `last_affected` (an inclusive end); `later_than` says whether that
+   best is an inclusive end. An entry is repaired when its `fixed_in` is
+   at or below the best, or its `last_affected` is below it, or equal and
+   `later_than` is true; a row with neither bound counts in `of` only.
+   The answer is `{"version": best, "later_than": bool, "repairs": n,
+   "of": m}`, or `null` when no affected CVE has a bound. It says
+   "repairs these", never "is safe": a newer version can have CVEs of
+   its own.
+9. The `near` of the system: the same answer, but only bounds in the
+   version line of the system's own `version`. The line is three numbers
+   for a four number build (a Windows 10.0.26100.x), two otherwise, one
+   for a lone major; a bound is in the line when its first numbers, read
+   with that width, equal the version's first numbers. So a person on 8.0
+   is told about the 8.0 line, not about a jump to 8.4. The `near` is
+   `null` without a version, without a bound in the line, when it would
+   repair nothing, or when it equals the `update`.
 
 The API answers one system as
-`{"ref", "unknown_products", "not_affected", "update", "affected", "maybe"}`
+`{"ref", "unknown_products", "not_affected", "update", "near", "affected", "maybe"}`
 and the whole answer also carries the scored results of every named CVE
 (the same shape as POST /score, `docs/api-contract.md`). The API bounds
 the work of a request: at most 30,000 named CVEs and 2,000,000 judged
 rows; a page may bound itself the same way.
+
+## How to answer a lookup from the files
+
+Step by step, for one system (a list of product ids and one version, or
+none), with the files of one export. The worked example is nginx 1.25.3,
+the product and version the API contract uses.
+
+1. **Find the product.** Read `products.txt` (one line per product,
+   `id<TAB>count`). The line of `f5:nginx` says the product exists and
+   how many CVEs it names. A product id that is not there is reported
+   back as unknown; the lookup goes on with the others.
+2. **Find the file.** The bucket is the first two hex characters of the
+   sha1 of the product id, lower case: `sha1("f5:nginx")[:2]` is `36`.
+   Read `index.json`, find the file that starts with `p/36.` (its name
+   carries the hash of the content), and read it. It is one JSON object,
+   the product id as key, the rows as value: `{"f5:nginx": [row, ...]}`.
+   The file holds every product whose sha1 starts with `36`, so read the
+   rows of your product only.
+3. **The row format.** A row is one `affects` entry (the table above):
+   `version`, `version_update`, `start`, `start_incl`, `end`, `end_incl`,
+   `platform`, and the `cve` it is about. The `version` field names an
+   exact version (or `""`/`"*"` for every version, `"-"` for none); the
+   range (`start`/`end` with their inclusive flags) decides when present.
+4. **Judge every row.** With the version the user gave (normalised,
+   above), judge each row with the rules of "The verdict of one row".
+   The inclusive/exclusive ends: a range's `end` with `end_incl` true
+   includes the version at the end; with it false, the version at the end
+   is outside. `start` works the same at the lower end.
+5. **Merge the rows of one CVE.** A product can have several rows for one
+   CVE (different ranges); merge them with `better` (above), never pick
+   the first. `best_of` over the merged rows gives the verdict.
+6. **Platforms and "maybe".** A row with `platform` true is a maybe
+   (reason `platform`), a row with a `version_update` the version does
+   not end with is a maybe (reason `update`), a row whose range cannot be
+   checked is a maybe (reason `version`). A maybe is never dropped: show
+   it. A CVE whose verdict is `no` is not affected.
+7. **Rejected CVEs.** Read `scores.bin` (the columnar format above); the
+   `rejected` flag bit (64) is set for a rejected CVE. Leave those out
+   everywhere: they are not affected, not maybe, not counted.
+8. **The priority with other thresholds.** The `priority` code in
+   `scores.bin` is at the default thresholds. To rank with other
+   thresholds, work the priority out yourself from the row's inputs:
+   `kev` is the KEV bit, `attacked` is always false in the export, `cvss`
+   is `cvss10 / 10` (or null when the version code is 0), `epss` is
+   `epss10000 / 10000` (or null when it is `0xFFFF`). The rules are under
+   "The priority rules".
+9. **The facts.** The CISA facts (KEV, automatable, impact, network,
+   weakness) are the flag bits of `scores.bin` and the `weakness.bin`
+   file (the CWE number per CVE, 0 for none). A page that shows the
+   facts reads them from there.
+10. **The KEV dates.** The KEV `added` and `due` dates are not in
+    `scores.bin`; they are in the `c/` parts (the `kev` entry of each
+    CVE) and in `overview-*.json` (the `kev_added` of each first entry).
+    A lookup that needs the dates reads them from the `c/` parts.
+11. **`without_products`.** The count of CVEs the lookup cannot find
+    (no product data, not rejected) is in `index.json`? No: it is the
+    `without_products` field of the `GET /lookup` meta, which a page
+    working from the files computes as the CVEs that are not rejected and
+    have no row in any `p/` file. The export does not store it in a file
+    of its own; a page that needs it counts the CVEs with no product row.
+
+**The worked example, nginx 1.25.3.** The system is
+`{"ref": "t1", "products": ["f5:nginx"], "version": "1.25.3"}`. The
+bucket is `36`; the file holds the rows of `f5:nginx` (703 rows).
+Judging them at 1.25.3 gives one affected CVE (CVE-2025-23419, fixed in
+1.26.3), two maybes (CVE-2022-41742 and CVE-2022-41741, reason
+`version`: their ranges do not name 1.25.3), and 38 not affected. The
+`update` is `{"version": "1.26.3", "later_than": false, "repairs": 1,
+"of": 1}`: the one affected CVE is repaired by 1.26.3. The `near` is
+`null`: 1.26.3 is not in the 1.25 line of 1.25.3, so there is no near.
 
 ## The c/ parts: the details of every CVE
 
@@ -497,7 +575,7 @@ The top-level keys, for orientation:
 - an overview: `period`, `since`, `total`, `unscored`, `counts`,
   `first_total`, `first`, `dots`;
 - the environment: `decision`, `weakness_groups`, `entities`, `products`,
-  `parsers`, `layouts`;
+  `parsers`, `layouts`, `does`;
 - the sources: `sources` (built-in first, then plugins by id) and
   `not_loaded`.
 
@@ -555,14 +633,15 @@ every case is right.
 ## cases.json
 
 Test cases for other implementations: 2,000 priorities, 2,000 version
-cases and the search cases, each with its input and its expected answer.
-The expected answers come from the library that works today, so a correct
-implementation agrees with every case.
+cases, 300 update cases and the search cases, each with its input and its
+expected answer. The expected answers come from the library that works
+today, so a correct implementation agrees with every case.
 
     {"format": 1, "seed": 27,
      "priorities": {"cvss_threshold": 6.0, "epss_threshold": 0.2,
                     "cases": [...]},
      "versions": {"comparisons": [...], "judgements": [...]},
+     "updates": {"cases": [...]},
      "search": {"cases": [...]}}
 
 - `priorities.cases` (2,000): every case is
@@ -585,6 +664,17 @@ implementation agrees with every case.
   answer is `judge(row, normalize_version(version))`. The structural
   cases come first (every rule of `judge` and their order), then real
   rows and versions of the snapshot and random ones.
+- `updates.cases` (300): every case is
+  `{"version", "affected", "update", "near"}`, where `version` is the
+  text the user gave (or `null`), `affected` the list of
+  `{"cve", "fixed_in", "last_affected"}` the lookup gives for it, and
+  the expected answers are `update` and `near`, each
+  `{"version", "later_than", "repairs", "of"}` or `null`. The structural
+  cases come first (no bound, one bound, a tie, a near that equals the
+  update, a near in a different line), then the 13 products of the
+  update/near table (each over every CPE id the product names, merged,
+  at the version the table gives), then real products of the snapshot,
+  each with a version picked from the rows' own bounds.
 - `search.cases`: every case is one of `{"word", "first"}`,
   `{"word", "any"}` or `{"word", "first": null, "why"}`, where `word` is
   a search-box query. `first` is the id of the first entry the search must

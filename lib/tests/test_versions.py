@@ -88,6 +88,34 @@ def test_normalize_version():
     assert versions.normalize_version(7) is None
 
 
+def test_version_line():
+    # four numbers: the first three; otherwise the first two; a lone major
+    assert versions.version_line("8.0.34") == "8.0"
+    assert versions.version_line("15.3") == "15.3"
+    assert versions.version_line("9") == "9"
+    assert versions.version_line("10.0.26100.4000") == "10.0.26100"
+    assert versions.version_line("1.2.3.4.5") == "1.2.3"
+    assert versions.version_line(None) is None
+    assert versions.version_line("") is None
+
+
+def test_same_version_line():
+    # the line of a four number build is its first three numbers
+    assert versions.same_version_line("10.0.26100.1", "10.0.26100.4000")
+    assert not versions.same_version_line("10.0.19045.1", "10.0.26100.4000")
+    # a lone major meets every minor of that major
+    assert versions.same_version_line("9.0.80", "9")
+    assert versions.same_version_line("9.1.0", "9")
+    assert not versions.same_version_line("10.0.1", "9")
+    # otherwise the first two numbers
+    assert versions.same_version_line("8.0.45", "8.0.34")
+    assert versions.same_version_line("8.0", "8.0.0")
+    assert not versions.same_version_line("8.4.0", "8.0.34")
+    # nothing to compare against
+    assert not versions.same_version_line("8.0.1", None)
+    assert not versions.same_version_line(None, "8.0")
+
+
 # ------------------------------------------------------------------ the table
 
 

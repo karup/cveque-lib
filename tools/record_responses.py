@@ -334,9 +334,13 @@ def main():
     fixture = {
         "note": "Recorded before the library/API split and re-recorded for "
                 "task 25 (GET /environment gained layouts and its ETag "
-                "changed with it) and task 30 (the environment data gained "
-                "tags, entities and products, so the ETag changed again). "
-                "built_at is fixed in the past so meta.stale is always true.",
+                "changed with it), task 30 (the environment data gained "
+                "tags, entities and products, so the ETag changed again), "
+                "and this round (POST /lookup gained the near field, so "
+                "every system answer changed, and GET /environment and the "
+                "exported environment file gained the does table, so its "
+                "ETag changed again). built_at is fixed in the past so "
+                "meta.stale is always true.",
         "snapshot": SNAPSHOT,
         "requests": resolved_requests,
         "recorded": recorded,

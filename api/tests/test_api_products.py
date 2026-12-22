@@ -322,8 +322,8 @@ def test_lookup_answers_every_row(client):
     }
     system = body["systems"][0]
     assert set(system) == {
-        "ref", "unknown_products", "not_affected", "update", "affected",
-        "maybe",
+        "ref", "unknown_products", "not_affected", "update", "near",
+        "affected", "maybe",
     }
     assert system["ref"] == "t1"
     assert system["unknown_products"] == []
@@ -332,6 +332,8 @@ def test_lookup_answers_every_row(client):
     assert system["update"] == {
         "version": "1.26.3", "later_than": False, "repairs": 1, "of": 4,
     }
+    # 1.26.3 is not in the 1.25 line of the version, so there is no near
+    assert system["near"] is None
     assert [(entry["cve"], entry["fixed_in"], entry["last_affected"])
             for entry in system["affected"]] == [
         ("CVE-2025-23419", "1.26.3", None),
@@ -595,6 +597,27 @@ def test_lookup_duplicate_refs_are_refused(client):
     assert response.json()["error"]["code"] == "validation"
 
 
+def test_a_refused_lookup_writes_no_ref_to_the_log(client, caplog):
+    # a refused lookup (over the CVE limit) names the systems' refs in its
+    # answer, so the page can say which one to remove; the refs are the
+    # user's own labels and must never reach the server log. The caplog
+    # here is the whole log at debug level, so any ref written would show.
+    caplog.set_level(logging.DEBUG)
+    monkeypatch = pytest.MonkeyPatch()
+    monkeypatch.setattr(service, "MAX_LOOKUP_CVES", 2)
+    try:
+        response = lookup(client, [
+            {"ref": "private-ref-abc", "products": ["f5:nginx", "apache:log4j"]},
+        ])
+    finally:
+        monkeypatch.undo()
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "too_many_results"
+    # the ref is in the answer (the page shows it), never in the log
+    assert "private-ref-abc" in response.text
+    assert "private-ref-abc" not in caplog.text
+
+
 def test_lookup_no_data(tmp_path):
     app = api.create_app(make_settings(tmp_path / "empty"))
     with TestClient(app) as client:
@@ -807,11 +830,13 @@ def test_the_same_two_texts_are_not_compared_twice(tmp_path, monkeypatch):
         ])
     assert response.status_code == 200
     assert len(response.json()["results"]) == 20
-    # 20 rows, but only three pairs of texts, and each is compared exactly
+    # 20 rows, but only a few pairs of texts, and each is compared exactly
     # once, however often it comes up: the two range limits during the
-    # judging, and the fix against itself during the "update" of the answer
-    assert len(calls) == len(set(calls)) == 3
-    assert set(calls) == {("2.0", "1.0"), ("2.0", "3.0"), ("3.0", "3.0")}
+    # judging, the fix against itself during the "update", and the bound
+    # against the version during the "near" line check
+    assert len(calls) == len(set(calls)) == 4
+    assert set(calls) == {("2.0", "1.0"), ("2.0", "3.0"), ("3.0", "3.0"),
+                          ("3.0", "2.0")}
 
 
 def test_affects_rows_are_read_as_a_stream(data_dir, tmp_path):
@@ -833,17 +858,18 @@ def test_affects_rows_are_read_as_a_stream(data_dir, tmp_path):
 # ------------------------------------------------------- the "update" answer
 
 def test_update_is_null_when_no_fix_is_named():
-    assert service._update_entry([]) is None
-    assert service._update_entry([
+    assert service._update_answers([], None)[0] is None
+    assert service._update_answers([
         {"cve": "CVE-2024-0001", "fixed_in": None},
         {"cve": "CVE-2024-0002", "fixed_in": None},
-    ]) is None
+    ], None)[0] is None
 
 
 def test_update_of_one_fix():
-    assert service._update_entry([
+    assert service._update_answers([
         {"cve": "CVE-2024-0001", "fixed_in": "1.26.3"},
-    ]) == {"version": "1.26.3", "later_than": False, "repairs": 1, "of": 1}
+    ], None)[0] == {"version": "1.26.3", "later_than": False,
+                    "repairs": 1, "of": 1}
 
 
 def test_update_takes_the_highest_fix_and_counts_what_it_repairs():
@@ -853,7 +879,7 @@ def test_update_takes_the_highest_fix_and_counts_what_it_repairs():
         {"cve": "C", "fixed_in": "1.26.3"},  # the same fix again
         {"cve": "D", "fixed_in": None},       # no fix named
     ]
-    assert service._update_entry(affected) == {
+    assert service._update_answers(affected, None)[0] == {
         "version": "1.27.0", "later_than": False, "repairs": 3, "of": 4,
     }
 
@@ -864,7 +890,7 @@ def test_update_leaves_out_a_value_that_cannot_be_compared():
         {"cve": "B", "fixed_in": "1.27.0"},
         {"cve": "C", "fixed_in": "not a version"},  # cannot be compared
     ]
-    assert service._update_entry(affected) == {
+    assert service._update_answers(affected, None)[0] == {
         "version": "1.27.0", "later_than": False, "repairs": 2, "of": 3,
     }
 

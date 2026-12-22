@@ -9,6 +9,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The lookup gained a second update answer, `near`. Each system now
+  carries `update` (the bound that repairs the most affected CVEs) and
+  `near` (the same, but only bounds in the version line of the system's
+  own version: three numbers for a four number build such as a Windows
+  10.0.26100.x, two otherwise, one for a lone major). So a person on 8.0
+  is told about the 8.0 line, not about a jump to 8.4. The `near` is null
+  without a version, without a bound in the line, when it would repair
+  nothing, or when it equals the `update`. The update rule changed from
+  "the highest bound" to "the bound that repairs the most", which is the
+  same answer whenever the versions compare, and the tie goes to the
+  lowest version, then to `fixed_in` before `last_affected`.
+- `cases.json` gained an `updates` section: 300 update cases, each
+  `{"version", "affected", "update", "near"}`, from the structural edges
+  of the rule, the 13 products of the update/near table (each over every
+  CPE id the product names, merged) and real products of the snapshot.
+- `GET /environment` and the exported environment file gained the `does`
+  field: the table of what each weakness allows, as it is (a CWE number to
+  the plain words an attacker can do with it). The page writes "Attackers
+  can …" for a CVE's weakness from it, where it knows the weakness from
+  `facts`; the rule of `can_of` is the first number in the weakness text,
+  an unknown number or no number is no sentence.
+- A test answers a lookup from the exported files alone, in plain Python
+  with no library lookup, and proves it agrees with `Library.lookup` for
+  every product of the fixture snapshot and five versions each. A test
+  proves a refused lookup writes no ref to the log.
+
 - The environment grew: 12 new entities (AI service, Browser, Calls, CMS,
   Helpdesk, Files, Manage, Network, Office, Phone, Shop, Windows) and 84
   new products, for 51 entities and 135 products in all. The products use
@@ -194,6 +220,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The `update` of a lookup system is now the bound that repairs the most
+  affected CVEs, not the highest bound; with equal repairs the lowest
+  version wins, and at the same version `fixed_in` (an excluding end)
+  before `last_affected` (an inclusive end). The answer is the same
+  whenever the versions compare (the highest bound repairs the most), but
+  the rule is now stated as "repairs the most", and the system also
+  carries the new `near` answer (see Added). The version cases of
+  `cases.json` gained an `updates` section for it.
 - The `update` of a lookup system now reads the inclusive ends too. Each
   affected entry carries `last_affected` (the last version a range names,
   when it ends inclusively) beside `fixed_in` (the version that fixes it),

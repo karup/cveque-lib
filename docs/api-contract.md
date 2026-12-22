@@ -78,10 +78,16 @@ What the page needs to judge CVEs for the systems a user drew. The drawing itsel
 
     {"decision": {"name": "CISA BOD 26-04, table 1", "source": "https://…", "licence": "…",
        "rows": [{"exposed": true, "kev": true, "automatable": true, "impact": "total", "days": 3, "triage": true}, … 16]},
-     "weakness_groups": {…}, "entities": […], "products": […], "parsers": […], "layouts": […]}
+     "weakness_groups": {…}, "entities": […], "products": […], "parsers": […], "layouts": […],
+     "does": {"79": "run script in a visitor's browser", "89": "read or change the database", …}}
 
 `days` null means "at the next upgrade". `triage` means: look for signs of compromise too. The fields of `entities`, `products`
 and `parsers` are described in `lib/src/cveque_lib/environment/README.md`. Has an `ETag`; `If-None-Match` gives 304.
+
+`does` is the table of what each weakness allows, as it is: a CWE number to the plain words an attacker can do with it.
+The page writes "Attackers can …" for a CVE's weakness from it, where it knows the weakness from `facts`. The rule of
+`can_of` (one sentence): the first number in the weakness text, and the words of that number; an unknown number, or no
+number, is no sentence.
 
 `layouts` are pictures of a typical setup for the first page: `{"id": "saas", "name": "SaaS", "top": "Internet", "use": "…" | null, "by": "kind" | "way", "rows": [[{"name": "Email", "accepts": ["mail"], "size": 2}]]}`.
 `accepts` holds values of `kind` or `way` from `GET /overview`. A layout only arranges CVEs, it never changes a priority. A kind layout may also carry an optional `start`: `{"systems": [{"id", "kind", "name"}, …], "uses": [["internet", "lb"], …]}`, the drawing of the way in and the dependencies; `kind` is an entity id, `"internet"` is fixed and is not listed as a system.
@@ -124,6 +130,7 @@ A `v` before a digit is removed; an empty version means null. Response:
     {"meta": {as in /score, plus "without_products": 100240},
      "systems": [{"ref": "t1", "unknown_products": [], "not_affected": 82,
        "update": {"version": "1.27.4", "later_than": false, "repairs": 12, "of": 14} | null,
+       "near": {"version": "1.26.3", "later_than": false, "repairs": 1, "of": 14} | null,
        "affected": [{"cve": "CVE-2025-23419", "fixed_in": "1.26.3" | null, "last_affected": null}],
        "maybe": [{"cve": "…", "why": "platform" | "update" | "version", "fixed_in": null}]}],
      "results": [Result]}
@@ -134,9 +141,14 @@ A `v` before a digit is removed; an empty version means null. Response:
 release candidate; `version`, no version was given or the versions cannot be compared. Show these, never hide them.
 `fixed_in` is the first version outside the range that matched, null when the data does not name one. `last_affected` is the
 last version the range names when it ends inclusively, null otherwise; the two are different kinds of bound, a fix and a last reach.
-`update` is the highest bound of `affected` — the higher of each CVE's `fixed_in` and `last_affected`, the inclusive one winning a
-tie — and `later_than` says whether that best is an inclusive end. Updating to it repairs `repairs` of the `of` affected CVEs. It
-does not say that version is safe, it can have CVEs of its own. null when no bound is named.
+`update` is the bound of `affected` that repairs the most: of the two kinds, the higher of each CVE's `fixed_in` and
+`last_affected`, the inclusive one winning a tie; with equal repairs the lowest version, and at the same version `fixed_in`
+before `last_affected`. `later_than` says whether that best is an inclusive end. Updating to it repairs `repairs` of the `of`
+affected CVEs. It does not say that version is safe, it can have CVEs of its own. null when no bound is named.
+`near` is the same answer, but only bounds in the version line of the system's own `version`: three numbers for a four
+number build (a Windows 10.0.26100.x), two otherwise, one for a lone major. So a person on 8.0 is told about the 8.0 line,
+not about a jump to 8.4. null without a version, without a bound in the line, when it would repair nothing, or when it
+equals the `update`.
 `unknown_products` lists ids that no CVE in the snapshot names. `not_affected` counts CVEs of these products that do not apply to this version.
 `without_products` counts CVEs without product data; a lookup cannot find them. Rejected CVEs are left out.
 More than 30,000 different CVEs give 422 `too_many_results`, naming the systems with the most CVEs so the page can say which one to

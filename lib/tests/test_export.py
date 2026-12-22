@@ -18,6 +18,7 @@ import gzip
 import hashlib
 import json
 import os
+import re
 import sqlite3
 import struct
 import subprocess
@@ -710,6 +711,8 @@ def test_cases_counts_and_shape(exported):
     versions_cases = cases["versions"]
     assert len(versions_cases["comparisons"]) == 1000
     assert len(versions_cases["judgements"]) == 1000
+    updates = cases["updates"]
+    assert len(updates["cases"]) == 300
     for case in priorities["cases"][:3]:
         assert set(case) == {"kev", "attacked", "cvss", "epss",
                              "priority", "reason"}
@@ -722,6 +725,10 @@ def test_cases_counts_and_shape(exported):
             "version", "version_update", "start", "start_incl",
             "end", "end_incl", "platform",
         }
+    for case in updates["cases"][:3]:
+        assert set(case) == {"version", "affected", "update", "near"}
+        for entry in case["affected"]:
+            assert set(entry) == {"cve", "fixed_in", "last_affected"}
 
 
 def test_cases_expected_answers_hold(exported):
@@ -745,6 +752,12 @@ def test_cases_expected_answers_hold(exported):
         assert judgement.why == case["why"]
         assert judgement.fixed_in == case["fixed_in"]
         assert judgement.last_affected == case["last_affected"]
+    for case in cases["updates"]["cases"]:
+        update, near = service._update_answers(
+            case["affected"], case["version"]
+        )
+        assert update == case["update"]
+        assert near == case["near"]
 
 
 def test_cases_are_deterministic(exported, snapshot, tmp_path):
@@ -772,6 +785,331 @@ def test_the_odd_ones_come_first(exported):
     ]
     for case in shown:
         assert json.dumps(case["row"], sort_keys=True) in structural_rows
+
+
+# ------------------------------------------- a lookup from the files alone
+
+# The plain Python below answers a lookup from the exported files only,
+# with no library lookup: it reads the p/ bucket, judges the rows, merges
+# them, leaves the rejected out, and works out the update and the near.
+# It is the page's view of the files, and the test proves it agrees with
+# Library.lookup for every product of the fixture snapshot and five
+# versions each.
+
+_FLAG_REJECTED = 64
+
+
+def _plain_normalize(text):
+    """normalize_version in plain Python: trimmed, empty is None, a
+    leading v before a digit is removed."""
+    if not isinstance(text, str):
+        return None
+    text = text.strip()
+    if not text:
+        return None
+    if text[0] in "vV" and len(text) > 1 and text[1].isdigit():
+        text = text[1:]
+    return text
+
+
+def _plain_compare(a, b):
+    """compare_versions in plain Python: -1, 0 or 1, or None. The odd
+    texts the fixture holds compare the same as the library's."""
+    if not isinstance(a, str) or not isinstance(b, str):
+        return None
+    a, b = a.strip(), b.strip()
+    if a in ("", "*", "-") or b in ("", "*", "-"):
+        return None
+    if a == b:
+        return 0
+    # the fixture's versions are plain dotted numbers; compare by parts
+    ta = [t for t in re.split(r"[._+\-~()]+", a) if t]
+    tb = [t for t in re.split(r"[._+\-~()]+", b) if t]
+    n = max(len(ta), len(tb))
+    ta += ["0"] * (n - len(ta))
+    tb += ["0"] * (n - len(tb))
+    for x, y in zip(ta, tb):
+        if x == y:
+            continue
+        try:
+            nx, ny = int(x), int(y)
+        except ValueError:
+            return None
+        if nx != ny:
+            return -1 if nx < ny else 1
+    return 0
+
+
+def _plain_judge(row, version):
+    """judge in plain Python, for the shapes the fixture holds: an exact
+    version, a range, every version, none, a platform. Returns (verdict,
+    why, fixed_in, last_affected); why is set for a maybe only."""
+    text = _plain_normalize(version)
+    if row.get("platform"):
+        return "maybe", "platform", None, None
+    start = row.get("start")
+    end = row.get("end")
+    if start or end:
+        inside = None
+        if text is None:
+            inside = None
+        else:
+            low = True
+            if start:
+                found = _plain_compare(text, start)
+                if found is None:
+                    low = None
+                elif row.get("start_incl"):
+                    low = found >= 0
+                else:
+                    low = found > 0
+            high = True
+            if end:
+                found = _plain_compare(text, end)
+                if found is None:
+                    high = None
+                elif row.get("end_incl"):
+                    high = found <= 0
+                else:
+                    high = found < 0
+            if low is False or high is False:
+                inside = False
+            elif low is None or high is None:
+                inside = None
+            else:
+                inside = True
+        if inside is False:
+            return "no", None, None, None
+        if inside is None:
+            return "maybe", "version", None, None
+        fixed = None
+        last = None
+        if end and not row.get("end_incl"):
+            found = _plain_compare(text, end) if text else None
+            if found is not None and found == -1:
+                fixed = end
+        elif end and row.get("end_incl"):
+            found = _plain_compare(text, end) if text else None
+            if found is not None and found <= 0:
+                last = end
+        return "affected", None, fixed, last
+    # no range: the version field decides
+    field = (row.get("version") or "").strip()
+    if field in ("", "*"):
+        return "affected", None, None, None
+    if field == "-":
+        return "maybe", "version", None, None
+    if text is None:
+        return "maybe", "version", None, None
+    found = _plain_compare(text, field)
+    if found is None:
+        return "maybe", "version", None, None
+    if found == 0:
+        return "affected", None, None, None
+    return "no", None, None, None
+
+
+def _plain_better(a, b):
+    """better in plain Python: affected beats maybe, maybe beats no; of
+    two maybes the reason order decides (the fixture has one reason);
+    the smaller fixed_in wins, the larger last_affected wins."""
+    rank = {"no": 0, "maybe": 1, "affected": 2}
+    if rank[b[0]] > rank[a[0]]:
+        return b
+    if rank[b[0]] < rank[a[0]]:
+        return a
+    # same verdict: keep the smaller fixed_in, the larger last_affected
+    fixed = a[2]
+    if b[2] is not None:
+        if fixed is None:
+            fixed = b[2]
+        else:
+            found = _plain_compare(b[2], fixed)
+            if found is not None and found < 0:
+                fixed = b[2]
+    last = a[3]
+    if b[3] is not None:
+        if last is None:
+            last = b[3]
+        else:
+            found = _plain_compare(b[3], last)
+            if found is not None and found > 0:
+                last = b[3]
+    return (a[0], a[1], fixed, last)
+
+
+def _plain_lookup(out, product_id, version):
+    """The answer of a lookup for one product and one version, from the
+    files only: the rows, the verdicts, the update and the near."""
+    index = read_json(out, "index.json")
+    bucket = hashlib.sha1(product_id.encode("utf-8")).hexdigest()[:2]
+    name = find(index, f"p/{bucket}")
+    data = read_json(out, name)
+    rows = data.get(product_id, [])
+    score_rows = decode_scores(Path(out) / find(index, "scores"))[0]
+    scores = {row["cve"]: row for row in score_rows}
+
+    text = _plain_normalize(version)
+    best = {}
+    for row in rows:
+        verdict, why, fixed, last = _plain_judge(row, text)
+        cve_id = row["cve"]
+        current = best.get(cve_id)
+        best[cve_id] = (
+            (verdict, why, fixed, last) if current is None
+            else _plain_better(current, (verdict, why, fixed, last))
+        )
+    affected = []
+    maybe = []
+    not_affected = 0
+    for cve_id, (verdict, why, fixed, last) in best.items():
+        row = scores.get(cve_id)
+        if row and (row["flags"] & _FLAG_REJECTED):
+            continue  # rejected, left out everywhere
+        if verdict == "affected":
+            affected.append({"cve": cve_id, "fixed_in": fixed,
+                             "last_affected": last})
+        elif verdict == "maybe":
+            maybe.append({"cve": cve_id, "why": why,
+                          "fixed_in": fixed})
+        else:
+            not_affected += 1
+
+    # the update and the near, in plain Python
+    def repairs_of(fixed_counts, last_counts, version, later_than):
+        repairs = 0
+        for bound, count in fixed_counts.items():
+            found = _plain_compare(bound, version)
+            if found is not None and found <= 0:
+                repairs += count
+        for bound, count in last_counts.items():
+            found = _plain_compare(bound, version)
+            if found is None:
+                continue
+            if found < 0 or (found == 0 and later_than):
+                repairs += count
+        return repairs
+
+    fixed_counts = {}
+    last_counts = {}
+    for entry in affected:
+        if entry["fixed_in"]:
+            fixed_counts[entry["fixed_in"]] = \
+                fixed_counts.get(entry["fixed_in"], 0) + 1
+        if entry["last_affected"]:
+            last_counts[entry["last_affected"]] = \
+                last_counts.get(entry["last_affected"], 0) + 1
+
+    def pick(candidates):
+        best_answer = None
+        for cand_version, later_than in candidates:
+            repairs = repairs_of(fixed_counts, last_counts, cand_version,
+                                 later_than)
+            if best_answer is None:
+                best_answer = (repairs, cand_version, later_than)
+                continue
+            best_rep, best_ver, best_later = best_answer
+            if repairs > best_rep:
+                best_answer = (repairs, cand_version, later_than)
+            elif repairs == best_rep:
+                found = _plain_compare(cand_version, best_ver)
+                if found is not None and found < 0:
+                    best_answer = (repairs, cand_version, later_than)
+                elif found == 0 and not later_than and best_later:
+                    best_answer = (repairs, cand_version, later_than)
+        if best_answer is None:
+            return None
+        repairs, cand_version, later_than = best_answer
+        return {"version": cand_version, "later_than": later_than,
+                "repairs": repairs, "of": len(affected)}
+
+    candidates = [(b, False) for b in fixed_counts]
+    candidates += [(b, True) for b in last_counts]
+    update = pick(candidates)
+
+    near = None
+    if text is not None and candidates:
+        in_line = [
+            (b, lt) for b, lt in candidates
+            if _same_line(b, text)
+        ]
+        near = pick(in_line)
+        if near is not None and near["repairs"] == 0:
+            near = None
+        if near is not None and update is not None:
+            if _plain_compare(near["version"], update["version"]) == 0:
+                near = None
+
+    return {
+        "not_affected": not_affected,
+        "update": update,
+        "near": near,
+        "affected": affected,
+        "maybe": maybe,
+    }
+
+
+def _same_line(bound, version):
+    """same_version_line in plain Python: the line is three numbers for a
+    four number build, two otherwise, one for a lone major."""
+    def tokens(text):
+        return [t for t in re.split(r"[._+\-~()]+", text.strip()) if t]
+
+    def width(text):
+        n = len(tokens(text))
+        if n >= 4:
+            return 3
+        if n >= 2:
+            return 2
+        return 1
+
+    def line(text, w):
+        return ".".join(tokens(text)[:w])
+
+    w = width(version)
+    a = line(bound, w)
+    b = line(version, w)
+    if not a or not b:
+        return False
+    return _plain_compare(a, b) == 0
+
+
+def test_a_lookup_from_the_files_alone_matches_the_library(exported):
+    """A lookup answered from the exported files only, in plain Python,
+    agrees with Library.lookup for every product of the fixture snapshot
+    and five versions each."""
+    index = read_json(exported, "index.json")
+    products = [
+        line.split("\t")[0]
+        for line in read_text(exported, find(index, "products")).splitlines()
+        if line
+    ]
+    assert len(products) >= 2  # the fixture has two products
+
+    lib = Library(Settings(data_dir=exported.parent, auto_refresh=False))
+    versions = ["1.0", "2.14.1", "2.15.0", "9.9.9", None]
+    checked = 0
+    for product_id in products:
+        for version in versions:
+            systems = [{"ref": "t1", "products": [product_id],
+                        "version": version}]
+            answer = lib.lookup(systems=systems)
+            system = answer["systems"][0]
+            plain = _plain_lookup(exported, product_id, version)
+            assert system["not_affected"] == plain["not_affected"], \
+                (product_id, version)
+            assert system["update"] == plain["update"], (product_id, version)
+            assert system["near"] == plain["near"], (product_id, version)
+            assert [(e["cve"], e["fixed_in"], e["last_affected"])
+                    for e in system["affected"]] == \
+                   [(e["cve"], e["fixed_in"], e["last_affected"])
+                    for e in plain["affected"]], (product_id, version)
+            assert [(e["cve"], e["why"], e["fixed_in"])
+                    for e in system["maybe"]] == \
+                   [(e["cve"], e["why"], e["fixed_in"])
+                    for e in plain["maybe"]], (product_id, version)
+            checked += 1
+    assert checked == len(products) * len(versions)
 
 
 # ---------------------------------------------------------------- the swap

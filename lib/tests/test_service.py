@@ -345,68 +345,95 @@ def test_every_shipped_product_is_lookable(tmp_path):
         conn.close()
 
 
-# ------------------------------------------------------------- update entry
+# ---------------------------------------------------------- update answers
 
 
-def test_update_entry_none_without_any_bound():
-    assert service._update_entry([]) is None
-    assert service._update_entry([
+def test_update_answers_none_without_any_bound():
+    assert service._update_answers([], None) == (None, None)
+    assert service._update_answers([
         {"cve": "CVE-1", "fixed_in": None, "last_affected": None},
-    ]) is None
+    ], "1.0") == (None, None)
 
 
-def test_update_entry_an_inclusive_end_is_a_bound_and_later_than():
+def test_update_answers_an_inclusive_end_is_a_bound_and_later_than():
     affected = [
         {"cve": "CVE-1", "fixed_in": None, "last_affected": "8.0.45"},
         {"cve": "CVE-2", "fixed_in": "8.0.43", "last_affected": None},
         # a row with neither bound counts in "of" only, never repaired
         {"cve": "CVE-3", "fixed_in": None, "last_affected": None},
     ]
-    assert service._update_entry(affected) == {
+    update, near = service._update_answers(affected, None)
+    assert update == {
         "version": "8.0.45", "later_than": True, "repairs": 2, "of": 3,
     }
+    assert near is None  # no version was given, so no near
 
 
-def test_update_entry_a_fixing_version_equal_to_the_best_is_repaired():
+def test_update_answers_picks_the_version_that_repairs_the_most():
     affected = [
-        {"cve": "CVE-1", "fixed_in": "2.0", "last_affected": None},
-        {"cve": "CVE-2", "fixed_in": "1.0", "last_affected": None},
+        {"cve": "CVE-1", "fixed_in": "1.0", "last_affected": None},
+        {"cve": "CVE-2", "fixed_in": "2.0", "last_affected": None},
+        {"cve": "CVE-3", "fixed_in": None, "last_affected": None},
     ]
-    assert service._update_entry(affected) == {
-        "version": "2.0", "later_than": False, "repairs": 2, "of": 2,
+    # 2.0 repairs both fixes; 1.0 repairs only CVE-1; CVE-3 has no bound
+    update, _ = service._update_answers(affected, None)
+    assert update == {
+        "version": "2.0", "later_than": False, "repairs": 2, "of": 3,
     }
 
 
-def test_update_entry_the_inclusive_bound_wins_a_tie():
+def test_update_answers_a_last_affected_at_a_version_repairs_more():
     affected = [
         {"cve": "CVE-1", "fixed_in": "2.0", "last_affected": None},
         {"cve": "CVE-2", "fixed_in": None, "last_affected": "2.0"},
     ]
-    assert service._update_entry(affected) == {
+    # at 2.0 the fix repairs CVE-1; the last affected also repairs CVE-2,
+    # so the inclusive candidate wins and later_than is true
+    update, _ = service._update_answers(affected, None)
+    assert update == {
         "version": "2.0", "later_than": True, "repairs": 2, "of": 2,
     }
 
 
-def test_update_entry_a_bound_above_the_best_is_not_repaired():
+def test_update_answers_the_near_is_the_same_version_line():
     affected = [
-        {"cve": "CVE-1", "fixed_in": None, "last_affected": "9.0"},
-        {"cve": "CVE-2", "fixed_in": "2.0", "last_affected": None},
+        {"cve": "CVE-1", "fixed_in": None, "last_affected": "8.0.45"},
+        {"cve": "CVE-2", "fixed_in": None, "last_affected": "8.4.0"},
+        {"cve": "CVE-3", "fixed_in": "8.0.43", "last_affected": None},
     ]
-    # the best is 9.0 (inclusive); CVE-2's fix 2.0 is below it, so repaired,
-    # and CVE-1's own bound is the best, so repaired too
-    assert service._update_entry(affected) == {
-        "version": "9.0", "later_than": True, "repairs": 2, "of": 2,
+    update, near = service._update_answers(affected, "8.0.34")
+    # the update is the highest bound, 8.4.0; the near stays in the 8.0
+    # line and does not repair the 8.4 CVE
+    assert update["version"] == "8.4.0"
+    assert near == {
+        "version": "8.0.45", "later_than": True, "repairs": 2, "of": 3,
     }
 
 
-def test_update_entry_repairs_counts_only_what_the_best_covers():
+def test_update_answers_the_near_is_null_when_it_equals_the_update():
     affected = [
-        {"cve": "CVE-1", "fixed_in": None, "last_affected": "3.0"},
-        {"cve": "CVE-2", "fixed_in": None, "last_affected": "1.0"},
-        {"cve": "CVE-3", "fixed_in": "5.0", "last_affected": None},
+        {"cve": "CVE-1", "fixed_in": "9.0.1", "last_affected": None},
     ]
-    # the best is 5.0 (a fix, later_than False); 3.0 and 1.0 are below it
-    # and 5.0 equals it, so all three are repaired
-    assert service._update_entry(affected) == {
-        "version": "5.0", "later_than": False, "repairs": 3, "of": 3,
-    }
+    update, near = service._update_answers(affected, "9.0.0")
+    assert update["version"] == "9.0.1"
+    assert near is None  # the only bound is the update itself
+
+
+def test_update_answers_the_near_is_null_without_a_version():
+    affected = [
+        {"cve": "CVE-1", "fixed_in": None, "last_affected": "8.0.45"},
+    ]
+    update, near = service._update_answers(affected, None)
+    assert update is not None
+    assert near is None
+
+
+def test_update_answers_the_near_of_a_lone_major_is_that_major():
+    affected = [
+        {"cve": "CVE-1", "fixed_in": None, "last_affected": "9.1.0"},
+        {"cve": "CVE-2", "fixed_in": None, "last_affected": "10.0.1"},
+    ]
+    # a lone "9" is its own line: 9.1.0 is in it, 10.0.1 is not
+    update, near = service._update_answers(affected, "9")
+    assert update["version"] == "10.0.1"
+    assert near["version"] == "9.1.0"

@@ -1033,11 +1033,11 @@ def _check_layouts(layouts, kind_ids, job_ids, entity_ids, problems):
 
 # --------------------------------------------------------------- the served body
 
-# The keys GET /environment serves, in order. The places and the does stay
-# inside the library: the overview reads them, the page never sees them.
+# The keys GET /environment serves, in order. The places stay inside the
+# library: the overview reads them, the page never sees them.
 SERVED_KEYS = (
     "decision", "weakness_groups", "entities", "products", "parsers",
-    "layouts",
+    "layouts", "does",
 )
 
 

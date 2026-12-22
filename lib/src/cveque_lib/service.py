@@ -376,79 +376,113 @@ def _judge_system(conn, nums, version):
     return best
 
 
-def _repairs_entry(entry, version, later_than):
-    """True when one affected entry is repaired by `version`.
+def _bound_counters(affected):
+    """The count of each fixed_in and of each last_affected of the
+    affected entries. An entry carries at most one kind in the data, but
+    both are counted, so nothing assumes it."""
+    fixed = {}
+    last = {}
+    for entry in affected:
+        bound = entry.get("fixed_in")
+        if bound:
+            fixed[bound] = fixed.get(bound, 0) + 1
+        bound = entry.get("last_affected")
+        if bound:
+            last[bound] = last.get(bound, 0) + 1
+    return fixed, last
 
-    Its bound is below the best, or equal and fitting: its `fixed_in` is
-    the best, or its `last_affected` is the best and `later_than` is true.
-    A bound that cannot be compared with the best counts neither way.
+
+def _repairs_of(fixed, last, version, later_than):
+    """How many affected entries `version` repairs.
+
+    An entry is repaired when its fixed_in is at or below the version (an
+    excluding end fits at equality), or its last_affected is below it, or
+    equal and `later_than` is true. A bound that cannot be compared with
+    the version counts neither way.
     """
-    for key, inclusive in (("fixed_in", False), ("last_affected", True)):
-        bound = entry.get(key)
-        if not bound:
-            continue
+    repairs = 0
+    for bound, count in fixed.items():
+        found = versions._compare(bound, version)
+        if found is not None and found <= 0:
+            repairs += count
+    for bound, count in last.items():
         found = versions._compare(bound, version)
         if found is None:
-            continue  # incomparable: not counted either way
-        if found < 0:
-            return True  # the bound is below the best
-        if found == 0:
-            if not inclusive:
-                return True  # the fixing version is the best
-            if later_than:
-                return True  # the last affected is the best, later_than
-    return False
-
-
-def _update_entry(affected):
-    """The "update" of one system and how many affected CVEs it repairs.
-
-    The bound of an entry is its highest fix: the larger of its
-    `fixed_in` (the version that fixes it, an excluding end) and its
-    `last_affected` (the last version it reaches, an inclusive end), the
-    inclusive one winning a tie. The best bound is the highest of all the
-    entries' bounds, the inclusive one winning a tie, and `later_than`
-    says whether that best is an inclusive end. None when no affected CVE
-    names a bound at all.
-
-    An entry is repaired when its bound is below the best, or equal and
-    fitting; a row with neither bound is not repaired and counts in `of`
-    only. It says "repairs these", never "is safe": a newer version can
-    have CVEs of its own. The highest is a fold over compare_versions, so
-    one that cannot be compared with the running highest is left out;
-    comparisons go through the cache, so the same two texts are not
-    compared twice.
-    """
-    bounds = []  # (version, inclusive) of both kinds of every entry
-    for entry in affected:
-        if entry.get("fixed_in"):
-            bounds.append((entry["fixed_in"], False))
-        if entry.get("last_affected"):
-            bounds.append((entry["last_affected"], True))
-    if not bounds:
-        return None
-    best = None  # (version, inclusive), the running highest
-    for version, inclusive in bounds:
-        if best is None:
-            best = (version, inclusive)
             continue
-        found = versions._compare(version, best[0])
-        if found is None:
-            continue  # incomparable, left out
-        if found > 0:
-            best = (version, inclusive)
-        elif found == 0 and inclusive and not best[1]:
-            best = (version, True)  # the inclusive one wins a tie
-    version, later_than = best
-    repairs = sum(
-        1 for entry in affected if _repairs_entry(entry, version, later_than)
-    )
+        if found < 0 or (found == 0 and later_than):
+            repairs += count
+    return repairs
+
+
+def _pick_answer(candidates, fixed, last, of):
+    """The candidate that repairs the most affected CVEs; with equal
+    repairs the lowest version, and at the same version fixed_in
+    (later_than false) before last_affected. `candidates` is a list of
+    (version, later_than); None when there is no candidate."""
+    best = None  # (repairs, version, later_than)
+    for version, later_than in candidates:
+        repairs = _repairs_of(fixed, last, version, later_than)
+        if best is None:
+            best = (repairs, version, later_than)
+            continue
+        best_rep, best_ver, best_later = best
+        if repairs > best_rep:
+            best = (repairs, version, later_than)
+        elif repairs == best_rep:
+            found = versions._compare(version, best_ver)
+            if found is not None and found < 0:
+                best = (repairs, version, later_than)
+            elif found == 0 and not later_than and best_later:
+                best = (repairs, version, later_than)
+    if best is None:
+        return None
+    repairs, version, later_than = best
     return {
         "version": version,
         "later_than": later_than,
         "repairs": repairs,
-        "of": len(affected),
+        "of": of,
     }
+
+
+def _update_answers(affected, version):
+    """The "update" and the "near" of one system, each
+    {"version", "later_than", "repairs", "of"} or None.
+
+    The update is the bound that repairs the most affected CVEs. The near
+    is the same, but only bounds in the version line of `version`, the
+    system's own line, so a person on 8.0 is told about the 8.0 line and
+    not about a jump to 8.4; the line is three numbers for a four number
+    build (a Windows 10.0.26100.x), two otherwise, one for a lone major.
+    The near is None without a version, without a bound in the line, when
+    it would repair nothing, or when it is the same version as the update.
+
+    Both say "repairs these", never "is safe": a newer version can have
+    CVEs of its own. A row with neither bound is not repaired and counts
+    in `of` only. Comparisons go through the cache, so the same two texts
+    are not compared twice.
+    """
+    of = len(affected)
+    fixed, last = _bound_counters(affected)
+    if not fixed and not last:
+        return None, None
+    candidates = [(bound, False) for bound in fixed]
+    candidates += [(bound, True) for bound in last]
+    update = _pick_answer(candidates, fixed, last, of)
+    if version is None:
+        return update, None
+    in_line = [
+        pair for pair in candidates
+        if versions.same_version_line(pair[0], version)
+    ]
+    near = _pick_answer(in_line, fixed, last, of)
+    if near is None or near["repairs"] == 0:
+        return update, None
+    if update is not None and versions._compare(
+        near["version"], update["version"]
+    ) == 0:
+        return update, None
+    return update, near
 
 
 def lookup(conn, systems, *, cvss_threshold, epss_threshold, cvss_version,
@@ -575,6 +609,7 @@ def lookup(conn, systems, *, cvss_threshold, epss_threshold, cvss_version,
                 not_affected += 1
         affected.sort(key=lambda entry: _result_key(by_cve[entry["cve"]]))
         maybe.sort(key=lambda entry: _result_key(by_cve[entry["cve"]]))
+        update, near = _update_answers(affected, system["version"])
         answers.append(
             {
                 "ref": system["ref"],
@@ -584,7 +619,8 @@ def lookup(conn, systems, *, cvss_threshold, epss_threshold, cvss_version,
                     if product_id not in numbers
                 ],
                 "not_affected": not_affected,
-                "update": _update_entry(affected),
+                "update": update,
+                "near": near,
                 "affected": affected,
                 "maybe": maybe,
             }

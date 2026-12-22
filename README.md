@@ -255,8 +255,8 @@ the fixed defaults and the NVD notice); `scores.<hash>.bin` and
 version ranges; the `c/` parts, the details of every CVE (description,
 CVSS, priority reason, KEV entry, plugin values, records by kind); the
 answers of the overview, environment and sources operations, unchanged;
-and `cases.json`, 4,000 test cases for another implementation of the
-priority and the version rules. Every file over 1 KB gets a `.gz` sidecar
+and `cases.json`, 4,300 test cases for another implementation of the
+priority, the version and the update rules. Every file over 1 KB gets a `.gz` sidecar
 beside it (not listed in the index), so a server can send it
 pre-compressed. The files always hold the default thresholds, whatever
 the operator's `THREAT_*` settings are; only public data goes in, never
@@ -287,6 +287,8 @@ Shortened answer:
            "without_products": 102403},
   "systems": [
     {"ref": "web", "unknown_products": [], "not_affected": 38,
+     "update": {"version": "1.26.3", "later_than": false, "repairs": 1, "of": 1},
+     "near": null,
      "affected": [{"cve": "CVE-2025-23419", "fixed_in": "1.26.3",
                    "last_affected": null}],
      "maybe": [{"cve": "CVE-2022-41742", "why": "version", "fixed_in": null},
@@ -300,12 +302,20 @@ Shortened answer:
   the range NVD names, `null` when the data does not name one;
   `last_affected` is the last version the range names when it ends
   inclusively, `null` otherwise.
-- `update` is the highest bound of the `affected` — the higher of each CVE's
-  `fixed_in` and `last_affected`, the inclusive one winning a tie — and
-  `later_than` says whether that best is an inclusive end. Updating to it or
-  later repairs `repairs` of the `of` affected CVEs. It says "repairs these",
-  never "is safe": a newer version can have CVEs of its own. `null` when no
-  affected CVE names a bound.
+- `update` is the bound of the `affected` that repairs the most: of the two
+  kinds, the higher of each CVE's `fixed_in` and `last_affected`, the
+  inclusive one winning a tie; with equal repairs the lowest version, and at
+  the same version `fixed_in` before `last_affected`. `later_than` says
+  whether that best is an inclusive end. Updating to it or later repairs
+  `repairs` of the `of` affected CVEs. It says "repairs these", never "is
+  safe": a newer version can have CVEs of its own. `null` when no affected
+  CVE names a bound.
+- `near` is the same answer, but only bounds in the version line of the
+  system's own version: three numbers for a four number build (a Windows
+  10.0.26100.x), two otherwise, one for a lone major. So a person on 8.0 is
+  told about the 8.0 line, not about a jump to 8.4. `null` without a
+  version, without a bound in the line, when it would repair nothing, or
+  when it equals the `update`.
 - `maybe` means the data cannot decide, and the answer says why:
   `platform` (the CVE applies only together with other software, such as an
   operating system), `update` (only a certain update or release candidate),
@@ -374,7 +384,10 @@ compressed.
 `GET /api/v1/environment` carries `layouts` too: pictures of a typical
 setup (SaaS, app, office, by way) that arrange CVEs by kind or way. A
 layout only arranges, it never changes a priority. A new layout is data;
-it needs no code.
+it needs no code. It also carries `does`, the table of what each weakness
+allows (a CWE number to the plain words an attacker can do with it), so
+the page can write "Attackers can …" for a CVE's weakness where it knows
+the weakness from `facts`.
 
 ## Data sources
 

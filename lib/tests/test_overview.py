@@ -361,6 +361,48 @@ def test_weakness_fact_reaches_the_first_entry(db, env):
     assert entry["can"] == "read or change the database"
 
 
+def test_served_does_gives_the_same_words_as_the_can_of_every_row(db, env):
+    """The does table GET /environment serves, read through can_of, gives
+    the same words as the can of every first entry of every period."""
+    _places, does = env
+    # the served body's does is the environment's does, as it is
+    served_body = environment.served(environment.load_environment())
+    assert served_body["does"] == does
+
+    manifest = json.dumps({
+        "id": "nvd_extra", "name": "NVD extra", "description": "",
+        "url": None, "licence": "", "version": 1,
+        "metrics": [{"id": "weakness", "label": "Weakness",
+                     "type": "text", "help": "", "fact": "weakness"}],
+        "records": [],
+    })
+    store.set_source_row(db, "nvd_extra", manifest, 1, "ok",
+                         "2026-12-22T00:00:00Z", 0, None)
+    nums = store.register_source_metrics(db, "nvd_extra", {"weakness": None})
+    cwes = ["CWE-89", "CWE-79", "CWE-94", "CWE-9999", None]
+    for i, cve_id in enumerate(sorted(by_id(answer_for(db, env, "year")))):
+        if cwes[i % len(cwes)] is not None:
+            db.execute(
+                "INSERT INTO source_values (cve, metric, value) VALUES (?,?,?)",
+                (cve_id, nums["weakness"], cwes[i % len(cwes)]),
+            )
+    db.commit()
+
+    checked = 0
+    for period in overview.PERIODS:
+        answer = answer_for(db, env, period)
+        for entry in answer["first"]:
+            weakness = entry["weakness"]
+            # the rule: the first number of the weakness text; unknown
+            # (no number, or a number the table does not have) is no
+            # sentence. The served does, read through can_of, gives the
+            # same words as the overview's can.
+            expected = overview.can_of(weakness, served_body["does"])
+            assert entry["can"] == expected
+            checked += 1
+    assert checked > 0  # the rows were really read
+
+
 # ---------------------------------------------------------------- names
 
 

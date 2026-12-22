@@ -3,6 +3,66 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: the fourth review round (the near answer, the update cases, the does table), 2026-12-22
+
+A reviewer asked for two update answers per lookup system (`update` and
+`near`), 300 update cases in `cases.json`, a documented way to answer a
+lookup from the exported files with a proof test, a shared read-only
+snapshot fixture, and the `does` table served in `GET /environment` and
+the export. This round answers each. Self-review by the developer who
+wrote the code, from the three seats; every finding below was checked
+against the code, measured on the real snapshot or run.
+
+### Product (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| High | The update must be "the bound that repairs the most", and a `near` answer in the system's own version line | Fixed. `update` is the bound that repairs the most affected CVEs (ties to the lowest version, then `fixed_in` before `last_affected`); `near` is the same over the bounds in the version line of the system's version (three numbers for a four number build, two otherwise, one for a lone major), null without a version, without a bound in the line, when it repairs nothing, or when it equals the update. MySQL 8.0.34: update 8.4.0 (later_than true, 220 of 220), near 8.0.45 (later_than true, 219 of 220) |
+| High | The 300 update cases must come from real products and include the 13 of the table | Fixed. `cases.json` gained an `updates` section: 300 cases, each `{"version", "affected", "update", "near"}`; the structural edges first, then the 13 products of the table (each over every CPE id the product names, merged, at the table's version), then real products of the snapshot. The 13 match the table exactly |
+| Medium | The lookup must be answerable from the exported files alone, and proven | Fixed. `docs/data-files.md` gained "How to answer a lookup from the files": the steps, the row format, the inclusive/exclusive ends, platforms and "maybe", rejected CVEs, the priority with other thresholds, the facts, the KEV dates and `without_products`, with the nginx 1.25.3 worked example. A test answers a lookup from the files alone in plain Python (no library lookup) and proves it agrees with `Library.lookup` for every product of the fixture snapshot and five versions each |
+| Medium | `GET /environment` and the export must serve the `does` table | Fixed. The `does` table (CWE number to the plain words a weakness allows) is served in `GET /environment` and in the exported environment file, as it is. The `can_of` rule is documented in one sentence beside it (the first number in the weakness text, unknown = no sentence). A test proves the served `does` gives the same words as the overview's `can` for every row of a period |
+| Low | A refused lookup must write no ref to the log | Fixed. A test proves a refused lookup (over the CVE limit) names the systems' refs in its answer but writes none to the log (the caplog at debug level holds none) |
+| Low | The 32 scan products stay as they are | Left as they are; this round changes no product |
+
+### Security (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| Info | The `near` and `update` answers must not leak or guess | They are computed from the rows already judged; no user data, no network, no path. The `does` table is shipped public data (the plain words a weakness allows), never a user list |
+| Info | The refused-lookup answer names the systems' refs | The refs are the user's own labels for their own systems, given back to the same user; no product name, no CVE list, no other user's data; the log holds none (tested) |
+| Info | The update cases must not hold user data | They are computed from the snapshot's own rows and the shipped environment data; no user list, no path, no setting; the export holds only public data |
+
+### Code (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| Medium | The update rule changed from "the highest bound" to "the bound that repairs the most"; the two must agree | They agree whenever the versions compare (the highest bound repairs the most); the tie now goes to the lowest version, then `fixed_in` before `last_affected`. The version tests pass; the 13-product table is unchanged |
+| Low | The counting must not be quadratic in the affected entries | The counting is over the distinct bound versions (at most about 285 in the snapshot), grouped with Counters, so it is O(D^2) in the distinct bounds, not O(affected^2); the 7-system company lookup measures 1.35 s (under 3 s) |
+| Low | The plain-Python proof test must not depend on the library's lookup | It reads the p/ bucket, judges the rows, merges them, leaves the rejected out and works out the update and the near, all in plain Python; it agrees with `Library.lookup` for every product and five versions each |
+| Info | The recorded fixture had to be re-recorded | The lookup answers gained `near` and `GET /environment` gained `does`, so the fixture changed legitimately; re-recorded with `tools/record_responses.py` and the replay test passes |
+
+### Checks
+
+- The suites: library 584, API 372, 956 together, all pass. No network in
+  any test. The checkers are clean: "51 entities, 155 products, 16 table
+  rows and 4 parsers are fine" and the check-products lists are decided.
+- The export runs on the real snapshot: 718 files, 693,300,827 bytes, about
+  36 s; `cases.json` carries the 2,000 priorities, 2,000 version cases, the
+  300 update cases and the 119 search cases.
+- The 7-system company lookup measures 20,816 CVEs in 1.35 s (under 3 s),
+  9.95 MB plain / 517 KB gzip.
+- The largest `p/` file (`p/4c`, 23,961,441 B) is read by Python in
+  0.110 s and holds 435 products; `linux:linux_kernel` alone holds
+  167,178 rows of its 173,251 (96% of the file). Seven `p/` files are
+  over 5 MB. A better split is proposed with numbers, not built: a row
+  is about 154 B, so a 5 MB file holds about 34,000 rows; split any
+  product with more than 30,000 rows into its own files chunked at
+  30,000 rows (linux_kernel becomes 6 files of about 4.6 MB, cisco:ios
+  3, juniper:junos 3; the other 28 products over 10,000 rows stay in one
+  file each, under 1.6 MB), and let the sha1 bucket hold only the
+  products that fit together under 5 MB. Every file then stays under
+  5 MB and the read time drops with it.
+
 ## Unreleased: the third review round (the lookup limits, the inclusive-end update, macOS), 2026-12-22
 
 The maintainer looked up 17 products with real versions and left the three open findings of the second round's check, and a company-sized lookup showed two more. This round answers all five; the three are also recorded with their results in that check. Every finding was measured on the real snapshot.
