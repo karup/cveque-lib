@@ -66,11 +66,45 @@ Invalid strings are cut to 64 characters.
 
 `extra` is only there when the request names `metrics`, and then has each of them. null means unknown, never "no".
 
+## GET /products
+Find a product by name, for `POST /lookup`.
+
+    GET /products?q=ngin&limit=20
+    {"products": [{"id": "f5:nginx", "vendor": "f5", "product": "nginx", "cves": 41}]}
+
+`q` has 2 to 64 characters and is matched in vendor and product; upper and lower case count as the same, and so do space, `_` and `-`.
+Order: product equal to `q`, product starting with `q`, the rest; in each group most CVEs first. `limit` is 1 to 50, default 20.
+Software and operating systems only, no hardware. 503 `no_data` when there is no snapshot.
+
+## POST /lookup
+Which CVEs affect the products and versions someone runs. The options are those of `POST /score`.
+
+    {"systems": [{"ref": "t1", "products": ["f5:nginx", "nginx:nginx"], "version": "1.25.3" | null}],
+     "cvss_threshold": 6.0, "epss_threshold": 0.2, "cvss_version": 3, "metrics": []}
+
+1 to 100 `systems`, each with a unique `ref` (1 to 64 characters), 1 to 10 `products` and an optional `version` (up to 64 characters).
+A `v` before a digit is removed; an empty version means null. Response:
+
+    {"meta": {as in /score, plus "without_products": 100240},
+     "systems": [{"ref": "t1", "unknown_products": [], "not_affected": 82,
+       "affected": [{"cve": "CVE-2025-23419", "fixed_in": "1.26.3" | null}],
+       "maybe": [{"cve": "…", "why": "platform" | "update" | "version", "fixed_in": null}]}],
+     "results": [Result]}
+
+`systems` is in request order. `affected` and `maybe` start with the highest priority, then the highest EPSS, then by id.
+`results` has every CVE named in `systems` once, with the content `/score` gives.
+`maybe` means the data cannot decide: `platform`, only together with other software; `update`, only a certain update or
+release candidate; `version`, no version was given or the versions cannot be compared. Show these, never hide them.
+`fixed_in` is the first version outside the range that matched, null when the data does not name one.
+`unknown_products` lists ids that no CVE in the snapshot names. `not_affected` counts CVEs of these products that do not apply to this version.
+`without_products` counts CVEs without product data; a lookup cannot find them. Rejected CVEs are left out.
+More than 10,000 different CVEs give 422 `too_many_results`; a list is never cut.
+
 ## GET /cves/{id}
 A Result plus `description`, `modified` and an `extra` with every plugin metric known for this CVE; accepts the same three options as query
 parameters. 404 when unknown, 422 when malformed.
 
 ## Errors
 `{"error": {"code": "too_many_cves", "message": "…"}}`, codes: `validation` 422,
-`too_many_cves` 413, `body_too_large` 413 (over 1 MiB), `not_found` 404,
+`too_many_results` 422, `too_many_cves` 413, `body_too_large` 413 (over 1 MiB), `not_found` 404,
 `method_not_allowed` 405, `no_data` 503, `internal` 500 (never with exception text).
