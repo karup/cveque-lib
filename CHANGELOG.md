@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A refresh reads a feed again, once, when an older version of the library
+  imported it without NVD's CISA fields; before, an unchanged feed was skipped.
 - Task 59: `requirements.lock` pins every package the library and the API
   need at the exact versions and sha256 hashes this repository was tested
   with, every wheel of the matrix (Windows win32/win_amd64/win_arm64,

@@ -7,6 +7,7 @@ import gzip
 import hashlib
 import io
 import json
+import sqlite3
 import os
 import threading
 import time
@@ -250,6 +251,28 @@ def test_fast_path_skip_does_not_check_cache_content(tmp_path, monkeypatch):
     summary = refresh.refresh(tmp_path, session=feeds.build())
     assert summary["fast"] is True
     assert summary["cves_imported"] == 0  # skipped without reading the gz
+
+
+def test_a_year_without_the_cisa_fields_is_read_again_once(tmp_path,
+                                                           monkeypatch):
+    # a snapshot of an older library: the feed did not change, but what the
+    # library reads from it did
+    monkeypatch.setattr(refresh, "FULL_BUILD_START_YEAR", 2024)
+    feeds = FakeFeeds()
+    feeds.years = {2024: ["CVE-2024-0001"], 2025: ["CVE-2025-0001"]}
+    refresh.refresh(tmp_path, session=feeds.build())
+    conn = sqlite3.connect(str(current_db(tmp_path)))
+    conn.execute("DELETE FROM meta WHERE key = 'nvd_cisa_2024'")
+    conn.commit()
+    conn.close()
+
+    session = feeds.build()
+    summary = refresh.refresh(tmp_path, session=session)
+    assert summary["fast"] is True
+    assert summary["cves_imported"] == 1  # 2024 alone
+    assert session.url_calls(".json.gz") == []  # from the cache
+    assert refresh.refresh(
+        tmp_path, session=feeds.build())["cves_imported"] == 0
 
 
 def test_changed_year_redownloads_corrupt_cache(tmp_path, monkeypatch):

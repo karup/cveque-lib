@@ -148,6 +148,7 @@ against the code, the snapshot or a run.
 | High | nginx has a third name, `f5:nginx_open_source`, with 39 CVEs that stand nowhere else: a search for nginx with 1.25.3 gave 1 CVE instead of 37 | Fixed: in the group, and `adobe:magento_open_source` (24 of its own) in the one of Adobe Commerce |
 | Medium | The current Firefox ESR (140.12.0) got 704 CVEs to check by hand; 218 of them name their repair in the 140 line at or below it | Fixed: `versions.fixed_in_line`, for `see` only. 486 are left; NVD does not say of them whether the ESR has the flaw |
 | Medium | The lookup and the search over joined products had no test of their own, and a comment named tests that did not exist | Fixed: four tests in `lib/tests/test_service.py` |
+| High | Found when the real data was built again: a refresh skips a feed that did not change, so a snapshot of an older library never got NVD's CISA fields for the older years (`kev_from_nvd` 0) | Fixed: a year without them is read again, once; a test |
 | Low | Magento 2.4.6 is advised `3.2.6`, a version NVD names in one record (CVE-2024-49521) and that does not exist | Kept: the advice in the version line stands beside it |
 
 Run again after this: 1,164 tests, `check-known` 42 right, 17 maybe, 0 wrong, `check-products` and `check-updates` fine.

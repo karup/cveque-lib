@@ -451,7 +451,14 @@ def refresh(data_dir, *, years=None, session=None, log=None) -> dict:
                         year, cache_dir, session=session
                     )
                     stored_sha = stored_meta.get(f"nvd_sha_{year}")
-                    if fast and meta_sha is not None and stored_sha == meta_sha:
+                    # a year an older library imported has no CISA fields in
+                    # the meta: read its feed again, once
+                    if (
+                        fast
+                        and meta_sha is not None
+                        and stored_sha == meta_sha
+                        and f"nvd_cisa_{year}" in stored_meta
+                    ):
                         # unchanged: skip without any cache content check
                         log(f"feed {year}: unchanged, skipped")
                         continue
