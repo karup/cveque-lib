@@ -901,3 +901,126 @@ def test_the_near_counts_a_cve_that_names_its_versions_precisely():
     _update, near, _by = service._repair_from_rows(rows, len(rows), "5.2.3")
     assert (near["version"], near["later_than"]) == ("5.2.15", False)
     assert near["repairs"] == 12
+
+
+# ------------------------------------------------ another numbering (task 56)
+
+
+def test_repair_candidates_skip_another_numbering():
+    # a build number (10509) is no candidate for a version (11.3); a version
+    # in the same numbering as the end still is; without a version nothing
+    # is skipped
+    rows = {"CVE-1": [_arow("CVE-1", start="1.0", start_incl=1,
+                            end="10509", end_incl=0)]}
+    excl, incl = service._repair_candidates(rows, "11.3")
+    assert excl == [] and incl == []
+    excl, incl = service._repair_candidates(rows, "10500")
+    assert excl == ["10509"] and incl == []
+    excl, incl = service._repair_candidates(rows, None)
+    assert excl == ["10509"] and incl == []
+
+
+def test_repair_does_not_advise_a_build_number_for_a_version():
+    # the fault: 11.3 was told "update to 10509", a build of 10.5. The build
+    # is no candidate, so nothing is advised for the version 11.3.
+    rows = {"CVE-1": [_arow("CVE-1", start="1.0", start_incl=1,
+                            end="10509", end_incl=0)]}
+    update, near, repaired = service._repair_from_rows(rows, 1, "11.3")
+    assert update is None and near is None
+    assert repaired == {"CVE-1": {"update": False, "near": False}}
+    # the same rows at a version in the build's own numbering do advise it
+    update, _near, _rep = service._repair_from_rows(rows, 1, "10500")
+    assert update is not None and update["version"] == "10509"
+
+
+def test_the_estimate_stays_an_upper_bound_with_another_numbering():
+    """Point 4: the quick count of repairs must stay an upper bound of the
+    true count when rows and candidates sit in another numbering (a build
+    number against a version). The estimate reads a row as not "no" wherever
+    `judge` answers a maybe or affected there, so it never stands below."""
+    rows = {
+        "CVE-1": [_exact_row("11.3")],
+        "CVE-2": [{**_exact_row("*"), "end": "11.1", "end_incl": 0}],
+        "CVE-3": [{**_exact_row("6.1"), "version_update": "6113"}],
+        "CVE-4": [{**_exact_row("*"), "start": "1.0", "start_incl": 1,
+                   "end": "6113", "end_incl": 0}],
+        "CVE-5": [_exact_row("5"), _exact_row("5.2"), _exact_row("5.2.4")],
+    }
+    cand = sorted(
+        ["11.3", "11305", "6.1", "6113", "11.1", "10509", "5.2.15"],
+        key=service._VERSION_SORT,
+    )
+    for later_than in (False, True):
+        quick = service._group_repairs(rows, cand, later_than, len(rows))
+        exact = [service._rejudge(rows, v, later_than)[0] for v in cand]
+        assert all(q >= e for q, e in zip(quick, exact)), (
+            cand, quick, exact
+        )
+
+
+def _build_cve_rows(conn, cve_id, vendor, product, rows):
+    """One CVE under one product; `rows` are the affects tuples."""
+    add_cve(conn, cve_id, vendor=vendor, product=product)
+    numbers = {}
+    num = store.product_number(conn, numbers, vendor, product)
+    store.insert_affects(conn, [
+        (num, cve_id, *rest) for rest in rows
+    ])
+    conn.commit()
+    return num
+
+
+def test_lookup_several_products_in_one_system(tmp_path):
+    # one system names two products; the build number is judged against each:
+    # the product whose row names the build is affected, the other a maybe
+    conn = store.connect_new(tmp_path / "build.db")
+    try:
+        _build_cve_rows(conn, "CVE-2021-44077", "zohocorp",
+                        "manageengine_servicedesk_plus",
+                        [("11.3", "11305", "", 0, "", 0, 0)])
+        _build_cve_rows(conn, "CVE-2021-44228", "apache", "log4j",
+                        [("2.14.1", "", "", 0, "", 0, 0)])
+        systems = operations.lookup_systems([
+            {"ref": "t",
+             "products": ["zohocorp:manageengine_servicedesk_plus",
+                          "apache:log4j"],
+             "version": "11305"},
+        ])
+        answer = service.lookup(
+            conn, systems, cvss_threshold=6.0, epss_threshold=0.2,
+            cvss_version=3,
+        )
+        sysans = answer["systems"][0]
+        assert [e["cve"] for e in sysans["affected"]] == ["CVE-2021-44077"]
+        assert [e["cve"] for e in sysans["maybe"]] == ["CVE-2021-44228"]
+        assert sysans["not_affected"] == 0
+    finally:
+        conn.close()
+
+
+def test_version_forms_do_not_change_with_another_numbering(tmp_path):
+    # a Windows build completed by the form is judged as the completed text,
+    # not turned into a maybe by the other-numbering rule
+    conn = store.connect_new(tmp_path / "build.db")
+    try:
+        _build_cve_rows(conn, "CVE-2024-00006", "microsoft", "windows_11_23h2",
+                        [("", "", "10.0.22631.2000", 1, "10.0.22631.4000", 0, 0)])
+        forms = {"microsoft:windows_11_23h2": {
+            "starts": ["10.0.22631."], "add": ["10.0."],
+            "example": "10.0.22631.3000", "where": "winver",
+        }}
+        systems = operations.lookup_systems([
+            {"ref": "t", "products": ["microsoft:windows_11_23h2"],
+             "version": "22631.3000"},
+        ])
+        answer = service.lookup(
+            conn, systems, cvss_threshold=6.0, epss_threshold=0.2,
+            cvss_version=3, version_forms=forms,
+        )
+        sysans = answer["systems"][0]
+        assert sysans["version_form"] == "ok"
+        assert sysans["version_used"] == "10.0.22631.3000"
+        assert [e["cve"] for e in sysans["affected"]] == ["CVE-2024-00006"]
+        assert sysans["maybe"] == []
+    finally:
+        conn.close()

@@ -477,6 +477,22 @@
       "affected": "1.9.4",
       "repaired": "1.9.5p2",
       "note": "sudo heap-based overflow (baron samedit); affected 1.8.2 through 1.8.32 and 1.9.0 through 1.9.5, fixed 1.9.5p2. NVD's CPE for sudo is sudo_project:sudo, which carries the rows (a separate sudo:sudo product holds only two older CVEs); the repaired 1.9.5p2 is recorded by update, so it answers maybe (update), never a clean no."
+    },
+    {
+      "cve": "CVE-2021-44077",
+      "name": "ServiceDesk Plus unauthenticated RCE",
+      "product": "zohocorp:manageengine_servicedesk_plus",
+      "affected": "11305",
+      "repaired": "11306",
+      "note": "The vendor says ServiceDesk Plus builds up to 11305 are affected by the unauthenticated RCE and 11306 repairs it. The data names the version 11.3 with the update 11305, a build number in another numbering than the version, so the build typed answers affected (the row's update is exactly it) and 11306, which the data does not name, answers maybe, never a wrong no."
+    },
+    {
+      "cve": "CVE-2021-40539",
+      "name": "ADSelfService Plus REST API authentication bypass",
+      "product": "zohocorp:manageengine_adselfservice_plus",
+      "affected": "6113",
+      "repaired": "6114",
+      "note": "The vendor says ADSelfService Plus builds up to 6113 are affected by the REST API authentication bypass and build 6114 repairs it. The data names the version 6.1 with the update 6113, a build number in another numbering than the version, so the build typed answers affected and 6114, which the data does not name, answers maybe, never a wrong no."
     }
   ]
 }

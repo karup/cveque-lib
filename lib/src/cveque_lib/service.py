@@ -478,8 +478,14 @@ def _repair_candidates(rows_by_cve, version):
             end = versions._text(row.get("end"))
             if end is None:
                 continue
-            if version is not None and versions._compare(end, version) != 1:
-                continue
+            if version is not None:
+                if versions._compare(end, version) != 1:
+                    continue
+                # a candidate in another numbering than the system's version
+                # is no candidate: a build number (10509) is not an update to
+                # a version (11.3); without a version nothing is skipped
+                if versions.other_numbering(end, version):
+                    continue
             if row.get("end_incl"):
                 inclusive.add(end)
             else:
@@ -494,14 +500,15 @@ def _exact_not_no_spans(cand, field, cache, precise=False):
     version in the `version` field) is not "no".
 
     The row is "no" at a candidate only when the candidate is comparable
-    with the field and is neither equal to it nor a whole-number beginning
-    or beginning of it; everywhere else - equal, a beginning, a beginning
-    of, or not comparable - the data cannot put the version outside, so the
-    row is not "no" (that is what `judge` answers). `precise` True is the
-    exception of `judge`: the CVE also names a more precise version in this
-    line, so a mere beginning is outside, a "no". The runs are cached per
-    field, because one product names the same exact version over and over
-    and the candidate list is fixed for one difference array."""
+    with the field and is neither equal to it, a whole-number beginning or
+    beginning of it, nor in another numbering with it; everywhere else -
+    equal, a beginning, a beginning of, in another numbering, or not
+    comparable - the data cannot put the version outside, so the row is not
+    "no" (that is what `judge` answers). `precise` True is the exception of
+    `judge`: the CVE also names a more precise version in this line, so a mere
+    beginning is outside, a "no". The runs are cached per field, because one
+    product names the same exact version over and over and the candidate list
+    is fixed for one difference array."""
     spans = cache.get((field, precise))
     if spans is not None:
         return spans
@@ -513,6 +520,7 @@ def _exact_not_no_spans(cand, field, cache, precise=False):
         not_no = (
             found is None
             or found == 0
+            or versions.other_numbering(cv, field)
             or (not precise and (
                 versions.begins_whole(cv, field)
                 or versions.begins_whole(field, cv)
@@ -677,6 +685,17 @@ def _answer_from(version, later_than, repairs, maybe, of):
         "maybe": maybe,
         "of": of,
     }
+
+
+def _advice_for_answer(advice):
+    """The update or near answer as the answer shows it: a copy with its
+    version cleaned of the CPE writing (`versions.answer_version`), so the
+    stored rows and the repair counts are not touched. None stays None."""
+    if advice is None:
+        return None
+    cleaned = dict(advice)
+    cleaned["version"] = versions.answer_version(advice.get("version"))
+    return cleaned
 
 
 def _better_candidate(rep, may, version, later_than, best):
@@ -943,14 +962,14 @@ def lookup(conn, systems, *, cvss_threshold, epss_threshold, cvss_version,
                     fixed_in, last_affected = None, judgement.last_affected
                 affected.append({
                     "cve": cve_id,
-                    "fixed_in": fixed_in,
-                    "last_affected": last_affected,
+                    "fixed_in": versions.answer_version(fixed_in),
+                    "last_affected": versions.answer_version(last_affected),
                 })
                 affected_ids.append(cve_id)
             elif judgement.verdict == versions.MAYBE:
                 maybe.append(
                     {"cve": cve_id, "why": judgement.why,
-                     "fixed_in": judgement.fixed_in}
+                     "fixed_in": versions.answer_version(judgement.fixed_in)}
                 )
             else:
                 not_affected += 1
@@ -1022,11 +1041,11 @@ def lookup(conn, systems, *, cvss_threshold, epss_threshold, cvss_version,
                 ],
                 "not_affected": not_affected,
                 "version_form": version_form,
-                "version_example": version_example,
+                "version_example": versions.answer_version(version_example),
                 "version_where": version_where,
                 "version_used": version_used,
-                "update": update,
-                "near": near,
+                "update": _advice_for_answer(update),
+                "near": _advice_for_answer(near),
                 "affected": affected,
                 "maybe": maybe,
             }

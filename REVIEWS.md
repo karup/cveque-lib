@@ -3,6 +3,91 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: task 56, a version in another numbering is a maybe, never a "no", 2026-12-22
+
+People type the number their product shows. ServiceDesk Plus shows the build
+`11305`; the data names versions like `11.3` with the update `11305`, or a
+range that ends at `10509`. Comparing `11305` with `11.3` called it newer and
+said "not affected" by a CVE being attacked (CVE-2021-44077; the vendor says
+builds up to 11305 are affected). This round adds the rule that two version
+texts in another numbering are a maybe, never a wrong "no", standing beside
+`begins_whole`; fixes three small faults in the same place (letter case, the
+version text an answer gives out, a leading `build` or `version` word); keeps
+the repair estimate an upper bound; and adds the two vendor cases to
+`known.json`. Self-review by the developer who wrote the code, from the three
+seats; every finding was checked against the code or run.
+
+### Product (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| High | The blocker: a build number in another numbering (11305 against the version 11.3 it is a build of) compared as newer and answered "not affected" by a CVE being attacked | Fixed. `versions.other_numbering` is true when the first numbers do not belong together (a small-numbered version of two numbers against a first number of 1000 or more, or one whole number of 1000 or more against such a version). It stands beside `begins_whole` in `_limit` and in the exact row of `judge`, so the answer is a maybe, never a wrong "no". ServiceDesk Plus 11305 now answers affected (the row's update is exactly it) and 11306 a maybe; ADSelfService Plus 6113 affected, 6114 a maybe. The two vendor cases are in `known.json` and pass: check-known "41 right, 15 maybe, 0 wrong" |
+| High | The advice for `11.3` could be "update to 10509", a build of 10.5 | Fixed. `_repair_candidates` drops a candidate in another numbering than the system's version; without a version nothing changes. Test: `test_repair_does_not_advise_a_build_number_for_a_version` |
+| Medium | A year numbering against an old small one (2023.1 typed, 0.77 in the data) must keep its "no"; years follow small numbers | Held. `other_numbering` is false for `2023.1` against `0.77`, in `judge` and in a range. Tests: `test_other_numbering_year_against_a_small_one_is_not`, `test_judge_year_numbering_against_a_small_one_stays_no` |
+| Medium | Letter case decided a comparison: `15.2(5)E` and `15.2(5)e` were a maybe and a yes | Fixed. `compare_versions` compares tokens in lower case, so they are the same version and both affected. Tests: `test_compare_versions_letter_case_does_not_decide`, `test_judge_exact_row_letter_case_does_not_decide` |
+| Low | A version text an answer gives out kept a trailing separator and the CPE backslashes | Fixed. `versions.answer_version` removes the backslashes and a dangling separator in `update`, `near`, `fixed_in`, `last_affected` and `version_example`, not in the stored rows, and comparing does not change by it. The parentheses of the notation stay, so `15.2(6)` is not cut. Test: `test_answer_version_cleans_the_text_for_the_answer` |
+| Low | Someone may paste `Build 11305` | Fixed. `normalize_version` removes a leading `build` or `version` word before a digit, like the leading `v`. `11.3 build 11305` is left alone and is a maybe, never a "no". Tests: `test_normalize_version_removes_a_leading_build_or_version`, `test_normalize_version_leaves_the_second_form_and_it_is_never_no` |
+| Low | The Windows and Exchange version forms must not change | Held. The form gate and the completion run before judging and are untouched; a completed Windows build is still judged as the completed text. Test: `test_version_forms_do_not_change_with_another_numbering`; the existing Exchange and Windows completion tests pass |
+| Info | The measurement on the real data: does "no" become "maybe" only where the numbering differs, and is the change under 1%? | Measured before and after over every product with 20 or more CVEs at up to 5 versions of its own rows; the numbers are in the Checks below |
+
+### Security (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| Info | No new input, log or error path | `other_numbering`, `answer_version` and the leading-word removal are pure functions over version text; they read nothing, write nothing and log nothing. No request body, CVE list, path or setting is logged or answered anywhere new |
+| Info | The change must not weaken a reassurance | It only turns a "no" into a "maybe" where the numbering differs, never the reverse, so it can only add caution; a version the data cannot place is shown, never hidden |
+| Info | `answer_version` must not change a comparison or a stored row | It is applied only where an answer is assembled (`service.lookup`), after the repair counts are made; the stored rows and `compare_versions` are untouched, and the texts it cleans compare the same (a separator is a separator already) |
+| Info | The checks and the measurement reach outside the machine? | No. They read the snapshot read-only and run the library's own lookup; no network, no plugin code |
+
+### Code (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| Medium | The quick count of repairs (`_exact_not_no_spans` and the range search) must stay an upper bound of the true repairs when a row or a candidate is in another numbering | The exact-row spans now read a candidate in another numbering as not "no", matching `judge`; the range search already left such a candidate outside its inside stretch, so it stays a subset. Proved by `test_the_estimate_stays_an_upper_bound_with_another_numbering`, which compares `_group_repairs` with `_rejudge` over made-up rows in both `later_than` values |
+| Low | `_limit` converts only a result of False, as the task says; a version inside a range in another numbering stays affected | Accepted and reported: the task fixes the wrong "no", and a false alarm is the acceptable direction; converting a True too would turn affected answers into maybes the task does not ask for |
+| Low | The judge update exception (the row's update is exactly the text typed) answers affected | It fires only inside the another-numbering branch and only when `version_update` equals the text; checked against the ServiceDesk Plus (11.3 update 11305) and ADSelfService Plus (6.1 update 6113) rows, where it is the vendor's own case. The other builds of the version stay a maybe |
+| Low | `answer_version` must not cut a version that ends in a parenthesis | The real snapshot holds 0 version texts ending in a separator and 5143 with backslashes, so the strip is scoped to `. _ + - ~` and the backslash; a version ending in `)` is a version, not a dangling separator |
+| Low | Lower-casing the compared tokens reaches the `_compare` cache and the candidate sort | Both read through `compare_versions`, so the order stays consistent; the recorded responses and the existing comparison tests are unchanged |
+| Low | The export cases (`cases.json`) record the raw judge and repair output, not the cleaned answer text | Considered and left: they are test cases for another implementation of the rules, and the task's field list is the lookup answer, which is cleaned; the export read-back and the recorded responses pass |
+| Medium | `docs/api-contract.md` is fixed by AGENTS.md, but the task asks for two sentences where `maybe` and `version` are explained | Added the two sentences as the task asks and flagged it here: the contract now says a version in another numbering is a maybe and a year numbering keeps its "no". No test pins the file; reported for the lead |
+
+### Checks
+
+- The suite: `.venv\Scripts\python -m pytest -q` -> "1129 passed, 1 warning"
+  (1106 before this round; the 23 new tests are the other-numbering rule, the
+  letter case, the leading build/version word, `answer_version` and the judge
+  table in `test_versions.py` (18), and the repair candidates, the update
+  advice, the estimate upper bound, several products in one system and the
+  version forms in `test_service.py` (5)). The recorded-response replay and
+  both boundary tests are in that run. No network in any test.
+- `python -m cveque_lib check-known`: "41 right, 15 maybe, 0 wrong, 1 NVD
+  differs, 1 known limit" (the two vendor cases added; the affected build of
+  each answers affected, the repaired build a maybe, as the task allows).
+- `python -m cveque_lib check-products`: "156 products, every cpe name
+  decided, are fine".
+- `python -m cveque_lib check-updates`: "499 lookups over 400 products: every
+  advised version really repairs what it counts, are fine".
+- The measurement, with a script of my own left out of the repo, before and
+  after on the real snapshot: for every product with 20 or more CVEs (4277
+  measured) at up to 5 versions of its own rows, through the public lookup.
+  Of 2,040,313 verdicts common to both runs, 11,531 changed (0.5652%, under
+  the 1% line). Every change is a caution added: no->maybe 11,528, where the
+  first numbers do not belong together, and no->affected 3, the typed build
+  the row's update names exactly; nothing moved the other way, so no version
+  lost a caution. The products with the most changes:
+  microsoft:sharepoint_server 1752, microsoft:windows_server_2016 1024,
+  microsoft:office 902, adobe:coldfusion 833, microsoft:windows_10 571,
+  cisco:ios 549, microsoft:excel 479, microsoft:office_online_server 366,
+  microsoft:word 313, discourse:discourse 267, trendmicro:apex_one 258,
+  cisco:nx-os 233, zzcms:zzcms 230, microsoft:outlook 222, nagios:nagios_xi
+  179, microsoft:works 163, octopus:octopus_server 137,
+  liferay:digital_experience_platform 127, symantec:norton_antivirus 125,
+  watchguard:fireware 97.
+
+### Maintainer check
+
+The whole source change was read, and the tests were run again: 1,129 passed. The check commands and the measurement were run by the developer and not repeated. The same rule is still missing in the browser modules of the page; until it is there the page keeps the old answer.
+
 ## Unreleased: the near could repair fewer than possible, 2026-12-22
 
 | Severity | Finding | Result |

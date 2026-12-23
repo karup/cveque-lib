@@ -24,6 +24,21 @@ _NO_VERSION = "-"
 # A leading v before a digit is how people write "1.25.3".
 _LEADING_V_RE = re.compile(r"^[vV](?=\d)")
 
+# A leading word "build" or "version" before a digit is the same kind of
+# prefix ("Build 11305", "version 1.2"); it is removed like the leading v.
+_LEADING_WORD_RE = re.compile(r"^(?:build|version)\s*(?=\d)", re.IGNORECASE)
+
+# A build number and a small-numbered version are two numberings; the line
+# between them sits at 1000 (a build such as 11305 is one whole number of
+# 1000 or more, a version such as 11.3 has a first number below 1000).
+_NUMBERING_LIMIT = 1000
+
+# A version text an answer gives out is cleaned of the CPE writing: the
+# backslashes and a separator the text ends in. The parentheses of the version
+# notation are kept (a text ending in `)` is a version, not a dangling
+# separator), so only `. _ + - ~` and the backslash are stripped at the end.
+_TRAILING_SEP_RE = re.compile(r"[._+\-~\\]+$")
+
 AFFECTED = "affected"
 MAYBE = "maybe"
 NO = "no"
@@ -80,7 +95,10 @@ def _classify(tok):
 
 
 def compare_versions(a, b):
-    """-1, 0 or 1, or None when the two texts cannot be compared safely."""
+    """-1, 0 or 1, or None when the two texts cannot be compared safely.
+
+    Letter case never decides: the tokens are compared in lower case, so
+    `15.2(5)E` and `15.2(5)e` are the same version."""
     if not isinstance(a, str) or not isinstance(b, str):
         return None
     a, b = a.strip(), b.strip()
@@ -88,8 +106,8 @@ def compare_versions(a, b):
         return None
     if a == b:
         return 0
-    ta = [t for t in _SEP.split(a) if t]
-    tb = [t for t in _SEP.split(b) if t]
+    ta = [t.lower() for t in _SEP.split(a) if t]
+    tb = [t.lower() for t in _SEP.split(b) if t]
     if not ta or not tb:
         return None
     n = max(len(ta), len(tb))
@@ -124,7 +142,8 @@ def compare_versions(a, b):
 def normalize_version(value):
     """The version text a user gave, or None.
 
-    Trimmed; an empty text is none; a leading v before a digit is removed.
+    Trimmed; an empty text is none; a leading v before a digit, and a leading
+    word "build" or "version" before a digit ("Build 11305"), are removed.
     Anything that is not text is none.
     """
     if not isinstance(value, str):
@@ -132,7 +151,9 @@ def normalize_version(value):
     text = value.strip()
     if not text:
         return None
-    return _LEADING_V_RE.sub("", text) or None
+    text = _LEADING_V_RE.sub("", text)
+    text = _LEADING_WORD_RE.sub("", text)
+    return text or None
 
 
 def version_form_fits(text, starts, add):
@@ -200,6 +221,75 @@ def begins_whole(prefix, whole):
     if not all(token.isdigit() for token in b):
         return False
     return a == b[:len(a)]
+
+
+def _leading_number(token):
+    """One token as a whole number, or None when it is not a whole number."""
+    if token.isdigit():
+        try:
+            return int(token)
+        except ValueError:
+            # more digits than int() takes; not a number we can place
+            return None
+    return None
+
+
+def _numbering(tokens):
+    """(the first number, the count of whole-number tokens) of a version's
+    tokens; the first number is the first token when that is a whole number,
+    else None."""
+    if not tokens:
+        return None, 0
+    count = sum(1 for token in tokens if token.isdigit())
+    return _leading_number(tokens[0]), count
+
+
+def other_numbering(text, limit):
+    """True when `text` and `limit` are in another numbering, so comparing
+    them says nothing about the version.
+
+    Two version texts are in another numbering when their first numbers do not
+    belong together. It is true when
+    - `text` has a first number below 1000 and at least two numbers (`11.3`,
+      `15.1.2`), and `limit` has a first number of 1000 or more (`10509`,
+      `2023.0.6`); or
+    - `text` is one whole number of 1000 or more (`11305`), and `limit` has a
+      first number below 1000 and at least two numbers.
+    A year numbering against an old small one (`2023.1` typed, `0.77` in the
+    data) is **not** in it: years follow small numbers, that "no" stays. A
+    build number typed against the version it is a build of is the case this
+    is for; the answer stays a maybe, never a wrong "no"."""
+    if not isinstance(text, str) or not isinstance(limit, str):
+        return False
+    t_tokens = _version_tokens(text)
+    l_tokens = _version_tokens(limit)
+    t_first, t_count = _numbering(t_tokens)
+    l_first, l_count = _numbering(l_tokens)
+    if t_first is None or l_first is None:
+        return False
+    # a small-numbered version against a numbering of 1000 or more
+    if (t_first < _NUMBERING_LIMIT and t_count >= 2
+            and l_first >= _NUMBERING_LIMIT):
+        return True
+    # one whole number of 1000 or more against a small-numbered version
+    if (len(t_tokens) == 1 and t_first >= _NUMBERING_LIMIT
+            and l_first < _NUMBERING_LIMIT and l_count >= 2):
+        return True
+    return False
+
+
+def answer_version(text):
+    """A version text as an answer shows it, not as the row stores it: no
+    backslashes of the CPE writing and no dangling separator it ends in.
+    `12.3.2.4465.` becomes `12.3.2.4465`; `15.2\\(6\\)e0a` becomes
+    `15.2(6)e0a`. The parentheses of the version notation stay, so a version
+    ending in `)` is not cut. Comparing is not changed by it (a separator is a
+    separator already), so this is only how the answer reads. Anything that is
+    not text is given back as it is."""
+    if not isinstance(text, str):
+        return text
+    text = text.replace("\\", "")
+    return _TRAILING_SEP_RE.sub("", text)
 
 
 def _named_more_precisely(field, precise_exact):
@@ -296,9 +386,11 @@ def _limit(text, bound, *, lower, past=False):
         result = found >= 0 if inclusive else found > 0
     else:
         result = found <= 0 if inclusive else found < 0
-    if result is False and begins_whole(text, value):
-        # the version is only the beginning of this bound and that is what
-        # puts it outside: the data cannot decide, so unknown (a maybe)
+    if result is False and (begins_whole(text, value)
+                            or other_numbering(text, value)):
+        # the version is outside only because it is a mere beginning of this
+        # bound or because it is in another numbering: the data cannot decide,
+        # so unknown (a maybe), never a wrong "no"
         return None
     return result
 
@@ -391,6 +483,12 @@ def judge(row, version, precise_exact=None, past=False):
                     False if _named_more_precisely(field, precise_exact)
                     else None
                 )
+            elif other_numbering(text, field):
+                # a version in another numbering is a maybe, never a wrong
+                # "no"; unless this row's update is exactly the text typed,
+                # which names the version and fits the update: affected
+                inside = True if (update is not None and text == update) \
+                    else None
             else:
                 inside = False
 

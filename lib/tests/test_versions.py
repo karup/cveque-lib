@@ -440,3 +440,189 @@ def test_just_past_a_version_lies_above_an_equal_limit():
     row = {"version": "", "start": "5.2", "start_incl": 0, "end": "6"}
     assert versions.judge(row, "5.2").verdict == versions.NO
     assert versions.judge(row, "5.2", past=True).verdict == versions.AFFECTED
+
+
+# ------------------------------------------------------------ other_numbering
+
+
+def test_other_numbering_build_and_version_both_ways():
+    # a build number and the version it is a build of are another numbering,
+    # in either order
+    assert versions.other_numbering("11305", "11.3")
+    assert versions.other_numbering("11.3", "11305")
+    assert versions.other_numbering("6113", "6.1")
+    assert versions.other_numbering("6.1", "6113")
+    assert versions.other_numbering("10509", "11.3")
+
+
+def test_other_numbering_small_version_against_a_big_limit():
+    # text a small-numbered version, limit a first number of 1000 or more
+    assert versions.other_numbering("11.3", "10509")
+    assert versions.other_numbering("15.1.2", "2023.0.6")
+
+
+def test_other_numbering_year_against_a_small_one_is_not():
+    # a year numbering against an old small one is not in it: that "no" stays
+    assert not versions.other_numbering("2023.1", "0.77")
+    assert not versions.other_numbering("2023.0.6", "0.77")
+
+
+def test_other_numbering_same_numbering_is_not():
+    assert not versions.other_numbering("11.3", "11.4")
+    assert not versions.other_numbering("11305", "11306")
+    assert not versions.other_numbering("11305", "2023.0.6")
+    assert not versions.other_numbering("1.2", "1.3")
+    assert not versions.other_numbering("11.3", "11.3.1")
+
+
+def test_other_numbering_needs_two_first_numbers():
+    # not text, no first number, or a single number on one side: never in it
+    assert not versions.other_numbering(None, "11.3")
+    assert not versions.other_numbering("11.3", None)
+    assert not versions.other_numbering("", "11.3")
+    assert not versions.other_numbering("rc1.2", "11.3")  # no first number
+    assert not versions.other_numbering("11305", "9")  # limit one number
+
+
+def test_other_numbering_a_single_big_number_needs_a_two_number_limit():
+    # one whole number of 1000 or more against a lone major is not in it
+    assert not versions.other_numbering("11305", "11")
+
+
+# ------------------------------------------------- letter case never decides
+
+
+def test_compare_versions_letter_case_does_not_decide():
+    assert versions.compare_versions("15.2(5)E", "15.2(5)e") == 0
+    assert versions.compare_versions("15.2(5)e", "15.2(5)E") == 0
+    assert versions.compare_versions("1.0-RC1", "1.0-rc1") == 0
+    # different letters still order, and case still does not decide it
+    assert versions.compare_versions("1.1.1k", "1.1.1l") == -1
+    assert versions.compare_versions("1.1.1K", "1.1.1L") == -1
+
+
+def test_judge_exact_row_letter_case_does_not_decide():
+    # the same version written with a capital or a small letter is affected
+    assert versions.judge(row(version="15.2(5)E"), "15.2(5)e") == (
+        versions.AFFECTED, None, None, None
+    )
+    assert versions.judge(row(version="15.2(5)e"), "15.2(5)E") == (
+        versions.AFFECTED, None, None, None
+    )
+
+
+# ------------------------------------------------- the leading build/version
+
+
+def test_normalize_version_removes_a_leading_build_or_version():
+    assert versions.normalize_version("Build 11305") == "11305"
+    assert versions.normalize_version("build 11305") == "11305"
+    assert versions.normalize_version("BUILD 11305") == "11305"
+    assert versions.normalize_version("version 1.2") == "1.2"
+    assert versions.normalize_version("VERSION 2.0") == "2.0"
+    assert versions.normalize_version("build11305") == "11305"
+    # a word with no digit after it is left alone, like a lone v
+    assert versions.normalize_version("build") == "build"
+    assert versions.normalize_version("version") == "version"
+
+
+def test_normalize_version_leaves_the_second_form_and_it_is_never_no():
+    # "11.3 build 11305" is left alone; it cannot be compared, so it is a
+    # maybe, never a "no"
+    assert versions.normalize_version("11.3 build 11305") == "11.3 build 11305"
+    assert versions.judge(row(version="11.3"), "11.3 build 11305").verdict \
+        == versions.MAYBE
+    assert versions.judge(row(version="11.3", version_update="11305"),
+                          "11.3 build 11305").verdict != versions.NO
+
+
+# ------------------------------------------------------------ answer_version
+
+
+def test_answer_version_cleans_the_text_for_the_answer():
+    assert versions.answer_version("12.3.2.4465.") == "12.3.2.4465"
+    assert versions.answer_version("15.2\\(6\\)e0a") == "15.2(6)e0a"
+    assert versions.answer_version("15.2(6)") == "15.2(6)"  # parens stay
+    assert versions.answer_version("1.2.3") == "1.2.3"
+    assert versions.answer_version("12.3._") == "12.3"
+    assert versions.answer_version(None) is None
+    assert versions.answer_version(7) == 7
+
+
+# ------------------------------------------------- judge with another numbering
+
+
+def test_judge_exact_row_build_number_is_a_maybe():
+    # a build number against the version it is a build of: a maybe, never a
+    # wrong "no"
+    assert versions.judge(row(version="11.3"), "11305").verdict \
+        == versions.MAYBE
+    assert versions.judge(row(version="11.3"), "11306").verdict \
+        == versions.MAYBE
+
+
+def test_judge_exact_row_update_matching_the_text_is_affected():
+    # the row's update is exactly the text typed: the version is the one named
+    assert versions.judge(
+        row(version="11.3", version_update="11305"), "11305"
+    ) == (versions.AFFECTED, None, None, None)
+    # the other build of the same version is still only a maybe
+    assert versions.judge(
+        row(version="11.3", version_update="11305"), "11304"
+    ).verdict == versions.MAYBE
+
+
+def test_best_of_build_not_among_the_named_updates_is_a_maybe():
+    # the CVE names the builds 6100, 6101, 6106 and 6113 of the version 6.1;
+    # the build typed (6114) is not among them, so every row is a maybe and
+    # the best of them is a maybe, never a "no"
+    judgements = [
+        versions.judge(row(version="6.1", version_update=str(b)), "6114")
+        for b in (6100, 6101, 6106, 6113)
+    ]
+    assert all(j.verdict == versions.MAYBE for j in judgements)
+    assert versions.best_of(judgements)[0] == versions.MAYBE
+    # the build the row names is the one named: affected
+    assert versions.judge(
+        row(version="6.1", version_update="6113"), "6113"
+    ).verdict == versions.AFFECTED
+
+
+def test_judge_exact_row_same_numbering_still_says_no():
+    # in the same numbering a differing version is still outside
+    assert versions.judge(row(version="11.3"), "11.4").verdict == versions.NO
+    assert versions.judge(row(version="11305"), "11306").verdict \
+        == versions.NO
+
+
+def test_judge_year_numbering_against_a_small_one_stays_no():
+    # a year version above an old small one is a real "no", not a maybe
+    assert versions.judge(row(version="0.77"), "2023.1").verdict == versions.NO
+    assert versions.judge(
+        row(start="0.77", start_incl=1, end="1.0", end_incl=0), "2023.1"
+    ).verdict == versions.NO
+
+
+def test_judge_range_another_numbering_is_a_maybe():
+    # one side: a version below a start that is a build number
+    assert versions.judge(row(start="11305", start_incl=1), "11.3").verdict \
+        == versions.MAYBE
+    # one side: a build number above an end that is a version, exclusive
+    assert versions.judge(row(end="11.3", end_incl=0), "11305").verdict \
+        == versions.MAYBE
+    # both sides, exclusive end
+    assert versions.judge(
+        row(start="1.0", start_incl=1, end="11.3", end_incl=0), "11305"
+    ).verdict == versions.MAYBE
+    # both sides, inclusive end
+    assert versions.judge(
+        row(start="1.0", start_incl=1, end="11.3", end_incl=1), "11305"
+    ).verdict == versions.MAYBE
+
+
+def test_judge_no_version_is_unchanged_by_another_numbering():
+    # without a version the rows answer as they always did
+    assert versions.judge(row(version="11.3"), None) \
+        == (versions.MAYBE, versions.WHY_VERSION, None, None)
+    assert versions.judge(row(start="1.0", start_incl=1, end="2.0"), None) \
+        == (versions.MAYBE, versions.WHY_VERSION, None, None)

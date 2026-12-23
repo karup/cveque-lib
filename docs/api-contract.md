@@ -142,7 +142,9 @@ A `v` before a digit is removed; an empty version means null. Response:
 `results` has every CVE named in `systems` once, with the content `/score` gives.
 `maybe` means the data cannot decide: `platform`, only together with other software; `update`, only a certain update or
 release candidate; `version`, no version was given, the versions cannot be compared, or one version is only the beginning
-of the other (a row that names `8.0` against `8.0.2` is a maybe, never a "no"). Show these, never hide them.
+of the other (a row that names `8.0` against `8.0.2` is a maybe, never a "no"). A version in another numbering is a maybe too: a build
+number such as `11305` cannot be ordered against the version `11.3` it is a build of, so it is never a wrong "no". A year numbering such as
+`2023.1` against an old `0.77` is not in this, and that "no" stays. Show these, never hide them.
 `fixed_in` is the first version outside the range that matched, null when the data does not name one. `last_affected` is the
 last version the range names when it ends inclusively, null otherwise. An entry carries only one of the two, the bound of
 the range that matched it; the two are never both set, so nothing counts an entry in both a fix and a last reach.
