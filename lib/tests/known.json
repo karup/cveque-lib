@@ -493,6 +493,30 @@
       "affected": "6113",
       "repaired": "6114",
       "note": "The vendor says ADSelfService Plus builds up to 6113 are affected by the REST API authentication bypass and build 6114 repairs it. The data names the version 6.1 with the update 6113, a build number in another numbering than the version, so the build typed answers affected and 6114, which the data does not name, answers maybe, never a wrong no."
+    },
+    {
+      "cve": "CVE-2021-3156",
+      "name": "sudo baron samedit, asked under the old name",
+      "product": "todd_miller:sudo",
+      "affected": "1.8.31",
+      "repaired": "1.9.5p2",
+      "note": "The sudo heap overflow (baron samedit). The vendor says sudo 1.8.2 through 1.8.32 and 1.9.0 through 1.9.5 are affected and 1.9.5p2 fixes it. Asked under the older name todd_miller:sudo, the first hit of the search, which the data joins to sudo_project:sudo where the rows stand, the affected 1.8.31 is found; the repaired 1.9.5p2 is recorded by update, so it answers maybe (update), never a clean no."
+    },
+    {
+      "cve": "CVE-2023-38545",
+      "name": "curl heap overflow in URL suffix handling",
+      "product": "haxx:curl",
+      "affected": "8.3.0",
+      "repaired": "8.4.0",
+      "note": "The vendor says curl 8.3.0 is affected by the heap overflow in URL suffix handling and 8.4.0 fixes it. The rows stand under haxx:libcurl, which the data joins to haxx:curl, so the affected 8.3.0 is found under haxx:curl and the repaired 8.4.0 is clear of it."
+    },
+    {
+      "cve": "CVE-2024-9680",
+      "name": "Firefox ESR use-after-free in the URL bar",
+      "product": "mozilla:firefox_esr",
+      "affected": "128.3.0",
+      "repaired": "128.3.1",
+      "note": "Mozilla says Firefox ESR 128.3.0 is affected by the use-after-free in the URL bar and 128.3.1 fixes it. The rows stand under mozilla:firefox, which the data joins one way (see) to mozilla:firefox_esr, so the affected 128.3.0 is found as a maybe (the see cap, reason version) and the repaired 128.3.1 is gone."
     }
   ]
 }

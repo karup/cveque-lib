@@ -130,6 +130,39 @@ is decided when a product covers it, when a `cpe_not` or the file-wide
 similar name and every name in the two lists is decided. The snapshot is
 read read-only; no network.
 
+## One product under several names: joined.json
+
+NVD spreads one product over several names: an old vendor name, a typing
+mistake, a sold company. `joined.json` says which names are one product, so
+a person who picks the first hit of the search still gets the CVEs:
+
+    {"version": 1, "joined": [
+      {"id": "sudo_project:sudo", "same": ["todd_miller:sudo", "sudo:sudo"]},
+      {"id": "mozilla:firefox_esr", "see": ["mozilla:firefox"]}]}
+
+- `same`: other names of the very same product, with the same version
+  numbers. It works in both directions: a lookup of any name judges the
+  whole group, and a search gives the group as one hit (the group id, with
+  `also` the other names and `cves` the number of different CVEs of the
+  whole group).
+- `see`: a near relative whose CVEs may apply. It works one way only, from
+  the `id` to those named; the relative's rows can never say more than a
+  maybe (reason `version`), never an affected, and a "no" of one counts
+  nothing. A CVE that names its repair in the version's own line (the same
+  first number) at or below the version counts nothing either: Firefox ESR
+  140.12.0 and a CVE repaired in 140.12.0 and in 152.0.
+
+A product stands in at most one `same` group; there are no chains and no
+wildcards. The checker refuses a name that is not one exact `vendor:product`
+id, an id used twice, a product in two `same` groups or a `see` that points
+at itself or at another `see`.
+
+The lookup widens a system's products by their group before it judges
+anything; the 40-product limit still counts the products asked for. The
+exported environment file carries `joined` with the `cves` of each group, so
+a page without a server can do the same; `GET /environment` itself does not
+carry it.
+
 ## Tags
 
 A tag is what a person types into the search box or how a team groups things:

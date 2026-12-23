@@ -4,8 +4,9 @@ The shipped files live next to this module, in ``environment/``: the CISA
 decision table (``decision.json``), the entities, products and weakness
 groups (``entities.json``), the file parsers (``parsers/*.json``), the
 kinds and jobs a product or package can be (``places.json``), the plain
-words a weakness allows (``does.json``) and the layouts of the first page
-(``layouts.json``).
+words a weakness allows (``does.json``), the layouts of the first page
+(``layouts.json``) and the products that are one product under several
+names in the data (``joined.json``).
 
 ``load_environment()`` reads and checks them once at start; a mistake in a
 shipped file stops the start with a clear message. ``check(data)`` holds
@@ -152,6 +153,7 @@ def read_files(folder):
     if layouts is not None and not isinstance(layouts, list):
         problems.append("layouts.json: must be a JSON list")
         layouts = None
+    joined = _read_object(folder / "joined.json", problems)
     parsers = []
     parsers_dir = folder / "parsers"
     if parsers_dir.is_dir():
@@ -171,6 +173,7 @@ def read_files(folder):
         "places": places,
         "does": does,
         "layouts": layouts,
+        "joined": joined,
     }
     return data, problems
 
@@ -206,6 +209,7 @@ def check(data):
     _check_layouts(
         data.get("layouts"), kind_ids, job_ids, entity_ids, problems
     )
+    _check_joined(data.get("joined"), problems)
     return problems
 
 
@@ -432,6 +436,106 @@ def _check_not_offered(not_offered, problems):
             problems.append(
                 f"{label}: {name!r} needs a reason, up to 140 characters"
             )
+
+
+# A joined id: one vendor:product name, the form the snapshot's products use.
+# Product ids may hold "+", ".", "-" and digits (notepad++, webkitgtk+,
+# 7-zip), so this is looser than a cpe and only rules out wildcards.
+def _joined_id(value):
+    """Whether `value` is one exact vendor:product name, never a wildcard."""
+    if not isinstance(value, str) or not value:
+        return False
+    if "*" in value or "?" in value:
+        return False
+    vendor, sep, product = value.partition(":")
+    return bool(sep) and bool(vendor) and bool(product) and ":" not in product
+
+
+def _check_joined(joined, problems):
+    """joined.json: version 1 and a list of groups; every group has an id
+    and exactly one of `same` or `see`; the names are exact vendor:product
+    ids; an id is used once; a product stands in at most one `same` group;
+    a `see` never points at itself or at another `see` id (no chains)."""
+    joined = _dict_of(joined)
+    if not joined:
+        return
+    version = joined.get("version")
+    if not isinstance(version, int) or isinstance(version, bool) or version != 1:
+        problems.append("joined.json: version must be 1")
+        return
+    groups = joined.get("joined")
+    if not isinstance(groups, list):
+        problems.append("joined.json: joined must be a list")
+        return
+    seen_ids = set()
+    in_same = set()
+    # every `see` id first, so a target that is another see id is caught no
+    # matter which group comes first in the file
+    see_ids = {
+        _dict_of(group).get("id")
+        for group in groups
+        if "see" in _dict_of(group)
+    }
+    for index, group in enumerate(groups):
+        label = f"joined group {index}"
+        group = _dict_of(group)
+        unknown = set(group) - {"id", "same", "see"}
+        if unknown:
+            problems.append(f"{label}: unknown field {sorted(unknown)}")
+        gid = group.get("id")
+        if not _joined_id(gid):
+            problems.append(f"{label}: id must be one vendor:product name")
+            continue
+        if gid in seen_ids:
+            problems.append(f"{label}: id {gid} is used twice")
+        seen_ids.add(gid)
+        has_same = "same" in group
+        has_see = "see" in group
+        if has_same == has_see:
+            problems.append(f"{label}: must have same or see, not both")
+            continue
+        if has_same:
+            _check_joined_same(group, gid, label, in_same, problems)
+        else:
+            _check_joined_see(group, gid, label, see_ids, problems)
+
+
+def _check_joined_same(group, gid, label, in_same, problems):
+    """One `same` group: a non-empty list of other names, none of them the
+    id, none standing in another `same` group."""
+    members = group.get("same")
+    if not isinstance(members, list) or not members:
+        problems.append(f"{label}: same must be a non-empty list")
+        return
+    for name in members:
+        if not _joined_id(name):
+            problems.append(
+                f"{label}: same name {name!r} is not one vendor:product name"
+            )
+        elif name == gid:
+            problems.append(f"{label}: the id {gid} is in its own same list")
+    for name in [gid] + [m for m in members if isinstance(m, str)]:
+        if name in in_same:
+            problems.append(f"{label}: {name} stands in two same groups")
+        in_same.add(name)
+
+
+def _check_joined_see(group, gid, label, see_ids, problems):
+    """One `see` group: a non-empty list of near relatives, never the id
+    itself and never another `see` id (that would chain)."""
+    targets = group.get("see")
+    if not isinstance(targets, list) or not targets:
+        problems.append(f"{label}: see must be a non-empty list")
+        return
+    for name in targets:
+        if not _joined_id(name):
+            problems.append(
+                f"{label}: see name {name!r} is not one vendor:product name"
+            )
+        elif name == gid:
+            problems.append(f"{label}: the see target is the id {gid}")
+        elif name in see_ids:
+            problems.append(f"{label}: the see target {name} chains")
 
 
 def _check_entities(entities, products, weakness_groups, problems):
@@ -1120,6 +1224,50 @@ def version_forms(data):
             if isinstance(cpe, str) and cpe and cpe not in out:
                 out[cpe] = versions
     return out
+
+
+def joined_maps(data):
+    """The joined groups as the maps the lookup and the search use:
+
+    - ``same_of``: {product id: its group id} for every name of a ``same``
+      group, the group id included, so any asked name widens to the group;
+    - ``members``: {group id: every name of the group, the id first};
+    - ``see_of``: {see id: its targets}, one way, from the id only;
+    - ``names``: every id named anywhere in the file, so an asked id the
+      group knows is never an ``unknown_product`` even without a snapshot.
+
+    Only well-formed groups count; ``check`` has already refused the rest."""
+    groups = _list_of(_dict_of((data or {}).get("joined")).get("joined"))
+    same_of = {}
+    members = {}
+    see_of = {}
+    names = set()
+    for group in groups:
+        group = _dict_of(group)
+        gid = group.get("id")
+        if not isinstance(gid, str) or not gid:
+            continue
+        names.add(gid)
+        if isinstance(group.get("same"), list):
+            all_names = [gid]
+            for name in group["same"]:
+                if isinstance(name, str) and name:
+                    all_names.append(name)
+                    names.add(name)
+            members[gid] = all_names
+            for name in all_names:
+                same_of[name] = gid
+        if isinstance(group.get("see"), list):
+            targets = [n for n in group["see"] if isinstance(n, str) and n]
+            see_of[gid] = targets
+            for name in targets:
+                names.add(name)
+    return {
+        "same_of": same_of,
+        "members": members,
+        "see_of": see_of,
+        "names": names,
+    }
 
 
 # --------------------------------------------------------------- the version

@@ -9,6 +9,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Task 58: one product under several names. A new `environment/joined.json`
+  says which NVD names are one product: `same` (the very same product, working
+  both ways) and `see` (a near relative, one way from the id, its rows capped
+  at a maybe, never an affected). The lookup widens a system's products by
+  their group before it judges anything, the verdicts, counts, version forms,
+  update and near included; a search gives the names of one `same` group as one
+  hit, the group id with `also` the other names and `cves` the number of
+  different CVEs of the whole group; the exported environment file carries
+  `joined` with the CVEs of each group, so a page without a server can do the
+  same. `GET /environment` is unchanged. A CVE under two names is one CVE and
+  the 40-product limit counts the products asked for.
+- Task 58: a web page behind a firewall is still reachable. The `answers_web`
+  trait is added to the roles whose products answer on the web themselves
+  (build, vpn, shop, files, registry, ai, search, hyper, signin, manage), so a
+  firewall that lets only web traffic through no longer holds a flaw back for
+  them.
+- Task 58: a CVE NVD's record marks as exploited (its CISA fields) that CISA's
+  own file does not list is added to the KEV table, with `added`, `due` and
+  `name` from NVD and no word on ransomware; CISA's file wins where both have
+  the CVE. The refresh log says how many came this way and `GET /meta` carries
+  `kev_count`, the number of the KEV table.
 - The update advice holds what it says. "Later than X" is judged at the next
   real version the data names too; the advice walks on to the newest version of
   its line that still repairs as much, and leaves the line when that version has

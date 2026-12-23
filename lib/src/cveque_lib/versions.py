@@ -223,6 +223,21 @@ def begins_whole(prefix, whole):
     return a == b[:len(a)]
 
 
+def fixed_in_line(version, row):
+    """True when this row names a repaired version (an exclusive end) in the
+    line of `version`'s first number, and `version` is at it or above it.
+    Firefox ESR 140.12.0 against a CVE "before 140.12.0 and from 141 before
+    152.0": the ESR line has its repair, whatever the other lines say. Used
+    for the near relatives (`see`) of a joined product only."""
+    end = _text(row.get("end"))
+    if end is None or row.get("end_incl") or not isinstance(version, str):
+        return False
+    a, b = _version_tokens(version), _version_tokens(end)
+    if not a or not b or a[0] != b[0] or not a[0].isdigit():
+        return False
+    return _compare(version, end) in (0, 1)
+
+
 def _leading_number(token):
     """One token as a whole number, or None when it is not a whole number."""
     if token.isdigit():

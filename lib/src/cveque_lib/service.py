@@ -451,6 +451,64 @@ def _judge_system(conn, nums, version, forms_by_number=None):
     return best
 
 
+def _widen_products(product_ids, same_of, members_of, see_of):
+    """(normal ids, see ids) for one system's asked products, widened by
+    their joined group.
+
+    `normal` is judged as it is: an asked product that stands in a `same`
+    group brings in every name of that group (both ways). `see` is the
+    targets of the asked products that are a `see` id (one way, from the id
+    only); a target that is also judged normally is not capped. The order
+    of the asked products is kept, so the first plan of two systems that
+    name the same products is the same."""
+    normal = []
+    see = []
+    seen_normal = set()
+    seen_see = set()
+    for product_id in product_ids:
+        group = same_of.get(product_id)
+        names = members_of.get(group, [product_id]) if group else [product_id]
+        for name in names:
+            if name not in seen_normal:
+                seen_normal.add(name)
+                normal.append(name)
+        for name in see_of.get(product_id, []):
+            if name not in seen_see and name not in seen_normal:
+                seen_see.add(name)
+                see.append(name)
+    return normal, see
+
+
+def _judge_widened(conn, normal_nums, see_nums, version, forms_by_number):
+    """The judgements of one system's widened products.
+
+    The normal products are judged as they are. The `see` products are
+    judged apart and then capped: a "no" counts nothing, anything else is a
+    maybe with reason version, never an affected. A capped see judgement
+    fills in only a CVE the normal products do not name; where the normal
+    products say something, that wins, a "no" included. A CVE that names its
+    repair in the version's own line, at or below the version, counts
+    nothing either (`versions.fixed_in_line`)."""
+    best = _judge_system(conn, normal_nums, version, forms_by_number)
+    if not see_nums:
+        return best
+    see_best = _judge_system(conn, see_nums, version, forms_by_number)
+    repaired = {
+        row["cve"] for row in store.iter_affects(conn, see_nums)
+        if versions.fixed_in_line(version, row)
+    }
+    for cve_id, judgement in see_best.items():
+        if judgement.verdict == versions.NO or cve_id in repaired:
+            continue  # a see "no" counts nothing
+        if cve_id in best:
+            continue  # the normal verdict wins, a "no" included
+        best[cve_id] = versions.Judgement(
+            versions.MAYBE, versions.WHY_VERSION,
+            judgement.fixed_in, judgement.last_affected,
+        )
+    return best
+
+
 def _version_order(a, b):
     """-1, 0 or 1 ordering two candidate versions semantically, so the
     sorted candidate list and the binary searches that read it agree. Two
@@ -1308,7 +1366,8 @@ def _repair_from_rows(rows_by_cve, of, version, all_rows=None,
 
 
 def lookup(conn, systems, *, cvss_threshold, epss_threshold, cvss_version,
-           metrics=None, facts=False, plugins=None, version_forms=None):
+           metrics=None, facts=False, plugins=None, version_forms=None,
+           joined=None):
     """The whole POST /lookup answer; `systems` is validated already.
 
     Each system is a dict with ref, products and a version (None when the
@@ -1324,15 +1383,37 @@ def lookup(conn, systems, *, cvss_threshold, epss_threshold, cvss_version,
     "no", and the system reports `version_form` "unknown". A version a
     form completes (an `add` text put in front of it) is judged, and the
     update advised, as the completed text, which the system reports as
-    `version_used` (null when it is the same as given)."""
-    wanted = []
-    seen = set()
+    `version_used` (null when it is the same as given). `joined` is the
+    groups of `environment.joined_maps`: a `same` group widens a system's
+    products to its other names (both ways, judged as they are), a `see`
+    adds its targets one way from the id only, capped at a maybe (reason
+    version), never a "no", and a "no" of one counts nothing."""
+    # The products of a system are widened by their joined group before
+    # anything is judged: a `same` group brings its other names in (both
+    # ways, judged as they are), a `see` adds its targets one way from the
+    # id, judged apart and capped. The limit of 40 products counts the ones
+    # asked for, which operations.lookup_systems already checked.
+    same_of = joined.get("same_of", {}) if joined else {}
+    members_of = joined.get("members", {}) if joined else {}
+    see_of = joined.get("see_of", {}) if joined else {}
+    joined_names = joined.get("names", set()) if joined else set()
+    widened = []
+    all_ids = []
+    seen_id = set()
     for system in systems:
-        for product_id in system["products"]:
-            if product_id not in seen:
-                seen.add(product_id)
-                wanted.append(product_id)
-    numbers = store.lookup_product_numbers(conn, wanted)
+        normal, see = _widen_products(
+            system["products"], same_of, members_of, see_of
+        )
+        widened.append((normal, see))
+        for name in normal:
+            if name not in seen_id:
+                seen_id.add(name)
+                all_ids.append(name)
+        for name in see:
+            if name not in seen_id:
+                seen_id.add(name)
+                all_ids.append(name)
+    numbers = store.lookup_product_numbers(conn, all_ids)
     row_counts = store.product_row_counts(conn, numbers.values())
 
     # The version forms of the products this request names, by product
@@ -1345,17 +1426,18 @@ def lookup(conn, systems, *, cvss_threshold, epss_threshold, cvss_version,
         if isinstance(field, dict) and field:
             forms_by_number[number] = field
 
-    # Every system reduced to the product numbers it knows and its version.
-    # The same products with the same version are judged once, whatever
-    # many systems name them.
+    # Every system reduced to the product numbers it judges: the normal ones
+    # and the `see` ones (capped), with its version. The same plans with the
+    # same version are judged once, whatever many systems name them.
     keys = []
-    for system in systems:
-        nums = []
-        for product_id in system["products"]:
-            number = numbers.get(product_id)
-            if number is not None:
-                nums.append(number)
-        keys.append((tuple(sorted(nums)), system["version"]))
+    for (normal, see), system in zip(widened, systems):
+        normal_nums = tuple(sorted(
+            numbers[name] for name in normal if name in numbers
+        ))
+        see_nums = tuple(sorted(
+            numbers[name] for name in see if name in numbers
+        ))
+        keys.append((normal_nums, see_nums, system["version"]))
 
     # The work of the whole request is bounded before a row is judged:
     # the rows of every distinct plan, counted from the number of rows
@@ -1366,7 +1448,8 @@ def lookup(conn, systems, *, cvss_threshold, epss_threshold, cvss_version,
         if key in counted:
             continue
         counted.add(key)
-        rows_total += sum(row_counts.get(number, 0) for number in key[0])
+        nums = set(key[0]) | set(key[1])
+        rows_total += sum(row_counts.get(number, 0) for number in nums)
     if rows_total > MAX_LOOKUP_ROWS:
         raise TooManyRows(f"{rows_total} rows")
 
@@ -1376,7 +1459,9 @@ def lookup(conn, systems, *, cvss_threshold, epss_threshold, cvss_version,
     for key in keys:
         best = judged.get(key)
         if best is None:
-            best = _judge_system(conn, key[0], key[1], forms_by_number)
+            best = _judge_widened(
+                conn, key[0], key[1], key[2], forms_by_number
+            )
             judged[key] = best
         per_system.append(best)
         for cve_id, judgement in best.items():
@@ -1425,12 +1510,8 @@ def lookup(conn, systems, *, cvss_threshold, epss_threshold, cvss_version,
 
     answers = []
     repair_cache = {}
-    for system, best in zip(systems, per_system):
-        sys_nums = []
-        for product_id in system["products"]:
-            number = numbers.get(product_id)
-            if number is not None:
-                sys_nums.append(number)
+    for (normal, _see), system, best in zip(widened, systems, per_system):
+        sys_nums = [numbers[name] for name in normal if name in numbers]
         affected = []
         maybe = []
         not_affected = 0
@@ -1472,7 +1553,7 @@ def lookup(conn, systems, *, cvss_threshold, epss_threshold, cvss_version,
         version_example = None
         version_where = None
         completions = set()
-        for product_id in system["products"]:
+        for product_id in normal:
             if product_id not in numbers:
                 continue
             field = version_forms.get(product_id)
@@ -1527,6 +1608,7 @@ def lookup(conn, systems, *, cvss_threshold, epss_threshold, cvss_version,
                     product_id
                     for product_id in system["products"]
                     if product_id not in numbers
+                    and product_id not in joined_names
                 ],
                 "not_affected": not_affected,
                 "version_form": version_form,

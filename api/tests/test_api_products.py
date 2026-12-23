@@ -107,9 +107,12 @@ def data_dir(tmp_path):
     add_cve(conn, "CVE-2024-0008", score=9.0)
     add_row(conn, numbers, "CVE-2024-0008", "f5:nginx", version="*")
 
-    # a second vendor with the same product name
+    # a second vendor with the same product name, deliberately NOT in any
+    # joined group, so the lookup and search mechanics below are judged one
+    # product at a time; the joined f5:nginx/nginx:nginx pair is tested on
+    # its own (lib/tests/test_service.py) and by the recorded responses
     add_cve(conn, "CVE-2025-99999")
-    add_row(conn, numbers, "CVE-2025-99999", "nginx:nginx", version="*")
+    add_row(conn, numbers, "CVE-2025-99999", "globex:nginx", version="*")
 
     # apache:log4j
     add_cve(conn, "CVE-2021-44228", score=10.0, vendor="apache", product="log4j")
@@ -181,19 +184,22 @@ def test_products_finds_by_name_and_orders(client):
     assert set(body) == {"products"}
     # the product starting with q first, most CVEs first, then the rest
     assert [entry["id"] for entry in body["products"]] == [
-        "f5:nginx", "nginx:nginx", "acme:xngin"
+        "f5:nginx", "globex:nginx", "acme:xngin"
     ]
     first = body["products"][0]
-    assert set(first) == {"id", "vendor", "product", "cves"}
+    # f5:nginx stands in a joined group with nginx:nginx, so the hit is the
+    # group with its other names; nginx:nginx is not in this small snapshot,
+    # so the group's CVEs are f5:nginx's alone
+    assert set(first) == {"id", "vendor", "product", "cves", "also"}
     assert first == {"id": "f5:nginx", "vendor": "f5", "product": "nginx",
-                     "cves": 7}
+                     "cves": 7, "also": ["nginx:nginx", "f5:nginx_open_source"]}
 
 
 def test_products_exact_product_name_comes_first(client):
     response = client.get("/api/v1/products", params={"q": "nginx"})
     ids = [entry["id"] for entry in response.json()["products"]]
     # both are an exact product name; acme:xngin is not in the answer at all
-    assert ids == ["f5:nginx", "nginx:nginx"]
+    assert ids == ["f5:nginx", "globex:nginx"]
 
 
 def test_products_matches_the_vendor_too(client):
@@ -311,7 +317,7 @@ def test_products_without_the_product_tables(tmp_path):
 
 def test_lookup_answers_every_row(client):
     response = lookup(client, [
-        {"ref": "t1", "products": ["f5:nginx", "nginx:nginx"], "version": "1.25.3"},
+        {"ref": "t1", "products": ["f5:nginx", "globex:nginx"], "version": "1.25.3"},
     ])
     assert response.status_code == 200
     body = response.json()
@@ -334,7 +340,7 @@ def test_lookup_answers_every_row(client):
     assert system["not_affected"] == 1  # CVE-2016-7798 names another version
     # only CVE-2025-23419 names a fix, so updating to it repairs 1 of 4;
     # three CVEs of these products affect 1.26.3 itself (the two "*" rows
-    # and the nginx:nginx one), two of them urgent at the default options
+    # and the globex:nginx one), two of them urgent at the default options
     assert system["update"] == {
         "version": "1.26.3", "later_than": False, "repairs": 1,
         "maybe": 0, "of": 4, "own": 3, "own_urgent": 2,
@@ -592,14 +598,14 @@ def test_lookup_too_many_systems_and_products(client, monkeypatch):
     assert lookup(client, systems).status_code == 422
     monkeypatch.setattr("cveque_lib.operations.MAX_SYSTEMS", 100)
     monkeypatch.setattr("cveque_lib.operations.MAX_PRODUCTS", 1)
-    systems = [{"ref": "t1", "products": ["f5:nginx", "nginx:nginx"]}]
+    systems = [{"ref": "t1", "products": ["f5:nginx", "globex:nginx"]}]
     assert lookup(client, systems).status_code == 422
 
 
 def test_lookup_duplicate_refs_are_refused(client):
     response = lookup(client, [
         {"ref": "same", "products": ["f5:nginx"]},
-        {"ref": "same", "products": ["nginx:nginx"]},
+        {"ref": "same", "products": ["globex:nginx"]},
     ])
     assert response.status_code == 422
     assert response.json()["error"]["code"] == "validation"
@@ -921,7 +927,7 @@ def test_update_leaves_out_a_value_that_cannot_be_compared():
 
 def test_lookup_update_null_when_no_fix_is_named(client):
     response = lookup(client, [
-        {"ref": "t1", "products": ["nginx:nginx"], "version": "1.0"},
+        {"ref": "t1", "products": ["globex:nginx"], "version": "1.0"},
     ])
     system = response.json()["systems"][0]
     # CVE-2025-99999 names every version, so it is affected, but names no fix
@@ -931,7 +937,7 @@ def test_lookup_update_null_when_no_fix_is_named(client):
 
 def test_lookup_update_is_the_highest_fix(client):
     response = lookup(client, [
-        {"ref": "t1", "products": ["f5:nginx", "nginx:nginx"],
+        {"ref": "t1", "products": ["f5:nginx", "globex:nginx"],
          "version": "1.25.3"},
     ])
     system = response.json()["systems"][0]

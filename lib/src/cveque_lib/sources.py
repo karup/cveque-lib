@@ -683,6 +683,33 @@ def _cve_row(cve: dict, feed_year: int):
     return row, nulled[0]
 
 
+def _cisa_row(cve):
+    """The CISA fields of one NVD record as a KEV-shaped row, or None when
+    the record names no exploitation date (``cisaExploitAdd``). The original
+    CVE_Prioritizer calls such a CVE attacked; the refresh uses this to add
+    to the KEV table the CVEs CISA's own file does not list. `added`, `due`
+    and `name` come from NVD's fields and there is no word on ransomware."""
+    cve_id = cve.get("id")
+    if not isinstance(cve_id, str) or not CVE_ID_RE.fullmatch(cve_id):
+        return None
+    added = cve.get("cisaExploitAdd")
+    if not _valid_date(added):
+        return None
+    due = cve.get("cisaActionDue")
+    if not _valid_date(due):
+        due = None
+    name = cve.get("cisaVulnerabilityName")
+    return {
+        "id": cve_id,
+        "added": added,
+        "due": due,
+        "ransomware": 0,
+        "name": name if isinstance(name, str) and name else None,
+        "vendor_project": None,
+        "product": None,
+    }
+
+
 def _iter_cve_objects(gz_path):
     """Stream the CVE objects of a feed gz, one at a time."""
     with gzip.open(gz_path, "rb") as handle:
@@ -697,21 +724,26 @@ def iter_nvd_rows(gz_path, feed_year: int):
             yield row
 
 
-def iter_nvd_products(gz_path, feed_year: int, skipped=None):
+def iter_nvd_products(gz_path, feed_year: int, skipped=None, cisa_out=None):
     """Stream a feed gz and yield one FeedItem per CVE.
 
     The items carry the cves row, the product rows of that CVE, the
     number of CPEs that could not be read and the number of values that
     became null, so one pass over the file fills both tables and no feed
     is read twice. ``skipped`` is an optional one-element list that
-    receives the number of records skipped for a wrong id.
-    """
+    receives the number of records skipped for a wrong id. ``cisa_out`` is
+    an optional list that receives the KEV-shaped row of every CVE whose
+    record carries CISA's exploitation date, in the same single pass."""
     for cve in _iter_cve_objects(gz_path):
         row, nulled = _cve_row(cve, feed_year)
         if row is None:
             if skipped is not None:
                 skipped[0] += 1
             continue
+        if cisa_out is not None:
+            cisa = _cisa_row(cve)
+            if cisa is not None:
+                cisa_out.append(cisa)
         products, broken = affects_rows(cve)
         yield FeedItem(row, products, broken, nulled)
 

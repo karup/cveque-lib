@@ -11426,7 +11426,7 @@
    "name": "meta",
    "status": 200,
    "headers": {
-    "content-length": "355",
+    "content-length": "369",
     "content-type": "application/json",
     "x-content-type-options": "nosniff",
     "referrer-policy": "no-referrer",
@@ -11439,6 +11439,7 @@
     "epss_date": "2026-12-21",
     "kev_version": "2026.12.18",
     "cve_count": 9,
+    "kev_count": 2,
     "stale": true,
     "refreshing": false,
     "last_refresh_error": null,
@@ -11457,7 +11458,7 @@
    "name": "meta_head",
    "status": 200,
    "headers": {
-    "content-length": "355",
+    "content-length": "369",
     "content-type": "application/json",
     "x-content-type-options": "nosniff",
     "referrer-policy": "no-referrer",
@@ -11471,8 +11472,8 @@
    "name": "environment",
    "status": 200,
    "headers": {
-    "etag": "\"511b44e715530a67a49dbe810f31714bb4e38af0a79a241735969137d70583ea\"",
-    "content-length": "61170",
+    "etag": "\"c3785fc493c85c6567fe62761b70def281aca75e74f8b8d4d9130231cc1f3506\"",
+    "content-length": "61354",
     "content-type": "application/json",
     "vary": "Accept-Encoding",
     "x-content-type-options": "nosniff",
@@ -11793,7 +11794,8 @@
       "value": "high",
       "traits": [
        "in_front",
-       "passes_traffic"
+       "passes_traffic",
+       "answers_web"
       ],
       "stops": {
        "why": "nobody gets there without signing in"
@@ -11843,7 +11845,8 @@
       "value": "high",
       "traits": [
        "in_front",
-       "passes_traffic"
+       "passes_traffic",
+       "answers_web"
       ],
       "stops": {
        "why": "only people on the VPN get there"
@@ -12210,6 +12213,9 @@
        "virtualization"
       ],
       "value": "very high",
+      "traits": [
+       "answers_web"
+      ],
       "goes_with": [
        "linux",
        "backup"
@@ -12336,6 +12342,7 @@
       ],
       "value": "medium",
       "traits": [
+       "answers_web",
        "holds_data"
       ],
       "goes_with": [
@@ -12425,6 +12432,7 @@
       ],
       "value": "high",
       "traits": [
+       "answers_web",
        "admin_only"
       ],
       "goes_with": [
@@ -12725,6 +12733,9 @@
        "artifact-repository"
       ],
       "value": "high",
+      "traits": [
+       "answers_web"
+      ],
       "goes_with": [
        "build",
        "container"
@@ -12914,6 +12925,9 @@
       "name": "AI service",
       "group": "app",
       "value": "medium",
+      "traits": [
+       "answers_web"
+      ],
       "goes_with": [
        "api",
        "database"
@@ -12959,6 +12973,9 @@
       "name": "Business software",
       "group": "app",
       "value": "high",
+      "traits": [
+       "answers_web"
+      ],
       "goes_with": [
        "database"
       ],
@@ -13003,6 +13020,7 @@
       "group": "data",
       "value": "medium",
       "traits": [
+       "answers_web",
        "holds_data"
       ],
       "goes_with": [
@@ -13044,6 +13062,7 @@
       "group": "ops",
       "value": "high",
       "traits": [
+       "answers_web",
        "admin_only"
       ],
       "goes_with": [
@@ -16528,8 +16547,8 @@
    "name": "environment_head",
    "status": 200,
    "headers": {
-    "etag": "\"511b44e715530a67a49dbe810f31714bb4e38af0a79a241735969137d70583ea\"",
-    "content-length": "61170",
+    "etag": "\"c3785fc493c85c6567fe62761b70def281aca75e74f8b8d4d9130231cc1f3506\"",
+    "content-length": "61354",
     "content-type": "application/json",
     "vary": "Accept-Encoding",
     "x-content-type-options": "nosniff",
@@ -16544,7 +16563,7 @@
    "name": "environment_304",
    "status": 304,
    "headers": {
-    "etag": "\"511b44e715530a67a49dbe810f31714bb4e38af0a79a241735969137d70583ea\"",
+    "etag": "\"c3785fc493c85c6567fe62761b70def281aca75e74f8b8d4d9130231cc1f3506\"",
     "x-content-type-options": "nosniff",
     "referrer-policy": "no-referrer",
     "x-frame-options": "DENY",
@@ -16557,8 +16576,8 @@
    "name": "environment_bad_etag",
    "status": 200,
    "headers": {
-    "etag": "\"511b44e715530a67a49dbe810f31714bb4e38af0a79a241735969137d70583ea\"",
-    "content-length": "61170",
+    "etag": "\"c3785fc493c85c6567fe62761b70def281aca75e74f8b8d4d9130231cc1f3506\"",
+    "content-length": "61354",
     "content-type": "application/json",
     "vary": "Accept-Encoding",
     "x-content-type-options": "nosniff",
@@ -16879,7 +16898,8 @@
       "value": "high",
       "traits": [
        "in_front",
-       "passes_traffic"
+       "passes_traffic",
+       "answers_web"
       ],
       "stops": {
        "why": "nobody gets there without signing in"
@@ -16929,7 +16949,8 @@
       "value": "high",
       "traits": [
        "in_front",
-       "passes_traffic"
+       "passes_traffic",
+       "answers_web"
       ],
       "stops": {
        "why": "only people on the VPN get there"
@@ -17296,6 +17317,9 @@
        "virtualization"
       ],
       "value": "very high",
+      "traits": [
+       "answers_web"
+      ],
       "goes_with": [
        "linux",
        "backup"
@@ -17422,6 +17446,7 @@
       ],
       "value": "medium",
       "traits": [
+       "answers_web",
        "holds_data"
       ],
       "goes_with": [
@@ -17511,6 +17536,7 @@
       ],
       "value": "high",
       "traits": [
+       "answers_web",
        "admin_only"
       ],
       "goes_with": [
@@ -17811,6 +17837,9 @@
        "artifact-repository"
       ],
       "value": "high",
+      "traits": [
+       "answers_web"
+      ],
       "goes_with": [
        "build",
        "container"
@@ -18000,6 +18029,9 @@
       "name": "AI service",
       "group": "app",
       "value": "medium",
+      "traits": [
+       "answers_web"
+      ],
       "goes_with": [
        "api",
        "database"
@@ -18045,6 +18077,9 @@
       "name": "Business software",
       "group": "app",
       "value": "high",
+      "traits": [
+       "answers_web"
+      ],
       "goes_with": [
        "database"
       ],
@@ -18089,6 +18124,7 @@
       "group": "data",
       "value": "medium",
       "traits": [
+       "answers_web",
        "holds_data"
       ],
       "goes_with": [
@@ -18130,6 +18166,7 @@
       "group": "ops",
       "value": "high",
       "traits": [
+       "answers_web",
        "admin_only"
       ],
       "goes_with": [
@@ -22253,7 +22290,7 @@
    "name": "products_nginx",
    "status": 200,
    "headers": {
-    "content-length": "138",
+    "content-length": "119",
     "content-type": "application/json",
     "x-content-type-options": "nosniff",
     "referrer-policy": "no-referrer",
@@ -22267,13 +22304,11 @@
       "id": "f5:nginx",
       "vendor": "f5",
       "product": "nginx",
-      "cves": 5
-     },
-     {
-      "id": "nginx:nginx",
-      "vendor": "nginx",
-      "product": "nginx",
-      "cves": 1
+      "cves": 6,
+      "also": [
+       "nginx:nginx",
+       "f5:nginx_open_source"
+      ]
      }
     ]
    }
@@ -22282,7 +22317,7 @@
    "name": "products_f5",
    "status": 200,
    "headers": {
-    "content-length": "73",
+    "content-length": "119",
     "content-type": "application/json",
     "x-content-type-options": "nosniff",
     "referrer-policy": "no-referrer",
@@ -22296,7 +22331,11 @@
       "id": "f5:nginx",
       "vendor": "f5",
       "product": "nginx",
-      "cves": 5
+      "cves": 6,
+      "also": [
+       "nginx:nginx",
+       "f5:nginx_open_source"
+      ]
      }
     ]
    }
@@ -22438,7 +22477,7 @@
    "name": "lookup_nginx",
    "status": 200,
    "headers": {
-    "content-length": "1634",
+    "content-length": "1939",
     "content-type": "application/json",
     "vary": "Accept-Encoding",
     "x-content-type-options": "nosniff",
@@ -22470,8 +22509,8 @@
        "later_than": false,
        "repairs": 1,
        "maybe": 0,
-       "of": 2,
-       "own": 1,
+       "of": 3,
+       "own": 2,
        "own_urgent": 1
       },
       "near": null,
@@ -22487,6 +22526,15 @@
        },
        {
         "cve": "CVE-2024-0007",
+        "fixed_in": null,
+        "last_affected": null,
+        "repaired_by": {
+         "update": false,
+         "near": false
+        }
+       },
+       {
+        "cve": "CVE-2025-99999",
         "fixed_in": null,
         "last_affected": null,
         "repaired_by": {
@@ -22554,6 +22602,18 @@
      },
      {
       "cve": "CVE-2024-0002",
+      "priority": "Unscored",
+      "reason": "CVSS and EPSS score missing",
+      "status": "ok",
+      "cvss": null,
+      "epss": null,
+      "kev": null,
+      "vendor": null,
+      "product": null,
+      "published": "2025-01-01T00:00:00Z"
+     },
+     {
+      "cve": "CVE-2025-99999",
       "priority": "Unscored",
       "reason": "CVSS and EPSS score missing",
       "status": "ok",

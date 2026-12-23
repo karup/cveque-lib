@@ -1033,7 +1033,18 @@ def test_operation_files_are_the_answers(exported, snapshot):
     for period in ("week", "month", "year"):
         name = find(index, f"overview-{period}")
         assert read_json(exported, name) == lib.overview(period)
-    assert read_json(exported, find(index, "environment")) == lib.environment()
+    # the environment file is the served body GET /environment answers,
+    # unchanged, plus the joined groups with the CVEs of each
+    env_file = read_json(exported, find(index, "environment"))
+    served = lib.environment()
+    assert {key: env_file[key] for key in served} == served
+    assert set(env_file) == set(served) | {"joined"}
+    joined = env_file["joined"]
+    assert joined["version"] == 1
+    assert isinstance(joined["joined"], list) and joined["joined"]
+    for group in joined["joined"]:
+        assert "same" in group or "see" in group
+        assert isinstance(group.get("cves"), int)
     assert read_json(exported, find(index, "sources")) == lib.sources()
 
 

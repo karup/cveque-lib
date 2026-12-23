@@ -1,0 +1,808 @@
+{
+ "version": 1,
+ "joined": [
+  {
+   "id": "sudo_project:sudo",
+   "same": [
+    "todd_miller:sudo",
+    "sudo:sudo"
+   ]
+  },
+  {
+   "id": "haxx:curl",
+   "same": [
+    "haxx:libcurl"
+   ]
+  },
+  {
+   "id": "oracle:jre",
+   "same": [
+    "sun:jre"
+   ]
+  },
+  {
+   "id": "oracle:jdk",
+   "same": [
+    "sun:jdk"
+   ]
+  },
+  {
+   "id": "oracle:openjdk",
+   "same": [
+    "sun:openjdk"
+   ]
+  },
+  {
+   "id": "oracle:solaris",
+   "same": [
+    "sun:solaris"
+   ]
+  },
+  {
+   "id": "oracle:weblogic_server",
+   "same": [
+    "bea:weblogic_server",
+    "bea_systems:weblogic_server"
+   ]
+  },
+  {
+   "id": "synacor:zimbra_collaboration_suite",
+   "same": [
+    "zimbra:zimbra_collaboration_suite",
+    "synocor:zimbra_collaboration_suite",
+    "zimbra:collaboration"
+   ]
+  },
+  {
+   "id": "adobe:commerce",
+   "same": [
+    "adobe:magento",
+    "adobe:magento_open_source",
+    "magento:magento",
+    "magentocommerce:magento",
+    "magentocommerc:magento"
+   ]
+  },
+  {
+   "id": "adobe:coldfusion",
+   "same": [
+    "macromedia:coldfusion",
+    "allaire:coldfusion"
+   ]
+  },
+  {
+   "id": "adobe:flash_player",
+   "same": [
+    "macromedia:flash_player"
+   ]
+  },
+  {
+   "id": "trendmicro:officescan",
+   "same": [
+    "trend_micro:officescan"
+   ]
+  },
+  {
+   "id": "php:php",
+   "same": [
+    "php_group:php"
+   ]
+  },
+  {
+   "id": "exim:exim",
+   "same": [
+    "university_of_cambridge:exim"
+   ]
+  },
+  {
+   "id": "solarwinds:web_help_desk",
+   "same": [
+    "webhelpdesk:web_help_desk"
+   ]
+  },
+  {
+   "id": "n-able:n-central",
+   "same": [
+    "solarwinds:n-central"
+   ]
+  },
+  {
+   "id": "solarwinds:serv-u",
+   "same": [
+    "cat_soft:serv-u",
+    "rhinosoft:serv-u"
+   ]
+  },
+  {
+   "id": "beyondtrust:remote_support",
+   "same": [
+    "bomgar:remote_support"
+   ]
+  },
+  {
+   "id": "dnnsoftware:dotnetnuke",
+   "same": [
+    "dotnetnuke:dotnetnuke"
+   ]
+  },
+  {
+   "id": "sysaid:sysaid",
+   "same": [
+    "ilient:sysaid"
+   ]
+  },
+  {
+   "id": "veritas:backup_exec",
+   "same": [
+    "symantec_veritas:backup_exec",
+    "symantec:backup_exec"
+   ]
+  },
+  {
+   "id": "rejetto:http_file_server",
+   "same": [
+    "hfs:http_file_server"
+   ]
+  },
+  {
+   "id": "nodejs:node.js",
+   "same": [
+    "joyent:node.js"
+   ]
+  },
+  {
+   "id": "vbulletin:vbulletin",
+   "same": [
+    "jelsoft:vbulletin"
+   ]
+  },
+  {
+   "id": "elastic:elasticsearch",
+   "same": [
+    "elasticsearch:elasticsearch"
+   ]
+  },
+  {
+   "id": "elastic:kibana",
+   "same": [
+    "elasticsearch:kibana"
+   ]
+  },
+  {
+   "id": "vercel:next.js",
+   "same": [
+    "zeit:next.js"
+   ]
+  },
+  {
+   "id": "progress:whatsup_gold",
+   "same": [
+    "ipswitch:whatsup_gold"
+   ]
+  },
+  {
+   "id": "sangoma:freepbx",
+   "same": [
+    "freepbx:freepbx",
+    "coalescent_systems:freepbx"
+   ]
+  },
+  {
+   "id": "progress:loadmaster",
+   "same": [
+    "kemptechnologies:loadmaster"
+   ]
+  },
+  {
+   "id": "progress:moveit_transfer",
+   "same": [
+    "ipswitch:moveit_transfer",
+    "progess:moveit_transfer"
+   ]
+  },
+  {
+   "id": "progress:ws_ftp_server",
+   "same": [
+    "ipswitch:ws_ftp_server"
+   ]
+  },
+  {
+   "id": "fortra:goanywhere_managed_file_transfer",
+   "same": [
+    "helpsystems:goanywhere_managed_file_transfer"
+   ]
+  },
+  {
+   "id": "polkit_project:polkit",
+   "same": [
+    "freedesktop:polkit"
+   ]
+  },
+  {
+   "id": "glpi-project:glpi",
+   "same": [
+    "teclib-edition:glpi"
+   ]
+  },
+  {
+   "id": "cacti:cacti",
+   "same": [
+    "the_cacti_group:cacti"
+   ]
+  },
+  {
+   "id": "artifex:ghostscript",
+   "same": [
+    "ghostscript:ghostscript",
+    "aladdin_enterprises:ghostscript"
+   ]
+  },
+  {
+   "id": "freedesktop:poppler",
+   "same": [
+    "poppler:poppler"
+   ]
+  },
+  {
+   "id": "xpdfreader:xpdf",
+   "same": [
+    "xpdf:xpdf",
+    "foolabs:xpdf",
+    "xpdf_project:xpdf",
+    "glyphandcog:xpdf"
+   ]
+  },
+  {
+   "id": "torproject:tor",
+   "same": [
+    "tor:tor",
+    "tor_project:tor"
+   ]
+  },
+  {
+   "id": "ruby-lang:ruby",
+   "same": [
+    "yukihiro_matsumoto:ruby"
+   ]
+  },
+  {
+   "id": "vmware:spring_framework",
+   "same": [
+    "pivotal_software:spring_framework",
+    "springsource:spring_framework"
+   ]
+  },
+  {
+   "id": "traefik:traefik",
+   "same": [
+    "containous:traefik"
+   ]
+  },
+  {
+   "id": "git-scm:git",
+   "same": [
+    "git:git",
+    "git_project:git"
+   ]
+  },
+  {
+   "id": "puppet:puppet",
+   "same": [
+    "puppetlabs:puppet",
+    "reductivelabs:puppet"
+   ]
+  },
+  {
+   "id": "puppet:puppet_enterprise",
+   "same": [
+    "puppetlabs:puppet_enterprise"
+   ]
+  },
+  {
+   "id": "redis:redis",
+   "same": [
+    "redislabs:redis"
+   ]
+  },
+  {
+   "id": "eclipse:jetty",
+   "same": [
+    "mortbay:jetty",
+    "mortbay_jetty:jetty",
+    "jetty:jetty"
+   ]
+  },
+  {
+   "id": "pulsesecure:pulse_connect_secure",
+   "same": [
+    "juniper:pulse_connect_secure"
+   ]
+  },
+  {
+   "id": "argoproj:argo_cd",
+   "same": [
+    "linuxfoundation:argo-cd"
+   ]
+  },
+  {
+   "id": "gogs:gogs",
+   "same": [
+    "gogits:gogs"
+   ]
+  },
+  {
+   "id": "proftpd:proftpd",
+   "same": [
+    "proftpd_project:proftpd"
+   ]
+  },
+  {
+   "id": "igniterealtime:openfire",
+   "same": [
+    "ignite_realtime:openfire"
+   ]
+  },
+  {
+   "id": "openidentityplatform:openam",
+   "same": [
+    "forgerock:openam"
+   ]
+  },
+  {
+   "id": "f5:nginx",
+   "same": [
+    "nginx:nginx",
+    "f5:nginx_open_source"
+   ]
+  },
+  {
+   "id": "mdaemon:mdaemon",
+   "same": [
+    "alt-n:mdaemon",
+    "altn:mdaemon"
+   ]
+  },
+  {
+   "id": "notepad-plus-plus:notepad++",
+   "same": [
+    "notepad++:notepad++",
+    "don_ho:notepad++"
+   ]
+  },
+  {
+   "id": "varnish_cache_project:varnish_cache",
+   "same": [
+    "varnish-software:varnish_cache",
+    "varnish-cache:varnish_cache"
+   ]
+  },
+  {
+   "id": "7-zip:7-zip",
+   "same": [
+    "igor_pavlov:7-zip"
+   ]
+  },
+  {
+   "id": "osgeo:geoserver",
+   "same": [
+    "geoserver:geoserver"
+   ]
+  },
+  {
+   "id": "caddyserver:caddy",
+   "same": [
+    "caddy_project:caddy"
+   ]
+  },
+  {
+   "id": "cisco:nx-os",
+   "same": [
+    "cisco:nx_os"
+   ]
+  },
+  {
+   "id": "opensuse:leap",
+   "same": [
+    "opensuse_project:leap",
+    "novell:leap"
+   ]
+  },
+  {
+   "id": "opensuse:opensuse",
+   "same": [
+    "opensuse_project:opensuse",
+    "suse:opensuse"
+   ]
+  },
+  {
+   "id": "canonical:ubuntu_linux",
+   "same": [
+    "ubuntu:ubuntu_linux"
+   ]
+  },
+  {
+   "id": "webkitgtk:webkitgtk+",
+   "same": [
+    "webkit:webkitgtk+"
+   ]
+  },
+  {
+   "id": "mozilla:firefox_esr",
+   "see": [
+    "mozilla:firefox"
+   ]
+  },
+  {
+   "id": "mozilla:thunderbird_esr",
+   "see": [
+    "mozilla:thunderbird"
+   ]
+  },
+  {
+   "id": "dlink:dcm-604_firmware",
+   "same": [
+    "d-link:dcm-604_firmware"
+   ]
+  },
+  {
+   "id": "dlink:dcm-704_firmware",
+   "same": [
+    "d-link:dcm-704_firmware"
+   ]
+  },
+  {
+   "id": "dlink:dcs-2102_firmware",
+   "same": [
+    "d-link:dcs-2102_firmware"
+   ]
+  },
+  {
+   "id": "dlink:dcs-2121_firmware",
+   "same": [
+    "d-link:dcs-2121_firmware"
+   ]
+  },
+  {
+   "id": "dlink:dcs-5000l_firmware",
+   "same": [
+    "d-link:dcs-5000l_firmware"
+   ]
+  },
+  {
+   "id": "dlink:dcs-5222l_firmware",
+   "same": [
+    "d-link:dcs-5222l_firmware"
+   ]
+  },
+  {
+   "id": "dlink:dcs-825l_firmware",
+   "same": [
+    "d-link:dcs-825l_firmware"
+   ]
+  },
+  {
+   "id": "dlink:di-524_firmware",
+   "same": [
+    "d-link:di-524_firmware"
+   ]
+  },
+  {
+   "id": "dlink:dir-600l_firmware",
+   "same": [
+    "d-link:dir-600l_firmware"
+   ]
+  },
+  {
+   "id": "dlink:dir-600m_firmware",
+   "same": [
+    "d-link:dir-600m_firmware"
+   ]
+  },
+  {
+   "id": "dlink:dir-605l_firmware",
+   "same": [
+    "d-link:dir-605l_firmware"
+   ]
+  },
+  {
+   "id": "dlink:dir-615_firmware",
+   "same": [
+    "d-link:dir-615_firmware"
+   ]
+  },
+  {
+   "id": "dlink:dir-615_t1_firmware",
+   "same": [
+    "d-link:dir-615_t1_firmware"
+   ]
+  },
+  {
+   "id": "dlink:dir-619l_firmware",
+   "same": [
+    "d-link:dir-619l_firmware"
+   ]
+  },
+  {
+   "id": "dlink:dir-620_firmware",
+   "same": [
+    "d-link:dir-620_firmware"
+   ]
+  },
+  {
+   "id": "dlink:dir-655_firmware",
+   "same": [
+    "d-link:dir-655_firmware"
+   ]
+  },
+  {
+   "id": "dlink:dir-816_a2_firmware",
+   "same": [
+    "d-link:dir-816_a2_firmware"
+   ]
+  },
+  {
+   "id": "dlink:dir-818l(w)_firmware",
+   "same": [
+    "d-link:dir-818l(w)_firmware"
+   ]
+  },
+  {
+   "id": "dlink:dir-818lw_firmware",
+   "same": [
+    "d-link:dir-818lw_firmware"
+   ]
+  },
+  {
+   "id": "dlink:dir-822_firmware",
+   "same": [
+    "d-link:dir-822_firmware"
+   ]
+  },
+  {
+   "id": "dlink:dir-823_firmware",
+   "same": [
+    "d-link:dir-823_firmware"
+   ]
+  },
+  {
+   "id": "dlink:dir-823g_firmware",
+   "same": [
+    "d-link:dir-823g_firmware"
+   ]
+  },
+  {
+   "id": "dlink:dir-846_firmware",
+   "same": [
+    "d-link:dir-846_firmware"
+   ]
+  },
+  {
+   "id": "dlink:dir-850l_firmare",
+   "same": [
+    "d-link:dir-850l_firmare"
+   ]
+  },
+  {
+   "id": "dlink:dir-860l_firmware",
+   "same": [
+    "d-link:dir-860l_firmware"
+   ]
+  },
+  {
+   "id": "dlink:dir-866l_firmware",
+   "same": [
+    "d-link:dir-866l_firmware"
+   ]
+  },
+  {
+   "id": "dlink:dir-867_firmware",
+   "same": [
+    "d-link:dir-867_firmware"
+   ]
+  },
+  {
+   "id": "dlink:dir-868l_firmware",
+   "same": [
+    "d-link:dir-868l_firmware"
+   ]
+  },
+  {
+   "id": "dlink:dir-878_firmware",
+   "same": [
+    "d-link:dir-878_firmware"
+   ]
+  },
+  {
+   "id": "dlink:dir-880l_firmware",
+   "same": [
+    "d-link:dir-880l_firmware"
+   ]
+  },
+  {
+   "id": "dlink:dir-882_firmware",
+   "same": [
+    "d-link:dir-882_firmware"
+   ]
+  },
+  {
+   "id": "dlink:dir-885l_firmware",
+   "same": [
+    "d-link:dir-885l_firmware"
+   ]
+  },
+  {
+   "id": "dlink:dir-890l_firmware",
+   "same": [
+    "d-link:dir-890l_firmware"
+   ]
+  },
+  {
+   "id": "dlink:dir-895l_firmware",
+   "same": [
+    "d-link:dir-895l_firmware"
+   ]
+  },
+  {
+   "id": "dlink:dnr-326_firmware",
+   "same": [
+    "d-link:dnr-326_firmware"
+   ]
+  },
+  {
+   "id": "dlink:dns-320l_firmware",
+   "same": [
+    "d-link:dns-320l_firmware"
+   ]
+  },
+  {
+   "id": "dlink:dns-320lw_firmware",
+   "same": [
+    "d-link:dns-320lw_firmware"
+   ]
+  },
+  {
+   "id": "dlink:dns-322l_firmware",
+   "same": [
+    "d-link:dns-322l_firmware"
+   ]
+  },
+  {
+   "id": "dlink:dns-325_firmware",
+   "same": [
+    "d-link:dns-325_firmware"
+   ]
+  },
+  {
+   "id": "dlink:dns-327l_firmware",
+   "same": [
+    "d-link:dns-327l_firmware"
+   ]
+  },
+  {
+   "id": "dlink:dns-345_firmware",
+   "same": [
+    "d-link:dns-345_firmware"
+   ]
+  },
+  {
+   "id": "dlink:dsl-2640b_firmware",
+   "same": [
+    "d-link:dsl-2640b_firmware"
+   ]
+  },
+  {
+   "id": "dlink:dsl-2640u_firmware",
+   "same": [
+    "d-link:dsl-2640u_firmware"
+   ]
+  },
+  {
+   "id": "dlink:dsl-3782_firmware",
+   "same": [
+    "d-link:dsl-3782_firmware"
+   ]
+  },
+  {
+   "id": "dlink:dwr-116_firmware",
+   "same": [
+    "d-link:dwr-116_firmware"
+   ]
+  },
+  {
+   "id": "tenda:a301_firmware",
+   "same": [
+    "tendacn:a301_firmware"
+   ]
+  },
+  {
+   "id": "tenda:ac10_firmware",
+   "same": [
+    "tendacn:ac10_firmware"
+   ]
+  },
+  {
+   "id": "tenda:ac10u_firmware",
+   "same": [
+    "tendacn:ac10u_firmware"
+   ]
+  },
+  {
+   "id": "tenda:ac15_firmware",
+   "same": [
+    "tendacn:ac15_firmware"
+   ]
+  },
+  {
+   "id": "tenda:ac18_firmware",
+   "same": [
+    "tendacn:ac18_firmware"
+   ]
+  },
+  {
+   "id": "tenda:ac6_firmware",
+   "same": [
+    "tendacn:ac6_firmware"
+   ]
+  },
+  {
+   "id": "tenda:ac7_firmware",
+   "same": [
+    "tendacn:ac7_firmware"
+   ]
+  },
+  {
+   "id": "tenda:ac9_firmware",
+   "same": [
+    "tendacn:ac9_firmware"
+   ]
+  },
+  {
+   "id": "tenda:cp3_firmware",
+   "same": [
+    "tendacn:cp3_firmware"
+   ]
+  },
+  {
+   "id": "tenda:f1202_firmware",
+   "same": [
+    "tendacn:f1202_firmware"
+   ]
+  },
+  {
+   "id": "tenda:fh1201_firmware",
+   "same": [
+    "tendacn:fh1201_firmware"
+   ]
+  },
+  {
+   "id": "tenda:fh1202_firmware",
+   "same": [
+    "tendacn:fh1202_firmware"
+   ]
+  },
+  {
+   "id": "tenda:g1_firmware",
+   "same": [
+    "tendacn:g1_firmware"
+   ]
+  },
+  {
+   "id": "tenda:g3_firmware",
+   "same": [
+    "tendacn:g3_firmware"
+   ]
+  },
+  {
+   "id": "tenda:i29_firmware",
+   "same": [
+    "tendacn:i29_firmware"
+   ]
+  },
+  {
+   "id": "tenda:n301_firmware",
+   "same": [
+    "tendacn:n301_firmware"
+   ]
+  }
+ ]
+}

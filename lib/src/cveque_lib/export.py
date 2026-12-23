@@ -934,6 +934,29 @@ def _write_products(conn, tmp_dir, files, log):
 
 # ---------------------------------------------------------------- the answers
 
+def _joined_export(conn, env_data):
+    """The joined groups, each with `cves`: the number of different CVEs of
+    the whole group (a CVE under two names is one CVE). A page without a
+    server reads this to merge the `same` groups in a search and to widen
+    the products in a lookup, the way the library does."""
+    joined = environment_module._dict_of(env_data.get("joined"))
+    groups = environment_module._list_of(joined.get("joined"))
+    out = []
+    for group in groups:
+        group = environment_module._dict_of(group)
+        gid = group.get("id")
+        entry = {"id": gid}
+        if isinstance(group.get("same"), list):
+            entry["same"] = group["same"]
+            names = [gid] + list(group["same"])
+        else:
+            entry["see"] = list(group.get("see") or [])
+            names = [gid] + entry["see"]
+        entry["cves"] = store.distinct_cves_for_products(conn, names)
+        out.append(entry)
+    return {"version": 1, "joined": out}
+
+
 def _write_operation_files(conn, tmp_dir, files, plugins, log):
     """The answers of the three operations, unchanged: the overviews of
     the three periods (stored, or computed once for a snapshot without
@@ -951,10 +974,15 @@ def _write_operation_files(conn, tmp_dir, files, plugins, log):
         name, size, digest = writer.close()
         files[name] = {"bytes": size, "sha256": digest}
 
+    env_data = environment_module.load_environment()
+    env_body = environment_module.served(env_data)
+    # the joined groups with the number of different CVEs of each, so a page
+    # without a server can merge the `same` groups in a search and widen the
+    # products in a lookup the same way the library does; GET /environment
+    # itself is unchanged (the joined keys are not in SERVED_KEYS)
+    env_body["joined"] = _joined_export(conn, env_data)
     writer = _Writer(tmp_dir, "environment", ".json")
-    writer.write(_json_dumps(
-        environment_module.served(environment_module.load_environment())
-    ))
+    writer.write(_json_dumps(env_body))
     name, size, digest = writer.close()
     files[name] = {"bytes": size, "sha256": digest}
 

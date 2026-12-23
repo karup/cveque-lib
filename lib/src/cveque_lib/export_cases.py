@@ -109,7 +109,46 @@ def build(conn):
         },
         "updates": {"cases": _update_cases(conn, rng)},
         "search": {"cases": _search_cases()},
+        "joined": _joined_cases(conn),
     }
+
+
+# The joined products of task 58: the search groups the names of one `same`
+# group into one hit, and a lookup widens a system's products by its group.
+# These cases pin both, computed from the snapshot with the shipped joined
+# groups, so another implementation agrees with the library.
+_JOINED_SEARCH_QUERIES = ["sudo", "nginx", "todd_miller", "curl", "firefox"]
+_JOINED_WIDEN_SYSTEMS = [
+    ["todd_miller:sudo"],          # a `same` member widens to the group
+    ["sudo_project:sudo"],         # the group id, both ways
+    ["haxx:curl"],                 # a one-name group
+    ["mozilla:firefox_esr"],       # a `see` id widens one way, capped
+    ["mozilla:firefox"],           # a `see` target does not widen
+    ["f5:nginx", "apache:log4j"],  # a joined and an unjoined product
+]
+
+
+def _joined_cases(conn):
+    """The joined cases: the grouped search of a few words and the widened
+    products of a few systems. Both come from the shipped joined groups."""
+    from . import environment as environment_module
+
+    joined = environment_module.joined_maps(environment_module.load_environment())
+    search = []
+    for query in _JOINED_SEARCH_QUERIES:
+        search.append({
+            "query": query,
+            "hits": store.search_products(
+                conn, query, limit=10, joined=joined
+            ),
+        })
+    widen = []
+    for products in _JOINED_WIDEN_SYSTEMS:
+        normal, see = service._widen_products(
+            products, joined["same_of"], joined["members"], joined["see_of"]
+        )
+        widen.append({"products": products, "normal": normal, "see": see})
+    return {"search": search, "widen": widen}
 
 
 # ---------------------------------------------------------------- priorities

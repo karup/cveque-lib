@@ -8,12 +8,13 @@ All answers come from the local snapshot, so scoring is synchronous: no job IDs 
 
 ## GET /meta
     {"built_at": "2026-12-21T08:15:10Z", "epss_date": "2026-12-21", "kev_version": "2026.12.18",
-     "cve_count": 330000, "stale": false, "refreshing": false,
+     "cve_count": 330000, "kev_count": 1234, "stale": false, "refreshing": false,
      "last_refresh_error": null | "short safe text",
      "limits": {"max_cves": 10000},
      "defaults": {"cvss_threshold": 6.0, "epss_threshold": 0.2, "cvss_version": 3},
      "notice": "This product uses data from the NVD API but is not endorsed or certified by the NVD."}
 `stale` is true when built_at is more than 48 h old.
+`kev_count` counts the KEV table: CISA's list plus the CVEs NVD's record marks as exploited (its CISA fields) that CISA's own file does not list.
 
 ## GET /sources
 Where the data comes from and which metrics each source adds. Built-in sources first, then plugins by id.
@@ -115,7 +116,7 @@ Find a product by name, for `POST /lookup`.
     {"products": [{"id": "f5:nginx", "vendor": "f5", "product": "nginx", "cves": 41}]}
 
 `q` has 2 to 64 characters and is matched in vendor and product; upper and lower case count as the same, and so do space, `_` and `-`.
-Order: product equal to `q`, product starting with `q`, the rest; in each group most CVEs first. `limit` is 1 to 50, default 20.
+Order: product equal to `q`, product starting with `q`, the rest; in each group most CVEs first. `limit` is 1 to 50, default 20. The names the data joins under one name (`same`) are one hit: the group's id, at the best place any of its names would have, with `cves` the number of different CVEs of the whole group and `also` the other names, only when there are some, so a search for a name of the group finds it too.
 Software and operating systems only, no hardware. 503 `no_data` when there is no snapshot.
 
 ## POST /lookup
@@ -124,7 +125,7 @@ Which CVEs affect the products and versions someone runs. The options are those 
     {"systems": [{"ref": "t1", "products": ["f5:nginx", "nginx:nginx"], "version": "1.25.3" | null}],
      "cvss_threshold": 6.0, "epss_threshold": 0.2, "cvss_version": 3, "metrics": []}
 
-1 to 100 `systems`, each with a unique `ref` (1 to 64 characters), 1 to 40 `products` and an optional `version` (up to 64 characters).
+1 to 100 `systems`, each with a unique `ref` (1 to 64 characters), 1 to 40 `products` and an optional `version` (up to 64 characters). The limit counts the products asked for. The products are widened by the data's joined groups before anything is judged: a `same` group brings its other names in, both ways, and a `see` adds its targets one way from the id only, capped at a maybe (reason `version`), never an affected and a "no" of one counting nothing.
 A `v` before a digit is removed; an empty version means null. Response:
 
     {"meta": {as in /score, plus "without_products": 100240},
@@ -182,7 +183,7 @@ is then a maybe and `version_example` shows the form the data uses, with `versio
 "ok" otherwise, and always when no version was given.
 `version_used` is the version that was judged when it is not the one given: `22631.3000`, as `winver` shows it, is judged as
 `10.0.22631.3000`. null when the version was judged as given.
-`unknown_products` lists ids that no CVE in the snapshot names. `not_affected` counts CVEs of these products that do not apply to this version.
+`unknown_products` lists ids that were asked for and that neither the snapshot's CVEs nor their joined group knows. `not_affected` counts CVEs of these products that do not apply to this version.
 `without_products` counts CVEs without product data; a lookup cannot find them. Rejected CVEs are left out.
 More than 30,000 different CVEs give 422 `too_many_results`, naming the systems with the most CVEs so the page can say which one to
 remove; a list is never cut.

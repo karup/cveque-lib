@@ -3,6 +3,84 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: task 58, joined products, the answers_web trait and NVD's CISA fields, 2026-12-22
+
+Three things in one task. One product spread over several NVD names is now one
+product for the user: a new `environment/joined.json` says which names are the
+same product (`same`, both ways) or near relatives (`see`, one way, capped at a
+maybe), the lookup widens a system's products by their group, the search gives
+one `same` group as one hit, and the export carries the groups with their CVE
+counts. The `answers_web` trait is added to the roles whose products answer on
+the web, so a firewall that lets only web traffic through no longer hides them.
+And a CVE NVD's record marks as exploited that CISA's own file does not list is
+now attacked, counted in the KEV number of `GET /meta`. Self-review by the
+developer who wrote the code, from the three seats; every finding was checked
+against the code, the snapshot or a run.
+
+### Product (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| High | The search's first hit for "Sudo" was `todd_miller:sudo`, which held no CVE for 1.8.31, so the attacked CVE-2021-3156 (under `sudo_project:sudo`) was missed | Fixed: the `same` group widens the lookup both ways; `todd_miller:sudo` 1.8.31 now answers affected for CVE-2021-3156 (measurement, attacked 0 to 1) |
+| High | "Firefox Esr" 128.3.0 missed the attacked CVE-2024-9680 (under `mozilla:firefox`) | Fixed by the `see` group: the ESR lookup now names it, capped at a maybe (reason version); the measurement shows attacked 0 to 1. The see is honest about the doubt: a maybe, never an affected |
+| Medium | The `see` widening names every CVE of the near relative the version cannot clear, so firefox_esr 128.3.0 went from 0 to 832 maybes | Accepted, it is what the task asks ("a near relative whose CVEs may apply"); the maybes are shown, never hidden, and the 30,000-CVE limit is far above it. A person sees the doubt instead of a false all-clear |
+| Medium | Three names the task listed did not fit and were left out | `go:go` (its one CVE is the VS Code Go extension, not the Go language), `microsoft:windows-nt` (code-name versions, not the numeric ones of `windows_nt`) and the `ivanti:connect_secure` see `pulsesecure:pulse_connect_secure` (the version texts do not look alike); reported in the write-up |
+| Low | The `answers_web` trait was missing for the web-facing roles, so a firewall "protected" Jenkins | Fixed: added to build, vpn, shop, files, registry, ai, search, hyper, signin, manage; a test shows Jenkins behind a firewall stays reachable and a database is still held |
+
+### Security (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| Info | No new network, input or log path | `joined.json` is read and checked with the other environment files at start; the NVD CISA fields are read in the refresh's own feed pass; nothing a user sent is logged and no CVE list is answered anywhere new |
+| Info | The NVD CISA rows kept per feed year in the meta | They hold public NVD/CISA values (id, dates, name), not anything a user submitted; they are read only by the refresh's KEV merge, never served and never logged |
+| Info | The widening must not lift the work limit | The rows of the see and same names count toward `MAX_LOOKUP_ROWS` (2,000,000) like any other; the named CVEs count toward `MAX_LOOKUP_CVES` (30,000); the measurement's largest (firefox_esr, 832) is far under |
+| Info | CISA's file must win over NVD's fields | The merge adds an NVD row only for a CVE CISA's file does not list; a test shows the CISA dates and name win for a CVE both have |
+
+### Code (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| Medium | `store.search_products` dropped the SQL `LIMIT` so a group's members scattered down the list still merge into one hit | Accepted for correctness: merging can move a group up, so the top `limit` merged hits cannot be read from the top `limit` raw rows. The match is the same full scan as before; the merged list is cut to `limit` in Python. The fixture's products queries pin the grouped answer |
+| Low | The distinct CVEs of a group is one `COUNT(DISTINCT cve)` per grouped hit | Only the hits a search returns (at most `limit`, usually a few) are counted, in one query each over the group's product numbers |
+| Low | `check-known`'s coverage probe read the rows of the asked product alone | Fixed: it now reads the rows of the product's `same` group and `see` targets too, so a case asked under a joined name (todd_miller:sudo) is covered; the made-up-snapshot tests (products no group holds) are unchanged |
+| Low | The CISA rows are gathered in the feed's own pass, not a second one | `iter_nvd_products` takes an optional `cisa_out` list, filled in the same single pass; a caller that passes nothing sees no change |
+
+### Checks
+
+- The suite: `.venv\Scripts\python -m pytest lib/tests api/tests -q` -> "1160
+  passed, 1 warning in 26.18s". The new tests are the six in `test_joined.py`
+  (the file honest, the product-name rule, Jenkins past a firewall), the NVD
+  CISA KEV test in `test_refresh.py`, and the updated `test_meta_shape`,
+  `test_export` and `test_api_products` (the second nginx vendor renamed so the
+  mechanics tests stay one product at a time).
+- `check-environment`: "51 entities, 156 products, 16 table rows and 4 parsers
+  are fine". `check-products`: "156 products, every cpe name decided, are
+  fine". `check-updates`: "499 lookups over 400 products: every advised version
+  really repairs what it counts, are fine". `check-known`: "42 right, 17 maybe,
+  0 wrong, 1 NVD differs, 1 known limit", with the three new cases (sudo under
+  todd_miller:sudo, curl under haxx:curl, Firefox ESR under mozilla:firefox_esr)
+  all passing.
+- The recorded responses were re-recorded (task 58 changes the lookup, the
+  search and the meta on purpose, as tasks 25, 30, 38 and 57 did); the replay
+  test passes.
+- The measurement (read only, `data/`), attacked = a KEV CVE or P1+ in the
+  answer: sudo_todd 1.8.31 affected 0 to 10, attacked 0 to 1 (CVE-2021-3156);
+  firefox_esr 128.3.0 attacked 0 to 1 (CVE-2024-9680); haxx:curl 7.69.0 affected
+  58 to 70; oracle:jre maybe 856 to 1107; redis:redis 6.0.0 affected 28 to 34.
+  The attacked CVEs of the task are found; the other counts grow because a
+  joined group brings its names' rows in, honestly.
+
+### Maintainer check
+
+| Severity | Finding | Result |
+|---|---|---|
+| High | nginx has a third name, `f5:nginx_open_source`, with 39 CVEs that stand nowhere else: a search for nginx with 1.25.3 gave 1 CVE instead of 37 | Fixed: in the group, and `adobe:magento_open_source` (24 of its own) in the one of Adobe Commerce |
+| Medium | The current Firefox ESR (140.12.0) got 704 CVEs to check by hand; 218 of them name their repair in the 140 line at or below it | Fixed: `versions.fixed_in_line`, for `see` only. 486 are left; NVD does not say of them whether the ESR has the flaw |
+| Medium | The lookup and the search over joined products had no test of their own, and a comment named tests that did not exist | Fixed: four tests in `lib/tests/test_service.py` |
+| Low | Magento 2.4.6 is advised `3.2.6`, a version NVD names in one record (CVE-2024-49521) and that does not exist | Kept: the advice in the version line stands beside it |
+
+Run again after this: 1,164 tests, `check-known` 42 right, 17 maybe, 0 wrong, `check-products` and `check-updates` fine.
+
 ## Unreleased: task 57b, update advice corrections, round 2, 2026-12-22
 
 Round 2 of task 57, the seven corrections the lead asked for plus the speed

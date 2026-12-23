@@ -973,13 +973,18 @@ def lookup_product_numbers(conn: sqlite3.Connection, ids) -> dict:
     return found
 
 
-def search_products(conn: sqlite3.Connection, query, *, limit):
+def search_products(conn: sqlite3.Connection, query, *, limit, joined=None):
     """The products whose vendor or product holds the query, best first.
 
     Order: the product equal to the query, the product starting with it,
     the rest; inside each group the most CVEs first, then the id. SQLite
-    does the matching, the sorting and the limiting; "%" and "_" in the
-    query are plain characters, never wildcards.
+    does the matching and the sorting; "%" and "_" in the query are plain
+    characters, never wildcards.
+
+    The names of one `same` group of `joined` are one hit: the group id, at
+    the best place any of its names would have, with `cves` the number of
+    different CVEs of the whole group and `also` the other names, only when
+    there are some. So a search for a name of the group finds the group too.
     """
     if not product_tables_present(conn):
         return []
@@ -991,20 +996,63 @@ def search_products(conn: sqlite3.Connection, query, *, limit):
         "SELECT id, vendor, product, cves FROM products "
         "WHERE pkey LIKE ? ESCAPE '\\' OR vkey LIKE ? ESCAPE '\\' "
         "ORDER BY (pkey = ?) DESC, (pkey LIKE ? ESCAPE '\\') DESC, "
-        "cves DESC, id LIMIT ?"
+        "cves DESC, id"
     )
-    return [
-        {
-            "id": row[0],
-            "vendor": row[1],
-            "product": row[2],
-            "cves": row[3] if isinstance(row[3], int) else 0,
+    rows = conn.execute(
+        sql,
+        ("%" + plain + "%", "%" + plain + "%", needle, plain + "%"),
+    ).fetchall()
+
+    same_of = (joined or {}).get("same_of", {})
+    members_of = (joined or {}).get("members", {})
+    out = []
+    emitted = set()
+    grouped = []  # (index in out, the group's names), counted after the walk
+    for row in rows:
+        product_id, vendor, product, cves = row
+        group = same_of.get(product_id)
+        if group is None:
+            out.append({
+                "id": product_id,
+                "vendor": vendor,
+                "product": product,
+                "cves": cves if isinstance(cves, int) else 0,
+            })
+            continue
+        if group in emitted:
+            continue  # the group is one hit, at its best place
+        emitted.add(group)
+        names = members_of.get(group, [group])
+        group_vendor, _, group_product = group.partition(":")
+        hit = {
+            "id": group,
+            "vendor": group_vendor,
+            "product": group_product,
+            "cves": 0,  # the distinct CVEs of the whole group, below
         }
-        for row in conn.execute(
-            sql,
-            ("%" + plain + "%", "%" + plain + "%", needle, plain + "%", limit),
-        )
-    ]
+        others = [name for name in names if name != group]
+        if others:
+            hit["also"] = others
+        out.append(hit)
+        grouped.append((len(out) - 1, names))
+    for index, names in grouped:
+        out[index]["cves"] = distinct_cves_for_products(conn, names)
+    return out[:limit]
+
+
+def distinct_cves_for_products(conn: sqlite3.Connection, ids) -> int:
+    """The number of different CVEs named under these product ids; a CVE
+    under two names is one CVE."""
+    numbers = lookup_product_numbers(conn, ids)
+    if not numbers:
+        return 0
+    placeholders = ",".join("?" for _ in numbers)
+    row = conn.execute(
+        f"SELECT COUNT(DISTINCT cve) FROM affects "
+        f"WHERE product IN ({placeholders})",
+        list(numbers.values()),
+    ).fetchone()
+    return row[0] if row and isinstance(row[0], int) else 0
 
 
 def product_row_counts(conn: sqlite3.Connection, nums) -> dict:

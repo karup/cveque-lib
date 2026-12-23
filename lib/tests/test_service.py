@@ -1030,3 +1030,93 @@ def test_version_forms_do_not_change_with_another_numbering(tmp_path):
         assert sysans["maybe"] == []
     finally:
         conn.close()
+
+
+# ---------------------------------------------------------- joined products
+
+_JOINED = {
+    "same_of": {"sudo_project:sudo": "sudo_project:sudo",
+                "todd_miller:sudo": "sudo_project:sudo"},
+    "members": {"sudo_project:sudo": ["sudo_project:sudo",
+                                      "todd_miller:sudo"]},
+    "see_of": {"mozilla:firefox_esr": ["mozilla:firefox"]},
+    "names": {"sudo_project:sudo", "todd_miller:sudo",
+              "mozilla:firefox_esr", "mozilla:firefox"},
+}
+
+
+def _joined_lookup(conn, product, version):
+    answer = service.lookup(
+        conn, [{"ref": "a", "products": [product], "version": version}],
+        cvss_threshold=6.0, epss_threshold=0.2, cvss_version=None,
+        joined=_JOINED,
+    )
+    system = answer["systems"][0]
+    return (sorted(e["cve"] for e in system["affected"]),
+            {e["cve"]: e["why"] for e in system["maybe"]}, system)
+
+
+def test_joined_same_works_from_every_name(conn):
+    for cve_id in ("CVE-2021-3156", "CVE-2005-1993"):
+        add_cve(conn, cve_id)
+    _build_rows(conn, [
+        ("sudo_project", "sudo", "CVE-2021-3156", "", "1.8.2", 1, "1.8.32", 0),
+        ("todd_miller", "sudo", "CVE-2005-1993", "", "", 0, "1.6.8", 0),
+        # one CVE under both names is one CVE
+        ("todd_miller", "sudo", "CVE-2021-3156", "", "1.8.2", 1, "1.8.32", 0),
+    ])
+    store.finish_products(conn)
+    for product in ("sudo_project:sudo", "todd_miller:sudo"):
+        affected, maybe, system = _joined_lookup(conn, product, "1.8.31")
+        assert affected == ["CVE-2021-3156"], product
+        assert maybe == {}
+        assert system["not_affected"] == 1
+
+
+def test_joined_see_is_a_maybe_and_only_one_way(conn):
+    for cve_id in ("CVE-2024-1", "CVE-2024-2", "CVE-2024-3", "CVE-2024-4"):
+        add_cve(conn, cve_id)
+    _build_rows(conn, [
+        # open in the ESR line at 128.3.0
+        ("mozilla", "firefox", "CVE-2024-1", "", "", 0, "128.3.1", 0),
+        ("mozilla", "firefox", "CVE-2024-1", "", "129.0", 1, "131.0.2", 0),
+        # repaired in the ESR line, open in the other one
+        ("mozilla", "firefox", "CVE-2024-2", "", "", 0, "128.2.0", 0),
+        ("mozilla", "firefox", "CVE-2024-2", "", "", 0, "130.0", 0),
+        # the product's own row says no: that wins
+        ("mozilla", "firefox", "CVE-2024-3", "", "", 0, "131.0", 0),
+        ("mozilla", "firefox_esr", "CVE-2024-3", "", "", 0, "128.1", 0),
+        # no word about the ESR line: a person has to look
+        ("mozilla", "firefox", "CVE-2024-4", "", "", 0, "131.0", 0),
+    ])
+    store.finish_products(conn)
+    affected, maybe, _s = _joined_lookup(conn, "mozilla:firefox_esr", "128.3.0")
+    assert affected == []
+    assert maybe == {"CVE-2024-1": "version", "CVE-2024-4": "version"}
+    # from Firefox itself the ESR rows are not read
+    affected, maybe, _s = _joined_lookup(conn, "mozilla:firefox", "128.3.0")
+    assert affected == ["CVE-2024-1", "CVE-2024-2", "CVE-2024-3", "CVE-2024-4"]
+
+
+def test_joined_an_id_the_group_knows_is_not_unknown(conn):
+    add_cve(conn, "CVE-2021-3156")
+    _build_rows(conn, [("sudo_project", "sudo", "CVE-2021-3156", "", "",
+                        0, "1.8.32", 0)])
+    store.finish_products(conn)
+    _a, _m, system = _joined_lookup(conn, "todd_miller:sudo", "1.8.31")
+    assert system["unknown_products"] == []
+
+
+def test_joined_search_is_one_hit_with_the_other_names(conn):
+    for cve_id in ("CVE-2021-3156", "CVE-2005-1993"):
+        add_cve(conn, cve_id)
+    _build_rows(conn, [
+        ("sudo_project", "sudo", "CVE-2021-3156", "", "", 0, "1.8.32", 0),
+        ("todd_miller", "sudo", "CVE-2021-3156", "", "", 0, "1.8.32", 0),
+        ("todd_miller", "sudo", "CVE-2005-1993", "", "", 0, "1.6.8", 0),
+    ])
+    store.finish_products(conn)
+    for query in ("sudo", "todd_miller"):
+        hits = store.search_products(conn, query, limit=5, joined=_JOINED)
+        assert [(h["id"], h["cves"], h["also"]) for h in hits] == [
+            ("sudo_project:sudo", 2, ["todd_miller:sudo"])]

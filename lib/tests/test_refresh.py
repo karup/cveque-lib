@@ -1042,3 +1042,68 @@ def test_the_skipped_counts_add_up_over_the_feed_years():
         "nvd_sha_2010": "abc",
     }
     assert refresh._nvd_skipped_total(meta) == {"ids": 1, "values": 5}
+
+
+def test_nvd_cisa_fields_join_the_kev(tmp_path, monkeypatch):
+    """A CVE NVD's record marks as exploited (its CISA fields) that CISA's
+    own file does not list is added to the KEV table, from NVD's fields and
+    with no word on ransomware. CISA's file wins where both have the CVE.
+    The refresh logs how many came this way and the KEV number counts them."""
+    monkeypatch.setattr(refresh, "FULL_BUILD_START_YEAR", 2024)
+
+    # NVD marks it exploited, CISA's file does not list it
+    nvd_only = simple_cve("CVE-2024-07777", 2024)
+    nvd_only["cisaExploitAdd"] = "2024-03-01"
+    nvd_only["cisaActionDue"] = "2024-03-21"
+    nvd_only["cisaVulnerabilityName"] = "NVD marked exploited"
+    # NVD marks it exploited and CISA's file lists it too: CISA wins
+    both = simple_cve("CVE-2024-08888", 2024)
+    both["cisaExploitAdd"] = "2024-04-01"
+    both["cisaActionDue"] = "2024-04-21"
+    both["cisaVulnerabilityName"] = "an NVD name for a CISA CVE"
+    # a plain CVE, no CISA fields at all
+    plain = simple_cve("CVE-2024-09999", 2024)
+
+    session = feeds_session({2024: [nvd_only, both, plain]})
+    # CISA's file lists CVE-2024-08888 only, so CVE-2024-07777 comes from NVD
+    session.routes[sources.KEV_URL] = json.dumps({
+        "catalogVersion": "2026.12.18",
+        "vulnerabilities": [
+            {"cveID": "CVE-2024-08888", "vulnerabilityName": "CISA name",
+             "dateAdded": "2024-05-01", "dueDate": "2024-05-21",
+             "knownRansomwareCampaignUse": "Known"},
+        ],
+    }).encode()
+
+    logs = []
+    summary = refresh.refresh(tmp_path, session=session, log=logs.append)
+
+    conn = store.open_read(current_db(tmp_path))
+    try:
+        kev_rows = {
+            row[0]: row for row in conn.execute(
+                "SELECT id, added, due, ransomware, name FROM kev"
+            )
+        }
+    finally:
+        conn.close()
+
+    # the NVD-only CVE is in, from NVD's fields, no word on ransomware
+    assert "CVE-2024-07777" in kev_rows
+    added, due, ransomware, name = kev_rows["CVE-2024-07777"][1:]
+    assert (added, due, ransomware, name) == (
+        "2024-03-01", "2024-03-21", 0, "NVD marked exploited",
+    )
+    # CISA's file wins for the CVE both have: its dates and name, not NVD's
+    assert kev_rows["CVE-2024-08888"][1] == "2024-05-01"
+    assert kev_rows["CVE-2024-08888"][4] == "CISA name"
+    # one CVE came from NVD, and the refresh says so
+    assert summary["kev_from_nvd"] == 1
+    assert summary["kev"] == 2
+    assert any("not in CISA's file" in line for line in logs)
+
+    # and the KEV number of /meta counts them
+    from cveque_lib import Library
+    from cveque_lib.config import Settings
+    lib = Library(Settings(data_dir=tmp_path, auto_refresh=False))
+    assert lib.meta()["kev_count"] == 2

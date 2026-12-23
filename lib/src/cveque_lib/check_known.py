@@ -49,6 +49,7 @@ An affected version that answers "no" is always ``wrong``; no note excuses it.
 import json
 from pathlib import Path
 
+from . import environment as environment_module
 from . import store, versions
 from .errors import LibraryError
 
@@ -112,6 +113,25 @@ def _rows_for(conn, number, cve_id):
     ]
 
 
+def _covered_ids(product_id, joined):
+    """The product ids a lookup of `product_id` judges: the product itself,
+    its `same` group (both ways) and its `see` targets (one way). A CVE that
+    stands under a joined name covers the product, so the coverage probe
+    reads the rows of every one of these."""
+    ids = [product_id]
+    group = joined.get("same_of", {}).get(product_id)
+    if group:
+        ids.extend(joined.get("members", {}).get(group, []))
+    ids.extend(joined.get("see_of", {}).get(product_id, []))
+    out = []
+    seen = set()
+    for name in ids:
+        if name not in seen:
+            seen.add(name)
+            out.append(name)
+    return out
+
+
 def _verdict(system, cve_id):
     """(verdict, why) of one CVE in one lookup system answer: "affected",
     "maybe" or "no". A CVE the answer does not name is "no", which is what
@@ -150,8 +170,9 @@ def _classify(status, affected, repaired, nvd_differs, known_limit=""):
     return "right"
 
 
-def _check_one(lib, conn, case):
+def _check_one(lib, conn, case, joined=None):
     """One case through the public lookup; one result dict."""
+    joined = joined or {"same_of": {}, "members": {}, "see_of": {}, "names": set()}
     cve_id = case.get("cve", "?")
     product_id = case.get("product", "")
     result = {
@@ -183,14 +204,16 @@ def _check_one(lib, conn, case):
         result["status"] = "bad version"
         result["category"] = "wrong"
         return result
-    # coverage, so an unknown product and no rows are reported as such
-    numbers = store.lookup_product_numbers(conn, [product_id])
-    number = numbers.get(product_id)
-    if number is None:
+    # coverage, so an unknown product and no rows are reported as such; a
+    # joined group is part of the product, so the CVE may stand under any of
+    # its names or a `see` target and still covers it
+    covered = _covered_ids(product_id, joined)
+    numbers = store.lookup_product_numbers(conn, covered)
+    if product_id not in numbers and product_id not in joined.get("names", set()):
         result["status"] = "unknown product"
         result["category"] = "wrong"
         return result
-    if not _rows_for(conn, number, cve_id):
+    if not any(_rows_for(conn, number, cve_id) for number in numbers.values()):
         result["status"] = "no rows"
         result["category"] = "wrong"
         return result
@@ -233,7 +256,10 @@ def check(lib, conn, cases):
     a version the lookup judges. Each result carries a "category", one of
     :data:`CATEGORIES`, and "ok", true for every category but "wrong".
     """
-    return [_check_one(lib, conn, case) for case in cases]
+    joined = environment_module.joined_maps(environment_module.load_environment())
+    return [
+        _check_one(lib, conn, case, joined) for case in cases
+    ]
 
 
 def counts(results):

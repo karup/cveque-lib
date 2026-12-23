@@ -276,15 +276,17 @@ def _flush_year(conn, cves, affects):
     return store.insert_cves(conn, cves)
 
 
-def _import_feed_year(conn, gz_path, year, numbers):
+def _import_feed_year(conn, gz_path, year, numbers, cisa=None):
     """Insert one feed year's CVEs and their product rows in one pass.
 
     Returns (imported, unreadable, ids_skipped, values_nulled).
     `numbers` is the id -> number cache of the build under way, so every
-    product is named once. The CVEs and their product rows are written in
-    batches, never all at once. A record with a wrong id is skipped and
-    counted in ids_skipped; a wrong score or date becomes null and is
-    counted in values_nulled, the CVE stays.
+    product is named once. `cisa` is an optional list that receives the
+    KEV-shaped row of every CVE of this year whose record carries CISA's
+    exploitation date, gathered in the same pass. The CVEs and their product
+    rows are written in batches, never all at once. A record with a wrong id
+    is skipped and counted in ids_skipped; a wrong score or date becomes null
+    and is counted in values_nulled, the CVE stays.
     """
     imported = 0
     unreadable = 0
@@ -292,7 +294,9 @@ def _import_feed_year(conn, gz_path, year, numbers):
     skipped_ids = [0]
     cves = []
     affects = []
-    for item in sources.iter_nvd_products(gz_path, year, skipped=skipped_ids):
+    for item in sources.iter_nvd_products(
+        gz_path, year, skipped=skipped_ids, cisa_out=cisa
+    ):
         cves.append(item.row)
         unreadable += item.broken
         nulled += item.nulled
@@ -332,6 +336,37 @@ def _nvd_skipped_total(meta):
         total["ids"] += counts["ids"]
         total["values"] += counts["values"]
     return total
+
+
+def _merge_nvd_cisa(conn, kev_rows, log):
+    """Add to the KEV rows the CVEs NVD's record marks as exploited (its
+    CISA fields, kept per feed year in the meta) that CISA's own file does
+    not list. CISA's file wins where both have the CVE; the row that comes
+    from NVD has no word on ransomware. Returns (the rows, the number that
+    came from NVD), and the refresh log says how many came this way."""
+    meta = store.get_meta(conn)
+    known = {row["id"] for row in kev_rows}
+    extra = []
+    for key in sorted(meta):
+        if not key.startswith("nvd_cisa_"):
+            continue
+        try:
+            rows = json.loads(meta[key])
+        except ValueError:
+            continue
+        if not isinstance(rows, list):
+            continue
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            cve_id = row.get("id")
+            if not isinstance(cve_id, str) or cve_id in known:
+                continue  # CISA's file wins where both have it
+            known.add(cve_id)
+            extra.append(row)
+    if extra:
+        log(f"kev: {len(extra)} CVEs exploited per NVD, not in CISA's file")
+    return list(kev_rows) + extra, len(extra)
 
 
 def refresh(data_dir, *, years=None, session=None, log=None) -> dict:
@@ -431,8 +466,9 @@ def refresh(data_dir, *, years=None, session=None, log=None) -> dict:
                         continue
                     raise
                 store.delete_feed_year(conn, year)
+                cisa = []
                 imported, broken, year_ids, year_nulled = _import_feed_year(
-                    conn, gz_path, year, numbers
+                    conn, gz_path, year, numbers, cisa=cisa
                 )
                 unreadable += broken
                 ids_skipped += year_ids
@@ -440,6 +476,12 @@ def refresh(data_dir, *, years=None, session=None, log=None) -> dict:
                 store.set_meta(conn, f"nvd_skipped_{year}", json.dumps(
                     {"ids": year_ids, "values": year_nulled},
                     separators=(",", ":"),
+                ))
+                # the CVEs this year's record marks as exploited, kept per
+                # year so a fast refresh that skips an unchanged year still
+                # has them for the KEV merge below
+                store.set_meta(conn, f"nvd_cisa_{year}", json.dumps(
+                    cisa, separators=(",", ":")
                 ))
                 store.set_meta(conn, f"nvd_sha_{year}", meta_sha or "")
                 summary["cves_imported"] += imported
@@ -486,9 +528,11 @@ def refresh(data_dir, *, years=None, session=None, log=None) -> dict:
                 check=sources.check_kev,
             )
             kev_version, kev_rows = sources.parse_kev(kev_path)
+            kev_rows, nvd_kev = _merge_nvd_cisa(conn, kev_rows, log)
             store.replace_kev(conn, kev_rows)
             store.set_meta(conn, "kev_version", kev_version or "")
             summary["kev"] = len(kev_rows)
+            summary["kev_from_nvd"] = nvd_kev
 
             store.set_meta_many(
                 conn,

@@ -141,6 +141,7 @@ class Library:
         conn = self._require_db()
         try:
             snapshot = store.get_meta(conn)
+            kev_count = store.count_kev(conn)
         finally:
             conn.close()
         built_at = snapshot.get("built_at")
@@ -153,6 +154,7 @@ class Library:
             "epss_date": snapshot.get("epss_date") or None,
             "kev_version": snapshot.get("kev_version") or None,
             "cve_count": int(snapshot.get("cve_count") or 0),
+            "kev_count": kev_count,
             "stale": stale,
             "refreshing": bool(self.refreshing),
             "last_refresh_error": self.last_refresh_error,
@@ -292,6 +294,7 @@ class Library:
         conn = self._require_db()
         try:
             self._known_metrics(conn, metrics)
+            env_data = environment_module.load_environment()
             try:
                 answer = service.lookup(
                     conn, systems,
@@ -301,9 +304,8 @@ class Library:
                     metrics=metrics,
                     facts=facts,
                     plugins=self.settings.plugins,
-                    version_forms=environment_module.version_forms(
-                        environment_module.load_environment()
-                    ),
+                    version_forms=environment_module.version_forms(env_data),
+                    joined=environment_module.joined_maps(env_data),
                 )
             except service.TooManyResults as exc:
                 worst = ", ".join(
@@ -329,7 +331,12 @@ class Library:
         text, limit_value = operations.products_query(q, limit)
         conn = self._require_db()
         try:
-            found = store.search_products(conn, text, limit=limit_value)
+            found = store.search_products(
+                conn, text, limit=limit_value,
+                joined=environment_module.joined_maps(
+                    environment_module.load_environment()
+                ),
+            )
         finally:
             conn.close()
         return {"products": found}

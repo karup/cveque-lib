@@ -110,12 +110,14 @@ def test_meta_shape(client):
     assert response.status_code == 200
     body = response.json()
     assert set(body) == {
-        "built_at", "epss_date", "kev_version", "cve_count", "stale",
-        "refreshing", "last_refresh_error", "limits", "defaults", "notice",
+        "built_at", "epss_date", "kev_version", "cve_count", "kev_count",
+        "stale", "refreshing", "last_refresh_error", "limits", "defaults",
+        "notice",
     }
     assert body["epss_date"] == "2026-12-21"
     assert body["kev_version"] == "2026.12.18"
     assert body["cve_count"] == 1
+    assert body["kev_count"] == 1
     assert body["stale"] is False
     assert body["refreshing"] is False
     assert body["last_refresh_error"] is None
