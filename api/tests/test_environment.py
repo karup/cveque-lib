@@ -608,6 +608,104 @@ def test_places_unknown_field(valid):
     assert any("unknown field colour" in p for p in check_one(broken))
 
 
+# ------------------------------------------------------------- the boxes
+
+def test_boxes_must_be_an_object(valid):
+    broken = copy.deepcopy(valid)
+    broken["places"]["boxes"] = []
+    assert any("boxes must be an object" in p for p in check_one(broken))
+
+
+def test_boxes_key_must_be_an_entity(valid):
+    broken = copy.deepcopy(valid)
+    broken["places"]["boxes"]["ghost"] = ["edge"]
+    assert any("boxes names 'ghost', which is no entity" in p
+               for p in check_one(broken))
+
+
+def test_boxes_kind_must_exist(valid):
+    broken = copy.deepcopy(valid)
+    broken["places"]["boxes"]["waf"] = ["not-a-kind"]
+    assert any("boxes waf names 'not-a-kind', which is no kind" in p
+               for p in check_one(broken))
+
+
+def test_lib_is_a_name_the_boxes_may_use(valid):
+    # "lib" is in neither the kinds nor the jobs table, but it is the
+    # library kind the overview answers with; the shipped boxes name it
+    # and the shipped data passes
+    assert "lib" in valid["places"]["boxes"]["webapp"]
+    assert "lib" in valid["places"]["boxes"]["library"]
+    assert check_one(valid) == []
+
+
+def test_boxes_list_must_not_be_empty(valid):
+    broken = copy.deepcopy(valid)
+    broken["places"]["boxes"]["waf"] = []
+    assert any("boxes waf must be a non-empty list" in p
+               for p in check_one(broken))
+
+
+def test_boxes_value_may_not_come_twice(valid):
+    broken = copy.deepcopy(valid)
+    broken["places"]["boxes"]["waf"] = ["balancer", "balancer"]
+    assert any("boxes waf names 'balancer' twice" in p
+               for p in check_one(broken))
+
+
+# ------------------------------------------------------- the served places
+
+def test_served_places_are_the_boxes_then_the_roles(valid):
+    places = environment.served(valid)["places"]
+    # the boxes win: "waf" is a role of "edge", but its box is "balancer"
+    assert places["waf"] == ["balancer"]
+    assert places["webapp"] == [
+        "lib", "lib-frame", "lib-page", "lib-parse", "lib-file",
+        "lib-call", "lib-log", "lib-data", "lib-sign", "language",
+    ]
+    assert places["library"] == [
+        "lib", "lib-frame", "lib-page", "lib-parse", "lib-file",
+        "lib-call", "lib-log", "lib-data", "lib-sign",
+    ]
+    assert places["api"] == ["lib-frame", "lib-parse", "lib-call"]
+    assert places["server"] == ["server"]
+    assert places["linux"] == ["server"]
+    assert places["laptop"] == ["laptop"]
+    assert places["windows"] == ["laptop"]
+    assert places["phone"] == ["phone"]
+    assert places["storage"] == ["files"]
+    assert places["signin"] == ["directory", "lib-sign"]
+    # no box and no role: no key (the vault has neither)
+    assert "vault" not in places
+    # a role without a box answers its one kind
+    assert places["firewall"] == ["edge"]
+    assert places["webserver"] == ["web"]
+    assert places["database"] == ["data"]
+
+
+def test_served_places_follow_the_entity_order(valid):
+    places = environment.served(valid)["places"]
+    roles = valid["places"]["roles"]
+    boxes = valid["places"]["boxes"]
+    wanted = [
+        item["id"] for item in valid["entities"]
+        if item["id"] in boxes or item["id"] in roles
+    ]
+    assert list(places) == wanted
+    assert wanted, "the entities really carry boxes and roles"
+
+
+def test_served_places_only_name_known_kinds(valid):
+    # every value the served places answers is a kind, a job or "lib"
+    places_json = valid["places"]
+    known = {row["id"] for row in places_json["kinds"]}
+    known |= {row["id"] for row in places_json["jobs"]}
+    known.add("lib")
+    for kinds in environment.served(valid)["places"].values():
+        assert isinstance(kinds, list) and kinds
+        assert set(kinds) <= known
+
+
 def test_does_keys_are_cwe_numbers(valid):
     broken = copy.deepcopy(valid)
     broken["does"]["not-a-number"] = "something"
@@ -814,6 +912,9 @@ def test_check_never_raises_for_odd_input():
         {"places": "x", "does": [], "layouts": "y"},
         {"places": {"kinds": [{"id": 5}], "roles": "x", "names": "y"},
          "does": {"5": 6}, "layouts": [{"rows": "x"}]},
+        # boxes with odd values: unhashable kinds, a non-list, a ghost
+        {"places": {"boxes": {"waf": [[], 5, {"x": 1}], "ghost": "edge"}}},
+        {"places": {"boxes": {"waf": ["balancer", "balancer", "lib"]}}},
     ):
         problems = environment.check(odd)  # must not raise
         assert isinstance(problems, list)
@@ -882,7 +983,7 @@ def test_environment_endpoint_shape_and_cache_headers():
             body = response.json()
             assert set(body) == {
                 "decision", "weakness_groups", "entities", "products",
-                "parsers", "layouts", "does",
+                "parsers", "layouts", "places", "does",
             }
             assert len(body["decision"]["rows"]) == 16
             # the layouts of the first page, as data (task 25)

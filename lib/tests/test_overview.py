@@ -17,7 +17,9 @@ from cveque_lib import (
     Library,
     LibraryError,
     environment,
+    operations,
     overview,
+    service,
     store,
 )
 from cveque_lib.config import Settings
@@ -250,15 +252,20 @@ def test_first_entry_shape(db, env):
     answer = answer_for(db, env, "week")
     entry = by_id(answer)["CVE-2026-0001"]
     assert set(entry) == {
-        "cve", "priority", "name", "kind", "way", "packages",
+        "cve", "priority", "name", "product", "kind", "way", "packages",
         "packages_total", "can", "weakness", "cvss", "epss",
         "kev_added", "description",
     }
+    # "product" comes right after "name", as the contract shows
+    assert [key for key in entry][:4] == ["cve", "priority", "name", "product"]
     assert entry["cvss"] == 9.8
     assert entry["epss"] == 0.9
     assert entry["kev_added"] == "2026-12-14"
     assert entry["weakness"] is None  # no weakness fact in the snapshot
     assert entry["can"] is None  # never invented
+    # the fixture snapshot names no product for this CVE: null, never
+    # invented from the name
+    assert entry["product"] is None
     assert entry["packages"] == []
     assert entry["packages_total"] == 0
 
@@ -722,3 +729,252 @@ def test_tags_and_aliases_influence_no_priority(db):
     ]
     # the placement is the same too: Places never reads a tag or an alias
     assert with_tags["first"] == without["first"]
+
+
+# ---------------------------------------------------------------- products
+
+# The fixture rows of the product tests: id, KEV vendor/project, KEV
+# product, CPE vendor, CPE product, the products the snapshot lists for
+# the CVE (vendor:product, as the affects rows name them).
+PRODUCT_ROWS = [
+    ("CVE-2026-1001", None, None, "apache", "tomcat",
+     ["apache:tomcat"]),
+    ("CVE-2026-1002", None, None, "microsoft", "windows_server_2019",
+     ["microsoft:edge", "microsoft:windows_server",
+      "microsoft:windows_10_1607"]),
+    ("CVE-2026-1003", "Vercel", "Next.js", None, None, ["zeit:next.js"]),
+    ("CVE-2026-1004", None, None, "cisco", "asa", []),
+    ("CVE-2026-1005", "Apache", "Tomcat", None, None,
+     ["apache:airflow", "tomcat:tomcat"]),
+]
+
+
+def build_products_snapshot(conn):
+    """The PRODUCT_ROWS CVEs into the snapshot, with their product data
+    written the way the build writes it: one affects row per product,
+    every version."""
+    store.insert_cves(conn, [
+        {
+            "id": row[0], "feed_year": 2026, "status": "ok",
+            "published": "2026-12-15T10:00:00Z", "modified": None,
+            "vendor": row[3], "product": row[4],
+            "description": f"A flaw in {row[3] or 'something'}.",
+            "metrics": metrics(9.8, VECTOR_DIRECT),
+            "kev_added": None,
+        }
+        for row in PRODUCT_ROWS
+    ])
+    store.replace_epss(conn, [(row[0], 0.9, 0.9) for row in PRODUCT_ROWS])
+    store.replace_kev(conn, [
+        {
+            "id": row[0], "added": "2026-12-15", "due": None,
+            "ransomware": 0, "name": f"{row[1]} {row[2]}",
+            "vendor_project": row[1], "product": row[2],
+        }
+        for row in PRODUCT_ROWS if row[1] is not None
+    ])
+    numbers = {}
+    affects = []
+    for row in PRODUCT_ROWS:
+        for product_id in row[5]:
+            vendor, _, product = product_id.partition(":")
+            num = store.product_number(conn, numbers, vendor, product)
+            affects.append((num, row[0], "", "", "", 0, "", 0, 0))
+    store.insert_affects(conn, affects)
+    store.finish_products(conn)
+    conn.commit()
+
+
+@pytest.fixture
+def db_products(tmp_path):
+    """The fixture snapshot with product data: one CVE per product rule."""
+    conn = store.connect_new(tmp_path / "products-20261222T000000Z.db")
+    build_products_snapshot(conn)
+    return conn
+
+
+def product_answer(db_products, env, *, same_of=None):
+    return overview.compute_period(
+        db_products, "week", places=env[0], does=env[1], same_of=same_of,
+    )
+
+
+def test_product_is_the_pair_the_snapshot_lists(db_products, env):
+    entries = by_id(product_answer(db_products, env))
+    # the CVE's own vendor/product pair is listed for it: that id
+    assert entries["CVE-2026-1001"]["product"] == "apache:tomcat"
+
+
+def test_product_is_the_one_sharing_most_words(db_products, env):
+    entries = by_id(product_answer(db_products, env))
+    # "Windows Server 2019" shares two words with windows_server, one
+    # with windows_10_1607 and none with edge: the most wins
+    assert entries["CVE-2026-1002"]["product"] == "microsoft:windows_server"
+
+
+def test_product_ties_go_by_id(db_products, env):
+    entries = by_id(product_answer(db_products, env))
+    # "Apache Tomcat" shares one word with each listed product, so the
+    # smaller id wins and the answer is stable
+    assert entries["CVE-2026-1005"]["product"] == "apache:airflow"
+
+
+def test_product_is_none_when_nothing_is_listed(db_products, env):
+    entries = by_id(product_answer(db_products, env))
+    # CVE-2026-1004 is the hardware-only CVE: its CPEs are all hardware,
+    # and the build keeps only the software and OS parts, so the snapshot
+    # lists no product for it. The name still shows; the product is never
+    # invented from it.
+    assert entries["CVE-2026-1004"]["product"] is None
+    assert entries["CVE-2026-1004"]["name"] == "Asa"
+
+
+def test_product_of_a_joined_name_is_the_group_id(db_products, env):
+    same_of = environment.joined_maps(
+        environment.load_environment()
+    )["same_of"]
+    joined = by_id(product_answer(db_products, env, same_of=same_of))
+    # "zeit:next.js" stands in the vercel:next.js group, so the group's
+    # id answers, as GET /products gives it
+    assert joined["CVE-2026-1003"]["product"] == "vercel:next.js"
+    # without the joined map the listed name stays as the snapshot wrote
+    # it: the group is the environment data's, not the snapshot's
+    plain = by_id(product_answer(db_products, env))
+    assert plain["CVE-2026-1003"]["product"] == "zeit:next.js"
+
+
+class CountingConn:
+    """Wraps a connection and counts every query; everything else passes
+    through, so compute_period works with it."""
+
+    def __init__(self, conn):
+        self._conn = conn
+        self.queries = 0
+
+    def execute(self, sql, *args, **kwargs):
+        self.queries += 1
+        return self._conn.execute(sql, *args, **kwargs)
+
+    def __getattr__(self, name):
+        return getattr(self._conn, name)
+
+
+def _count_queries(tmp_path, name, n_rows, env):
+    """The query count of one computed period over n_rows first rows."""
+    conn = store.connect_new(tmp_path / name)
+    store.insert_cves(conn, [
+        {
+            "id": f"CVE-2026-{i:04d}", "feed_year": 2026, "status": "ok",
+            "published": "2026-12-15T10:00:00Z", "modified": None,
+            "vendor": "apache", "product": "tomcat",
+            "description": "A flaw.",
+            "metrics": metrics(9.8, VECTOR_DIRECT),
+            "kev_added": None,
+        }
+        for i in range(n_rows)
+    ])
+    store.replace_epss(
+        conn, [(f"CVE-2026-{i:04d}", 0.9, 0.9) for i in range(n_rows)]
+    )
+    counter = CountingConn(conn)
+    answer = overview.compute_period(
+        counter, "week", places=env[0], does=env[1]
+    )
+    conn.close()
+    return counter.queries, len(answer["first"])
+
+
+def test_product_query_count_does_not_grow_with_the_rows(tmp_path, env):
+    # one batch query for all the first ids, never one per CVE: three
+    # rows and thirty rows ask the same number of queries
+    small, n_small = _count_queries(tmp_path, "small.db", 3, env)
+    big, n_big = _count_queries(tmp_path, "big.db", 30, env)
+    assert (n_small, n_big) == (3, 30)  # the rows really are there
+    assert small == big
+
+
+def test_every_product_looks_its_cve_up(db_products, env):
+    """The consistency the contract promises: for every first entry with
+    a product, a lookup of that product without a version returns that
+    CVE in affected or maybe."""
+    joined = environment.joined_maps(environment.load_environment())
+    answer = product_answer(db_products, env, same_of=joined["same_of"])
+    checked = 0
+    for entry in answer["first"]:
+        product = entry["product"]
+        if product is None:
+            continue  # nothing the page could ask with
+        systems = operations.lookup_systems(
+            [{"ref": "t", "products": [product]}]
+        )
+        result = service.lookup(
+            db_products, systems,
+            cvss_threshold=6.0, epss_threshold=0.2, cvss_version=3,
+            joined=joined,
+        )
+        system = result["systems"][0]
+        named = {item["cve"] for item in system["affected"]} | {
+            item["cve"] for item in system["maybe"]
+        }
+        assert entry["cve"] in named, (
+            f"{entry['cve']} is not found by a lookup of {product}"
+        )
+        checked += 1
+    assert checked == 4  # every product row of the fixture was asked
+
+
+# ------------------------------------------------------- stored answers
+
+def test_usable_stored_reads_the_product_field():
+    assert overview.usable_stored(None) is False
+    # no first entries: nothing says the answer is old
+    assert overview.usable_stored({}) is True
+    assert overview.usable_stored({"first": []}) is True
+    # an entry without the key is from before the field: not usable
+    assert overview.usable_stored({"first": [{"name": "x"}]}) is False
+    # the key there, even null, is the current answer
+    assert overview.usable_stored(
+        {"first": [{"product": None, "name": "x"}]}
+    ) is True
+    # odd shapes never raise
+    assert overview.usable_stored({"first": "x"}) is True
+    assert overview.usable_stored({"first": [None]}) is False
+
+
+def test_library_overview_recomputes_an_old_stored_answer(tmp_path, db, env):
+    # an answer stored before the product field: its first entries carry
+    # no "product" key. The library computes it again instead of serving
+    # it, and keeps the fresh one in the snapshot for the next reader.
+    overview.build_overviews(db, places=env[0], does=env[1])
+    for period in overview.PERIODS:
+        answer = store.load_overview(db, period)
+        for entry in answer["first"]:
+            del entry["product"]
+        store.store_overview(db, period, answer)
+    db.commit()
+    db.close()
+    write_pointer(tmp_path, tmp_path / "threat-20261222T000000Z.db")
+    lib = Library(Settings(data_dir=tmp_path, auto_refresh=False))
+    fresh = lib.overview("week")
+    assert fresh["first"], "the fixture has first entries to fix"
+    assert all("product" in entry for entry in fresh["first"])
+    # the same answer again from the cache of this reader (the snapshot
+    # is opened read-only, so the best-effort store keeps nothing, as it
+    # always has)
+    assert lib.overview("week") == fresh
+
+
+def test_library_overview_serves_an_old_answer_without_first(tmp_path, db):
+    # a stored answer with no first entries names nothing old: it is
+    # served as it is, even though it predates the product field
+    answer = {
+        "period": "week", "since": None, "total": 0, "unscored": 0,
+        "counts": {name: 0 for name in overview.PRIORITIES},
+        "first_total": 0, "first": [], "dots": [],
+    }
+    store.store_overview(db, "week", answer)
+    db.commit()
+    db.close()
+    write_pointer(tmp_path, tmp_path / "threat-20261222T000000Z.db")
+    lib = Library(Settings(data_dir=tmp_path, auto_refresh=False))
+    assert lib.overview("week") == answer

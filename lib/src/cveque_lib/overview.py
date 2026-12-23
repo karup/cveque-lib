@@ -15,6 +15,13 @@ from the record kind "packages", whatever plugin delivered them, and the
 weakness from the fact "weakness", whatever plugin answered it. Nothing
 here names a plugin.
 
+Each first entry also carries the ``product`` id: one product the
+snapshot's affects rows name for that CVE (the tables the lookup reads),
+or null when they name none. It is never invented from the name; see
+``_product_of``. A stored answer from before this field existed (its
+first entries carry no ``product`` key) is computed again, never served:
+``usable_stored``.
+
 Computed at the end of a refresh for all three periods and stored in the
 snapshot (``store.store_overview``); ``Library.overview`` answers from the
 stored data, and computes once for a snapshot that has none.
@@ -108,6 +115,47 @@ def can_of(weakness, does):
     return words if isinstance(words, str) else None
 
 
+_NAME_WORDS_RE = re.compile(r"[a-z0-9]+")
+
+
+def _name_words(text):
+    """The words of one name, for the product match: the lower case runs
+    of letters and digits, so "pan-os", "next.js" and
+    "windows_server_2019" all give their parts as separate words."""
+    if not isinstance(text, str):
+        return set()
+    return set(_NAME_WORDS_RE.findall(text.lower()))
+
+
+def _product_of(listed, cve_vendor, cve_product, name):
+    """The one product id of a first entry, or null.
+
+    `listed` is the list of (id, vendor, product) tuples the snapshot's
+    affects rows name for this CVE (store.products_of_cves); a product
+    the snapshot lists nowhere is never a guess from the name. The pair
+    of the CVE's own vendor and product wins when the snapshot lists it;
+    else the candidate whose name shares most words with the entry's
+    display name, ties by id, so the answer is stable; else null when
+    nothing is shared."""
+    if not listed:
+        return None
+    if cve_vendor and cve_product:
+        pair = f"{cve_vendor}:{cve_product}"
+        for product_id, _vendor, _product in listed:
+            if product_id == pair:
+                return pair
+    name_words = _name_words(name)
+    best = None  # (-shared words, id), the smallest wins
+    for product_id, vendor, product in listed:
+        shared = len(name_words & (_name_words(vendor) | _name_words(product)))
+        key = (-shared, product_id)
+        if best is None or key < best:
+            best = key
+    if best is None or best[0] >= 0:
+        return None  # nothing shared with any of them
+    return best[1]
+
+
 def _weakness_map(conn, ids, plugins):
     """{cve: weakness text} for these ids, from the fact "weakness": the
     first candidate with a value wins, whatever plugin answered it."""
@@ -129,7 +177,7 @@ def _weakness_map(conn, ids, plugins):
 
 
 def _first_entry(row, index, score, epss, cvss, places, does,
-                 weaknesses, packages):
+                 weaknesses, packages, listed=None, same_of=None):
     """One entry of "first", from its row and the batch lookups."""
     cve_id = row["id"]
     kev_vendor = row["kev_vendor"]
@@ -161,11 +209,20 @@ def _first_entry(row, index, score, epss, cvss, places, does,
         name = hit.split(":")[-1]
         name = name[:1].upper() + name[1:]
 
+    product = _product_of(
+        (listed or {}).get(cve_id, ()), cve_vendor, cve_product, name
+    )
+    if product and same_of:
+        # a member of a `same` group gives the group's id, as the
+        # products search does
+        product = same_of.get(product, product)
+
     weakness = weaknesses.get(cve_id)
     return {
         "cve": cve_id,
         "priority": PRIORITIES[index],
         "name": utf8_safe(name),
+        "product": utf8_safe(product) if product else None,
         "kind": kind,
         "way": way_of(cvss),
         "packages": shown,
@@ -181,10 +238,13 @@ def _first_entry(row, index, score, epss, cvss, places, does,
 
 # ---------------------------------------------------------------- the periods
 
-def compute_period(conn, period, *, places, does, plugins=None):
+def compute_period(conn, period, *, places, does, plugins=None,
+                   same_of=None):
     """The overview answer of one period, computed from the snapshot.
     One pass over the window; the heavy per-CVE work (place, name,
-    packages, way) only for the "first" entries."""
+    packages, way, product) only for the "first" entries. `same_of` is
+    the joined map of the environment data: a product id that stands in
+    a `same` group answers with the group's id."""
     if period not in PERIOD_DAYS:
         raise ValueError(f"unknown period {period!r}")
     days = PERIOD_DAYS[period]
@@ -234,9 +294,12 @@ def compute_period(conn, period, *, places, does, plugins=None):
     first_ids = [item[2]["id"] for item in shown_top]
     weaknesses = _weakness_map(conn, first_ids, plugins)
     packages = store.records(conn, "packages", first_ids) if first_ids else {}
+    # the products the snapshot names for these CVEs: one batch query for
+    # all the ids, never one per CVE
+    listed = store.products_of_cves(conn, first_ids) if first_ids else {}
     first = [
         _first_entry(row, index, score, epss, cvss, places, does,
-                     weaknesses, packages)
+                     weaknesses, packages, listed, same_of)
         for index, _neg_epss, row, score, epss, cvss in shown_top
     ]
 
@@ -264,7 +327,8 @@ def compute_period(conn, period, *, places, does, plugins=None):
     }
 
 
-def build_overviews(conn, *, places, does, plugins=None, log=None):
+def build_overviews(conn, *, places, does, plugins=None, same_of=None,
+                    log=None):
     """Compute all three periods and store them in the snapshot; the
     refresh calls this once, at the end of the build, and the three
     answers are committed together here. Returns {period: answer}."""
@@ -273,6 +337,7 @@ def build_overviews(conn, *, places, does, plugins=None, log=None):
     for period in PERIODS:
         answer = compute_period(
             conn, period, places=places, does=does, plugins=plugins,
+            same_of=same_of,
         )
         store.store_overview(conn, period, answer)
         answers[period] = answer
@@ -282,3 +347,18 @@ def build_overviews(conn, *, places, does, plugins=None, log=None):
         )
     conn.commit()
     return answers
+
+
+def usable_stored(answer):
+    """Whether a stored overview answer can be served as it is. None is
+    not; nor is an answer stored before the product field existed: its
+    first entries carry no "product" key. Both are computed again rather
+    than served. An answer without any first entry names nothing old, so
+    it is served."""
+    if answer is None:
+        return False
+    first = answer.get("first") if isinstance(answer, dict) else None
+    if not isinstance(first, list) or not first:
+        return True
+    entry = first[0]
+    return isinstance(entry, dict) and "product" in entry

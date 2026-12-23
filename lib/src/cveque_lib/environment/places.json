@@ -241,6 +241,19 @@
    ]
   }
  ],
+ "boxes": {
+  "waf": ["balancer"],
+  "webapp": ["lib", "lib-frame", "lib-page", "lib-parse", "lib-file", "lib-call", "lib-log", "lib-data", "lib-sign", "language"],
+  "library": ["lib", "lib-frame", "lib-page", "lib-parse", "lib-file", "lib-call", "lib-log", "lib-data", "lib-sign"],
+  "api": ["lib-frame", "lib-parse", "lib-call"],
+  "server": ["server"],
+  "linux": ["server"],
+  "laptop": ["laptop"],
+  "windows": ["laptop"],
+  "phone": ["phone"],
+  "storage": ["files"],
+  "signin": ["directory", "lib-sign"]
+ },
  "roles": {
   "firewall": "edge",
   "waf": "edge",

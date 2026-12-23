@@ -577,6 +577,7 @@ def refresh(data_dir, *, years=None, session=None, log=None) -> dict:
                 does=does,
                 plugins=plugins_loader.read_specs_env(),
                 log=log,
+                same_of=environment_module.joined_maps(env_data)["same_of"],
             )
 
             # validation before the pointer swap

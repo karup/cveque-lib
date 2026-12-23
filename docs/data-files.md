@@ -776,10 +776,22 @@ The top-level keys, for orientation:
 - an overview: `period`, `since`, `total`, `unscored`, `counts`,
   `first_total`, `first`, `dots`;
 - the environment: `decision`, `weakness_groups`, `entities`, `products`,
-  `parsers`, `layouts`, `does`, and one key the API does not have: `joined`
-  (below);
+  `parsers`, `layouts`, `places`, `does`, and one key the API does not
+  have: `joined` (below);
 - the sources: `sources` (built-in first, then plugins by id) and
   `not_loaded`.
+
+Two of those keys carry the product and the box of the first page. Every
+entry of an overview's `first` carries `product`: the id of a product the
+snapshot's product data names for that CVE (`vendor:product`, as
+`POST /lookup` and `GET /products` name it), or null when it names none,
+so the page can look the readable name up instead of guessing from it.
+`places` (in `GET /environment` and in the environment file) maps an
+entity id to the kinds and jobs of `GET /overview` that can stand in that
+entity's box when it has no product yet: for every entity, its line in
+the `boxes` table of `places.json`, else the one kind of its role, else
+no key. The page uses it to say "could be yours", never to say a CVE is
+there.
 
 ### Joined products
 

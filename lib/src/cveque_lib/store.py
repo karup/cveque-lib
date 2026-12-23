@@ -973,6 +973,30 @@ def lookup_product_numbers(conn: sqlite3.Connection, ids) -> dict:
     return found
 
 
+def products_of_cves(conn: sqlite3.Connection, ids) -> dict:
+    """{cve: [(product id, vendor, product), ...]} the products the
+    snapshot's affects rows name for these CVEs: the tables the lookup
+    reads, so every id is one POST /lookup can ask for, and hardware is
+    never among them (the build leaves it out). One batch query per
+    chunk of ids, never one per CVE; {} when the tables are absent. A
+    product several rows of one CVE name is listed once."""
+    ids = list(ids)
+    out = {}
+    if not ids or not product_tables_present(conn):
+        return out
+    for i in range(0, len(ids), LOOKUP_CHUNK):
+        chunk = ids[i:i + LOOKUP_CHUNK]
+        placeholders = ",".join("?" for _ in chunk)
+        sql = (
+            "SELECT DISTINCT a.cve, p.id, p.vendor, p.product "
+            "FROM affects a JOIN products p ON p.num = a.product "
+            f"WHERE a.cve IN ({placeholders})"
+        )
+        for row in conn.execute(sql, chunk):
+            out.setdefault(row[0], []).append((row[1], row[2], row[3]))
+    return out
+
+
 def search_products(conn: sqlite3.Connection, query, *, limit, joined=None):
     """The products whose vendor or product holds the query, best first.
 

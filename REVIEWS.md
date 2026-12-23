@@ -3,6 +3,66 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: task 66, the product id of an overview row, and which kinds fit a box, 2026-12-23
+
+Two things in one task. Every entry of an overview's `first` now carries
+the `product` id: one product the snapshot's own product data names for
+that CVE (the tables the lookup reads), or null, so the page can look the
+readable name up instead of saying 0 CVEs; a stored answer from before
+this field is computed again, in the API and in the export. And
+`GET /environment` (with the exported environment file) now serves
+`places`: for each entity, the kinds and jobs that can stand in its box,
+from the new `boxes` table of `places.json`, else the role's kind.
+Self-review by the developer who wrote the code, from the three seats;
+every finding was checked against the code, a test or a run.
+
+### Product (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| Low | For a KEV CVE whose KEV vendor/product differ from the CPE pair, the product id names the CPE pair when the snapshot lists it, while the name shows the KEV vendor | Per the task's rule (the pair wins when listed); the id is still a product the snapshot lists for the CVE, which is all the contract promises |
+| Low | Among several listed products the word-share rule may pick a variant that shares the same words as the name | The rule is the task's and mechanical; ties go by id, so the answer is stable, and a pick can never name a product the snapshot does not list for the CVE (the candidates are the CVE's own rows); on the real snapshot all 492 rows with a product survive a lookup of it |
+| Low | The `waf` box answers `["balancer"]` although the `waf` role maps to the `edge` kind | The task's boxes list, implemented as given: the boxes table says what fits the first page's cells, the roles stay what decides a CVE's kind |
+| Low | 51 of the 543 year rows have no product (36 distinct names, e.g. "ServiceNow AI Platform", "Gitea", "WordPress") | The contract allows null ("or null when it lists none"); the page shows the name and no lookup, and never a guessed id |
+
+### Security (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| Medium | The checker could raise on a boxes value that is unhashable (a list in odd JSON), breaking "never raises for odd input" | Fixed: an unknown kind is reported and skipped before the seen set is touched; a test with unhashable boxes values and the whole odd-input suite pass |
+| Low | No new network path was allowed | Checked: the API is unchanged pass-through; the product work is local SQLite reads; the suite runs offline; the real-data run touched the snapshot read-only (its LastWriteTime stayed 2026-12-22 23:56:46, before the task) |
+| Low | The new SQL could take request input | Checked: `store.products_of_cves` takes the snapshot's own CVE ids with IN placeholders, never a request value; the query is chunked like every other batch lookup |
+| Low | A product id holding a character UTF-8 cannot encode could break JSON serialization | Fixed by design: the id goes through `utf8_safe`, like the name and the description |
+| Low | The served environment body grew (61,344 to 62,515 bytes) and its ETag changed | Expected: `places` is new in the body; the cache headers are unchanged (no-cache), and the body holds shipped data only, never anything a user asked |
+
+### Code (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| Low | "One batch query for all the ids" vs the codebase's chunking | `products_of_cves` chunks at LOOKUP_CHUNK (500) like every other batch lookup: a full 1,000-row "first" is at most two queries, never one per CVE; the query-count test pins 3 rows and 30 rows at the same count |
+| Low | `_first_entry` grew to eleven parameters | The two new ones (`listed`, `same_of`) are optional with defaults, so the direct call sites in the tests keep working; `compute_period` and `build_overviews` take `same_of` as a keyword, and all three production callers pass it |
+| Low | `usable_stored` looks at the first entry only | Per the task ("whose first entry has no `product` key"); a stored answer is written in one piece by this code, so a mixed answer cannot be written, and an answer without any first entry serves as it was |
+| Low | The recorded fixture had to change on purpose | Re-recorded for the four environment answers (the body, the ETag, the 304 revalidation); the note says task 66, as tasks 25, 30, 38, 57 and 59 did; every other recorded answer stayed byte-identical and the replay test passes |
+| Low | `tools/record_responses.py` gained its final newline (it had none) | Cosmetic; the diff is the note lines plus that newline |
+
+### Checks
+
+- The suite: `.venv\Scripts\python -m pytest -q` -> "1216 passed, 1 warning in 27.59s" (baseline before the task: 1196 passed). The new tests: ten in `lib/tests/test_overview.py` (the pair rule, the word share, the tie by id, the none, the joined group, the query count, the lookup consistency, `usable_stored`, the old stored answer in the API and the old empty answer served as it is), nine in `api/tests/test_environment.py` (the five boxes refusals, "lib" allowed, the three served places tests), one in `lib/tests/test_export.py` (the old stored answer in the export); the odd-input checker test gained two boxes shapes.
+- `check-environment`: "51 entities, 156 products, 16 table rows and 4 parsers are fine", exit 0.
+- `check-products`: "156 products, every cpe name decided, are fine", exit 0.
+- `check-known`: "42 right, 17 maybe, 0 wrong, 1 NVD differs, 1 known limit", exit 0 (the task's diff names no lookup code, so the lookup answers are untouched by it).
+- `check-updates`: "499 lookups over 400 products: every advised version really repairs what it counts, are fine", exit 0.
+- The recorded responses were re-recorded (`tools/record_responses.py`, offline): 61 requests, the four environment answers changed, the replay test passes.
+- Real data (`data/threat-20261223T065502Z.db`, read-only): the year overview has 543 first rows; 492 have a product and 51 do not (the 36 distinct names are listed in the task report). 269 distinct products were looked up without a version: all 492 rows come back in affected or maybe; 0 do not and 0 lookups were refused.
+- The export to `work\export6` (a new folder): 44.1 s, 735,914,820 bytes, the read-back check passed (2,000 rows); `overview-year.<hash>.json` carries the product on its 492 rows (the key right after `name` in every entry) and `environment.<hash>.json` carries `places` (firewall `["edge"]`, waf `["balancer"]`, webapp the lib kinds and language, no vault, in the entity order). The snapshot was not written.
+
+### Departures
+
+- The task's "one batch query for all the ids" is one query per chunk of 500 ids (LOOKUP_CHUNK), the codebase's batch pattern; see the code seat above.
+- The best-effort store in `Library.overview` never persists (the snapshot is opened read-only, the write is suppressed), so an old stored answer is computed again at every call for such a snapshot; that is the pre-existing "best effort" behavior and the task asks only for "compute it again instead of serving it".
+- Test updates the behavior changes forced: `test_first_entry_shape` (the key set gained `product`, its position and the null for the fixture), `test_environment_endpoint_shape_and_cache_headers` (the key set gained `places`), the API shape test asserts the product null, and the recorded responses were re-recorded for the four environment answers.
+- `docs/data-files.md` and the environment README gained the `places` and product description the task asks for; `docs/api-contract.md` was not touched.
+
 ## Unreleased: task 59, the library deletes nothing that is not its own, and installs what we tested, 2026-12-22
 
 Six things in one task, all from an independent security review. The export

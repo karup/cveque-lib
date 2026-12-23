@@ -214,8 +214,19 @@ A product or a package gets a **kind**: what it is (`web`, `cms`,
 |---|---|
 | `kinds` | `id` (2 to 24 characters, lower case, digits, `_` and `-`), `name`, and `patterns`: regular expressions searched case-insensitively |
 | `jobs` | the same shape; a job is what a library does (`lib-parse`, `lib-data`, ...), found from a package name |
+| `boxes` | the entity id to the kinds and jobs that can stand in its box on the first page; `GET /environment` serves them as `places` (below) |
 | `roles` | the entity role of a product to its kind (`"webserver": "web"`) |
 | `names` | display-name exceptions, keyed by the lower case "vendor product" (`"vercel next.js": "Next.js"`) |
+
+`boxes` answers "which CVEs could be yours" for a box the user drew and
+that holds no product yet. `GET /environment` serves the result as
+`places`, in the order of `entities.json`: for every entity, its line in
+`boxes`, else the one kind of its role (`roles`), else no key. An entity
+without either has none. The checker refuses a key that is no entity, a
+kind that exists nowhere (`lib` is allowed: it is the library kind the
+overview answers with, though it is in neither table), an empty list and
+a kind listed twice. `boxes` changes no priority and no placement; it
+only says what could stand where.
 
 `GET /overview` works a CVE out in this order: the products of
 `entities.json` first (a product there has the kind of its role, through

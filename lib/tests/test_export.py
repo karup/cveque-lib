@@ -1074,6 +1074,37 @@ def test_overview_files_for_a_snapshot_without_the_table(tmp_path):
         conn.close()
 
 
+def test_overview_files_for_an_old_stored_answer(tmp_path):
+    # a snapshot whose stored overviews come from before the product
+    # field: their first entries carry no "product" key. The export
+    # computes the answers again instead of writing the old ones.
+    data = tmp_path / "data"
+    build_snapshot(data)
+    db_file = data / "threat-20261222T000000Z.db"
+    conn = store.connect_new(db_file)
+    try:
+        env_data = environment.load_environment()
+        places, does = overview.from_environment(env_data)
+        answers = overview.build_overviews(conn, places=places, does=does)
+        # strip the product field from every first entry: the shape the
+        # snapshot held before the field existed
+        for period, answer in answers.items():
+            for entry in answer["first"]:
+                del entry["product"]
+            store.store_overview(conn, period, answer)
+        conn.commit()
+    finally:
+        conn.close()
+    out = tmp_path / "out"
+    lib = Library(Settings(data_dir=data, auto_refresh=False))
+    lib.export(out)
+    index = load_index(out)
+    for period in ("week", "month", "year"):
+        answer = read_json(out, find(index, f"overview-{period}"))
+        assert answer["first"], "the fixture has first entries to fix"
+        assert all("product" in entry for entry in answer["first"])
+
+
 # ---------------------------------------------------------------- cases.json
 
 def test_cases_counts_and_shape(exported):

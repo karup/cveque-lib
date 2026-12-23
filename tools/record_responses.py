@@ -356,6 +356,11 @@ def main():
                 "cross-origin-resource-policy and "
                 "cross-origin-opener-policy headers, so every recorded "
                 "answer's headers gained the two. "
+                "Task 66 re-recorded it again: GET /environment gained "
+                "the places key (the served map of entity id to the "
+                "kinds and jobs that fit its box), so the environment "
+                "answer and its ETag changed, and the 304 revalidation "
+                "with it. "
                 "built_at is fixed in the past so meta.stale is always "
                 "true.",
         "snapshot": SNAPSHOT,

@@ -1097,14 +1097,16 @@ def _joined_export(conn, env_data):
 def _write_operation_files(conn, tmp_dir, files, plugins, log):
     """The answers of the three operations, unchanged: the overviews of
     the three periods (stored, or computed once for a snapshot without
-    them), the environment and the sources."""
+    them or with answers from before the product field), the environment
+    and the sources."""
     for period in overview_module.PERIODS:
         answer = store.load_overview(conn, period)
-        if answer is None:
+        if not overview_module.usable_stored(answer):
             env_data = environment_module.load_environment()
             places, does = overview_module.from_environment(env_data)
             answer = overview_module.compute_period(
                 conn, period, places=places, does=does, plugins=plugins,
+                same_of=environment_module.joined_maps(env_data)["same_of"],
             )
         writer = _Writer(tmp_dir, f"overview-{period}", ".json", hashed=True)
         writer.write(_json_dumps(answer))

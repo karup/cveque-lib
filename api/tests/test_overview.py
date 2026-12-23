@@ -94,6 +94,9 @@ def test_get_overview_shape(data_dir):
     assert entry["cve"] == "CVE-2026-0001"
     assert entry["priority"] == "P1+"
     assert entry["name"] == "Apache Tomcat"
+    # the fixture snapshot names no product for this CVE: null, never
+    # invented from the name
+    assert entry["product"] is None
     assert entry["kind"] == "web"
     assert entry["way"] == "direct"
     assert entry["packages"] == []

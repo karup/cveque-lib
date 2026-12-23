@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Task 66: every entry of an overview's `first` carries the `product`
+  id, right after the name: one product the snapshot's product data
+  names for that CVE (`vendor:product`, as `POST /lookup` and
+  `GET /products` name it), or null when it names none, so the page can
+  look the readable name up instead of guessing from it. An overview
+  stored before this field existed (its first entries carry no `product`
+  key) is computed again, in the API and in the export.
+- Task 66: `GET /environment` and the exported environment file carry
+  `places`: for each entity, the kinds and jobs that can stand in its
+  box on the first page, from the new `boxes` table of `places.json`,
+  else the one kind of its role, else no key.
 - An image name `mariadb` is MariaDB, no longer MySQL, and the check of the
   environment table refuses an image name that belongs to another product.
 - A refresh reads a feed again, once, when an older version of the library

@@ -1,5 +1,5 @@
 {
- "note": "Recorded before the library/API split and re-recorded for task 25 (GET /environment gained layouts and its ETag changed with it), task 30 (the environment data gained tags, entities and products, so the ETag changed again), the near-field round (POST /lookup gained the near field, so every system answer changed, and GET /environment and the exported environment file gained the does table, so its ETag changed again), and task 38 (the lookup answers gained version_used and every Windows release and Java gained a version form in the environment data, so every system answer and the environment ETag changed again). Task 57 re-recorded it again: the update and near answers gained the own and own_urgent fields, the walk, the next real version of a later-than candidate and the another-product's-numbering rule, so the recorded lookup answers that carry an update gained the two fields. Task 59 re-recorded it again: every answer gained the cross-origin-resource-policy and cross-origin-opener-policy headers, so every recorded answer's headers gained the two. built_at is fixed in the past so meta.stale is always true.",
+ "note": "Recorded before the library/API split and re-recorded for task 25 (GET /environment gained layouts and its ETag changed with it), task 30 (the environment data gained tags, entities and products, so the ETag changed again), the near-field round (POST /lookup gained the near field, so every system answer changed, and GET /environment and the exported environment file gained the does table, so its ETag changed again), and task 38 (the lookup answers gained version_used and every Windows release and Java gained a version form in the environment data, so every system answer and the environment ETag changed again). Task 57 re-recorded it again: the update and near answers gained the own and own_urgent fields, the walk, the next real version of a later-than candidate and the another-product's-numbering rule, so the recorded lookup answers that carry an update gained the two fields. Task 59 re-recorded it again: every answer gained the cross-origin-resource-policy and cross-origin-opener-policy headers, so every recorded answer's headers gained the two. Task 66 re-recorded it again: GET /environment gained the places key (the served map of entity id to the kinds and jobs that fit its box), so the environment answer and its ETag changed, and the 304 revalidation with it. built_at is fixed in the past so meta.stale is always true.",
  "snapshot": {
   "cves": [
    {
@@ -11480,8 +11480,8 @@
    "name": "environment",
    "status": 200,
    "headers": {
-    "etag": "\"d29ee9f035ac798d1ea6c5cb47625ce457b3f44cfca665bda72dd515375690d6\"",
-    "content-length": "61344",
+    "etag": "\"2b0c984b1140e2953184695ea606c8a35e8b0fdecc19025619e306363bbe0d2c\"",
+    "content-length": "62515",
     "content-type": "application/json",
     "vary": "Accept-Encoding",
     "x-content-type-options": "nosniff",
@@ -16486,6 +16486,175 @@
       ]
      }
     ],
+    "places": {
+     "firewall": [
+      "edge"
+     ],
+     "waf": [
+      "balancer"
+     ],
+     "signin": [
+      "directory",
+      "lib-sign"
+     ],
+     "vpn": [
+      "edge"
+     ],
+     "backup": [
+      "backup"
+     ],
+     "lb": [
+      "balancer"
+     ],
+     "webserver": [
+      "web"
+     ],
+     "webapp": [
+      "lib",
+      "lib-frame",
+      "lib-page",
+      "lib-parse",
+      "lib-file",
+      "lib-call",
+      "lib-log",
+      "lib-data",
+      "lib-sign",
+      "language"
+     ],
+     "api": [
+      "lib-frame",
+      "lib-parse",
+      "lib-call"
+     ],
+     "runtime": [
+      "language"
+     ],
+     "library": [
+      "lib",
+      "lib-frame",
+      "lib-page",
+      "lib-parse",
+      "lib-file",
+      "lib-call",
+      "lib-log",
+      "lib-data",
+      "lib-sign"
+     ],
+     "linux": [
+      "server"
+     ],
+     "server": [
+      "server"
+     ],
+     "container": [
+      "virtual"
+     ],
+     "cluster": [
+      "virtual"
+     ],
+     "hyper": [
+      "virtual"
+     ],
+     "laptop": [
+      "laptop"
+     ],
+     "database": [
+      "data"
+     ],
+     "cache": [
+      "data"
+     ],
+     "queue": [
+      "data"
+     ],
+     "search": [
+      "data"
+     ],
+     "storage": [
+      "files"
+     ],
+     "repo": [
+      "repo"
+     ],
+     "build": [
+      "build"
+     ],
+     "monitor": [
+      "watch"
+     ],
+     "wiki": [
+      "cms"
+     ],
+     "mail": [
+      "mail"
+     ],
+     "gateway": [
+      "balancer"
+     ],
+     "rproxy": [
+      "balancer"
+     ],
+     "dnsserv": [
+      "network"
+     ],
+     "bastion": [
+      "manage"
+     ],
+     "endpoint": [
+      "manage"
+     ],
+     "ldap": [
+      "directory"
+     ],
+     "iot": [
+      "device"
+     ],
+     "registry": [
+      "build"
+     ],
+     "mesh": [
+      "network"
+     ],
+     "fn": [
+      "virtual"
+     ],
+     "windows": [
+      "laptop"
+     ],
+     "browser": [
+      "browser"
+     ],
+     "office": [
+      "office"
+     ],
+     "phone": [
+      "phone"
+     ],
+     "network": [
+      "network"
+     ],
+     "ai": [
+      "ai"
+     ],
+     "desk": [
+      "desk"
+     ],
+     "shop": [
+      "shop"
+     ],
+     "cms": [
+      "cms"
+     ],
+     "files": [
+      "files"
+     ],
+     "calls": [
+      "calls"
+     ],
+     "manage": [
+      "manage"
+     ]
+    },
     "does": {
      "78": "run commands on the server",
      "77": "run commands on the server",
@@ -16556,8 +16725,8 @@
    "name": "environment_head",
    "status": 200,
    "headers": {
-    "etag": "\"d29ee9f035ac798d1ea6c5cb47625ce457b3f44cfca665bda72dd515375690d6\"",
-    "content-length": "61344",
+    "etag": "\"2b0c984b1140e2953184695ea606c8a35e8b0fdecc19025619e306363bbe0d2c\"",
+    "content-length": "62515",
     "content-type": "application/json",
     "vary": "Accept-Encoding",
     "x-content-type-options": "nosniff",
@@ -16574,7 +16743,7 @@
    "name": "environment_304",
    "status": 304,
    "headers": {
-    "etag": "\"d29ee9f035ac798d1ea6c5cb47625ce457b3f44cfca665bda72dd515375690d6\"",
+    "etag": "\"2b0c984b1140e2953184695ea606c8a35e8b0fdecc19025619e306363bbe0d2c\"",
     "x-content-type-options": "nosniff",
     "referrer-policy": "no-referrer",
     "x-frame-options": "DENY",
@@ -16589,8 +16758,8 @@
    "name": "environment_bad_etag",
    "status": 200,
    "headers": {
-    "etag": "\"d29ee9f035ac798d1ea6c5cb47625ce457b3f44cfca665bda72dd515375690d6\"",
-    "content-length": "61344",
+    "etag": "\"2b0c984b1140e2953184695ea606c8a35e8b0fdecc19025619e306363bbe0d2c\"",
+    "content-length": "62515",
     "content-type": "application/json",
     "vary": "Accept-Encoding",
     "x-content-type-options": "nosniff",
@@ -21595,6 +21764,175 @@
       ]
      }
     ],
+    "places": {
+     "firewall": [
+      "edge"
+     ],
+     "waf": [
+      "balancer"
+     ],
+     "signin": [
+      "directory",
+      "lib-sign"
+     ],
+     "vpn": [
+      "edge"
+     ],
+     "backup": [
+      "backup"
+     ],
+     "lb": [
+      "balancer"
+     ],
+     "webserver": [
+      "web"
+     ],
+     "webapp": [
+      "lib",
+      "lib-frame",
+      "lib-page",
+      "lib-parse",
+      "lib-file",
+      "lib-call",
+      "lib-log",
+      "lib-data",
+      "lib-sign",
+      "language"
+     ],
+     "api": [
+      "lib-frame",
+      "lib-parse",
+      "lib-call"
+     ],
+     "runtime": [
+      "language"
+     ],
+     "library": [
+      "lib",
+      "lib-frame",
+      "lib-page",
+      "lib-parse",
+      "lib-file",
+      "lib-call",
+      "lib-log",
+      "lib-data",
+      "lib-sign"
+     ],
+     "linux": [
+      "server"
+     ],
+     "server": [
+      "server"
+     ],
+     "container": [
+      "virtual"
+     ],
+     "cluster": [
+      "virtual"
+     ],
+     "hyper": [
+      "virtual"
+     ],
+     "laptop": [
+      "laptop"
+     ],
+     "database": [
+      "data"
+     ],
+     "cache": [
+      "data"
+     ],
+     "queue": [
+      "data"
+     ],
+     "search": [
+      "data"
+     ],
+     "storage": [
+      "files"
+     ],
+     "repo": [
+      "repo"
+     ],
+     "build": [
+      "build"
+     ],
+     "monitor": [
+      "watch"
+     ],
+     "wiki": [
+      "cms"
+     ],
+     "mail": [
+      "mail"
+     ],
+     "gateway": [
+      "balancer"
+     ],
+     "rproxy": [
+      "balancer"
+     ],
+     "dnsserv": [
+      "network"
+     ],
+     "bastion": [
+      "manage"
+     ],
+     "endpoint": [
+      "manage"
+     ],
+     "ldap": [
+      "directory"
+     ],
+     "iot": [
+      "device"
+     ],
+     "registry": [
+      "build"
+     ],
+     "mesh": [
+      "network"
+     ],
+     "fn": [
+      "virtual"
+     ],
+     "windows": [
+      "laptop"
+     ],
+     "browser": [
+      "browser"
+     ],
+     "office": [
+      "office"
+     ],
+     "phone": [
+      "phone"
+     ],
+     "network": [
+      "network"
+     ],
+     "ai": [
+      "ai"
+     ],
+     "desk": [
+      "desk"
+     ],
+     "shop": [
+      "shop"
+     ],
+     "cms": [
+      "cms"
+     ],
+     "files": [
+      "files"
+     ],
+     "calls": [
+      "calls"
+     ],
+     "manage": [
+      "manage"
+     ]
+    },
     "does": {
      "78": "run commands on the server",
      "77": "run commands on the server",

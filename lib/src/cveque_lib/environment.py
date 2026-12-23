@@ -200,12 +200,12 @@ def check(data):
     _check_entities(entities, products, data.get("weakness_groups"), problems)
     _check_not_offered(data.get("not_offered"), problems)
     _check_parsers(_list_of(data.get("parsers")), problems)
-    kind_ids, job_ids = _check_places(data.get("places"), problems)
-    _check_does(data.get("does"), problems)
     entity_ids = {
         item.get("id") for item in entities
         if isinstance(item, dict) and isinstance(item.get("id"), str)
     }
+    kind_ids, job_ids = _check_places(data.get("places"), entity_ids, problems)
+    _check_does(data.get("does"), problems)
     _check_layouts(
         data.get("layouts"), kind_ids, job_ids, entity_ids, problems
     )
@@ -956,21 +956,26 @@ def _check_table_rows(rows, where, problems):
     return ids
 
 
-def _check_places(places, problems):
-    """places.json: the kinds, the jobs, the role map and the name
-    exceptions. Returns the (kind ids, job ids) the layouts can use."""
+def _check_places(places, entity_ids, problems):
+    """places.json: the kinds, the jobs, the boxes, the role map and the
+    name exceptions. Returns the (kind ids, job ids) the layouts can
+    use."""
     if places is None:
         return set(), set()
     if not isinstance(places, dict):
         problems.append("places: must be a JSON object")
         return set(), set()
     for key in places:
-        if key not in ("kinds", "jobs", "roles", "names"):
+        if key not in ("kinds", "jobs", "boxes", "roles", "names"):
             problems.append(f"places: unknown field {key}")
     kind_ids = _check_table_rows(places.get("kinds"), "places kind", problems)
     job_ids = _check_table_rows(places.get("jobs"), "places job", problems)
     for row_id in sorted(kind_ids & job_ids):
         problems.append(f"places: {row_id} is both a kind and a job")
+    _check_boxes(
+        places.get("boxes"), entity_ids, kind_ids | job_ids | {"lib"},
+        problems,
+    )
     roles = places.get("roles")
     if not isinstance(roles, dict):
         problems.append("places: roles must be an object")
@@ -994,6 +999,42 @@ def _check_places(places, problems):
                     f"places: the name for {key!r} must be a short text"
                 )
     return kind_ids, job_ids
+
+
+def _check_boxes(boxes, entity_ids, usable_kinds, problems):
+    """places.json `boxes`: the entity id to the kinds and jobs that can
+    stand in its box on the first page. Every key must be an entity id;
+    every value a non-empty list of a known kind or job ("lib" is one of
+    them, the library kind); no kind twice in one list."""
+    if boxes is None:
+        return
+    if not isinstance(boxes, dict):
+        problems.append("places: boxes must be an object")
+        return
+    for entity_id, kinds in boxes.items():
+        if not isinstance(entity_id, str) or entity_id not in entity_ids:
+            problems.append(
+                f"places: boxes names {entity_id!r}, which is no entity"
+            )
+            continue
+        if not isinstance(kinds, list) or not kinds:
+            problems.append(
+                f"places: boxes {entity_id} must be a non-empty list"
+            )
+            continue
+        seen = set()
+        for kind in kinds:
+            if not isinstance(kind, str) or kind not in usable_kinds:
+                problems.append(
+                    f"places: boxes {entity_id} names {kind!r}, "
+                    "which is no kind"
+                )
+                continue  # an unknown name says nothing about twice
+            if kind in seen:
+                problems.append(
+                    f"places: boxes {entity_id} names {kind!r} twice"
+                )
+            seen.add(kind)
 
 
 def _check_does(does, problems):
@@ -1183,11 +1224,12 @@ def _check_layouts(layouts, kind_ids, job_ids, entity_ids, problems):
 
 # --------------------------------------------------------------- the served body
 
-# The keys GET /environment serves, in order. The places stay inside the
-# library: the overview reads them, the page never sees them.
+# The keys GET /environment serves, in order. The kinds, jobs and roles
+# of places.json stay inside the library; the page sees only `places`,
+# the served map of entity id to the kinds that fit its box.
 SERVED_KEYS = (
     "decision", "weakness_groups", "entities", "products", "parsers",
-    "layouts", "does",
+    "layouts", "places", "does",
 )
 
 # The fields an entity carries for the checker alone: they are dropped
@@ -1196,10 +1238,35 @@ SERVED_KEYS = (
 _UNSERVED_ENTITY_FIELDS = ("no_icon",)
 
 
+def _served_places(data):
+    """The `places` of the served body: for each entity id of
+    entities.json, its line in the boxes table of places.json, else the
+    one kind of its role, else no key. In the order of the entities."""
+    places = _dict_of(data.get("places"))
+    boxes = _dict_of(places.get("boxes"))
+    roles = _dict_of(places.get("roles"))
+    out = {}
+    for entity in _list_of(data.get("entities")):
+        if not isinstance(entity, dict):
+            continue
+        entity_id = entity.get("id")
+        if not isinstance(entity_id, str) or not entity_id:
+            continue
+        line = boxes.get(entity_id)
+        if isinstance(line, list):
+            out[entity_id] = line
+            continue
+        role_kind = roles.get(entity_id)
+        if isinstance(role_kind, str) and role_kind:
+            out[entity_id] = [role_kind]
+    return out
+
+
 def served(data):
     """The GET /environment body: the contract's keys, in order."""
     data = _dict_of(data)
     body = {key: data.get(key) for key in SERVED_KEYS}
+    body["places"] = _served_places(data)
     entities = body["entities"]
     if isinstance(entities, list):
         body["entities"] = [

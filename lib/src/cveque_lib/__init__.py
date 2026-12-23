@@ -223,12 +223,17 @@ class Library:
         conn = self._require_db()
         try:
             answer = store.load_overview(conn, period)
-            if answer is None:
+            if not overview.usable_stored(answer):
+                # None, or an answer from before the product field:
+                # compute it again
                 env_data = environment_module.load_environment()
                 places, does = overview.from_environment(env_data)
                 answer = overview.compute_period(
                     conn, period, places=places, does=does,
                     plugins=self.settings.plugins,
+                    same_of=environment_module.joined_maps(
+                        env_data
+                    )["same_of"],
                 )
                 # best effort: keep it in the snapshot for the next reader
                 with suppress(sqlite3.Error):
