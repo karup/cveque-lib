@@ -80,6 +80,7 @@ What the page needs to judge CVEs for the systems a user drew. The drawing itsel
     {"decision": {"name": "CISA BOD 26-04, table 1", "source": "https://…", "licence": "…",
        "rows": [{"exposed": true, "kev": true, "automatable": true, "impact": "total", "days": 3, "triage": true}, … 16]},
      "weakness_groups": {…}, "entities": […], "products": […], "parsers": […], "layouts": […],
+     "places": {"firewall": ["edge"], "webapp": ["lib", "lib-frame", …], …},
      "does": {"79": "run script in a visitor's browser", "89": "read or change the database", …}}
 
 `days` null means "at the next upgrade". `triage` means: look for signs of compromise too. The fields of `entities`, `products`
@@ -93,19 +94,22 @@ number, is no sentence.
 `layouts` are pictures of a typical setup for the first page: `{"id": "saas", "name": "SaaS", "top": "Internet", "use": "…" | null, "by": "kind" | "way", "rows": [[{"name": "Email", "accepts": ["mail"], "size": 2}]]}`.
 `accepts` holds values of `kind` or `way` from `GET /overview`. A layout only arranges CVEs, it never changes a priority. A kind layout may also carry an optional `start`: `{"systems": [{"id", "kind", "name"}, …], "uses": [["internet", "lb"], …]}`, the drawing of the way in and the dependencies; `kind` is an entity id, `"internet"` is fixed and is not listed as a system.
 
+`places` says which `kind` values of `GET /overview` can stand in a box that has no product yet: an entity id to a list of kinds. An entity without a line has none. The page uses it to say "could be yours", never to say a CVE is there.
+
 ## GET /overview
 The newest CVEs, ranked. For the first page.
 
     GET /overview?period=week|month|year          default week
     {"period": "week", "since": "2026-12-14", "total": 4904, "unscored": 445,
      "counts": {"P1+": 37, "P1": 0, "P2": 2934, "P3": 0, "P4": 1488}, "first_total": 37,
-     "first": [{"cve": "CVE-2025-29927", "priority": "P1+", "name": "Next.js", "kind": "lib-frame" | null, "way": "direct",
+     "first": [{"cve": "CVE-2025-29927", "priority": "P1+", "name": "Next.js", "product": "vercel:next.js" | null, "kind": "lib-frame" | null, "way": "direct",
        "packages": [{"ecosystem": "npm", "name": "next"}], "packages_total": 1, "can": "do things they have no right to" | null,
        "weakness": "CWE-285" | null, "cvss": 9.1 | null, "epss": 0.997, "kev_added": "2026-12-16" | null, "description": "…"}],
      "dots": [[2, 98, 41, 3]]}
 
 Counts a CVE when it was published, or added to CISA's list, in the 7, 30 or 365 days before the newest date in the snapshot.
 `first` holds every P1+ and P1, most urgent first, at most 1,000. `dots` holds the others: index of the priority (2 to 4), CVSS times 10, cube root of EPSS times 220, number of CVEs.
+`product` is the id to ask `POST /lookup` with for that name: a product the snapshot lists for this CVE, or null when it lists none.
 `kind` says what the product is, never where someone runs it. `way` is `direct`, `account`, `click`, `open`, `near`, `in` or `none`, from the CVSS vector.
 At most 4 `packages`; `packages_total` counts all. `description` has at most 330 characters. 422 for another period, 503 `no_data` when there is no snapshot.
 
