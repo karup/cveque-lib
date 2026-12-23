@@ -395,7 +395,11 @@ class Library:
         The files always hold the default thresholds, whatever the
         settings are; nothing a user asked is ever in them. Returns the
         summary dict; the folder is built in a temporary folder beside it
-        and swapped in, an old set kept for one day."""
+        and swapped in, an old set kept for one day. A folder that is not
+        ours to write in (it holds other files, or is a file, a drive
+        root, the current folder or a parent of it, the home folder or a
+        link) is refused with a LibraryError before anything is written
+        (task 59)."""
         if not isinstance(folder, (str, Path)) or not str(folder).strip():
             raise LibraryError(
                 "validation", "the export folder must be a path"
@@ -421,7 +425,8 @@ class Library:
         neither index names are deleted, so a page that opened before the
         change still gets its files. A failure leaves the old set in
         place and raises. Same defaults and same public data as
-        `export`."""
+        `export`, and the same refusal of a folder that is not ours to
+        write in (task 59)."""
         if not isinstance(folder, (str, Path)) or not str(folder).strip():
             raise LibraryError(
                 "validation", "the export folder must be a path"

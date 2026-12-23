@@ -278,6 +278,7 @@ def _export(argv) -> int:
     from . import Library
     from .config import ConfigError, Settings, load_settings
     from .errors import LibraryError
+    from .export import check_folder
 
     parser = argparse.ArgumentParser(
         prog="python -m cveque_lib export",
@@ -285,7 +286,11 @@ def _export(argv) -> int:
             "Write the snapshot and the environment as plain static files."
         ),
     )
-    parser.add_argument("folder", help="the folder to write the export into")
+    parser.add_argument(
+        "folder",
+        help="the folder to write the export into: new, empty, or one "
+             "of ours",
+    )
     parser.add_argument(
         "--data-dir", default=None,
         help="snapshot directory (default: THREAT_DATA_DIR)",
@@ -298,13 +303,21 @@ def _export(argv) -> int:
         print(str(exc), file=sys.stderr, flush=True)
         return 2
 
+    try:
+        check_folder(args.folder)
+    except LibraryError as exc:
+        # task 59: a folder that is not ours to write in is a usage
+        # error, exit 2, and nothing is written or renamed
+        print(f"export failed: {exc.message}", file=sys.stderr, flush=True)
+        return 2
+
     data_dir = Path(args.data_dir) if args.data_dir else settings.data_dir
     lib = Library(Settings(data_dir=data_dir, plugins=settings.plugins))
     try:
         summary = lib.export(args.folder, log=print)
     except LibraryError as exc:
         print(f"export failed: {exc.message}", file=sys.stderr, flush=True)
-        return 1
+        return 2 if exc.code == "validation" else 1
     except Exception as exc:  # noqa: BLE001 - report any failure, exit non-zero
         print(f"export failed: {type(exc).__name__}: {exc}",
               file=sys.stderr, flush=True)

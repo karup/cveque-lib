@@ -170,6 +170,107 @@ def test_download_size_cap(tmp_path, monkeypatch):
     assert not (tmp_path / "big").exists()
 
 
+# ---------------------------------------------------------------- redirects
+
+class RedirectStep:
+    """One step of a redirect chain as requests records it: the url the
+    step was requested from."""
+
+    def __init__(self, url):
+        self.url = url
+
+
+class ChainResponse(FakeResponse):
+    """A FakeResponse that carries the url chain the session followed:
+    ``url`` is the final address and ``history`` the steps before it.
+    ``readable=False`` marks a response whose content must never be read
+    (a refused download); iter_content then fails the test."""
+
+    def __init__(self, chunks, url, history=(), status_code=200,
+                 readable=True):
+        super().__init__(chunks, status_code=status_code)
+        self.url = url
+        self.history = list(history)
+        self._readable = readable
+
+    def iter_content(self, chunk_size=None):
+        if not self._readable:
+            raise AssertionError(
+                "the content of a refused download must not be read"
+            )
+        return super().iter_content(chunk_size=None)
+
+
+def test_download_refuses_a_redirect_off_https(tmp_path):
+    # task 59: a download redirected to an address without https is
+    # refused before its content is read, and nothing is saved
+    chain = ChainResponse(
+        b"secret bytes", url="http://mirror.example/file",
+        history=[RedirectStep("https://example.test/file")], readable=False,
+    )
+    session = FakeSession({"https://example.test/file": chain})
+    with pytest.raises(sources.SourceError) as exc_info:
+        sources.download("https://example.test/file", tmp_path, session=session)
+    assert "redirect" in str(exc_info.value)
+    assert not (tmp_path / "file").exists()  # nothing saved
+    assert not list(tmp_path.glob("*.part"))  # no half-built file either
+
+
+def test_download_refuses_a_chain_with_an_http_step(tmp_path):
+    # every step is checked: an http step in the middle is refused even
+    # when the final address is https again
+    chain = ChainResponse(
+        b"bytes", url="https://final.example/file",
+        history=[RedirectStep("https://example.test/file"),
+                 RedirectStep("http://middle.example/file")],
+        readable=False,
+    )
+    session = FakeSession({"https://example.test/file": chain})
+    with pytest.raises(sources.SourceError):
+        sources.download("https://example.test/file", tmp_path, session=session)
+    assert not (tmp_path / "file").exists()
+
+
+def test_download_refuses_a_redirect_the_session_did_not_follow(tmp_path):
+    # a 3xx the session left for us is refused too: its body must never
+    # be saved, whatever the Location says
+    chain = ChainResponse(b"", url="https://example.test/file", status_code=302)
+    session = FakeSession({"https://example.test/file": chain})
+    with pytest.raises(sources.SourceError):
+        sources.download("https://example.test/file", tmp_path, session=session)
+    assert not (tmp_path / "file").exists()
+
+
+def test_download_follows_an_all_https_chain(tmp_path):
+    # a chain that stays on https is downloaded as usual
+    chain = ChainResponse(
+        b"abcdef", url="https://cdn.example/file",
+        history=[RedirectStep("https://example.test/file")],
+    )
+    session = FakeSession({"https://example.test/file": chain})
+    path = sources.download("https://example.test/file", tmp_path, session=session)
+    assert path.read_bytes() == b"abcdef"
+
+
+def test_keep_on_error_does_not_keep_over_a_refused_redirect(tmp_path):
+    # the refusal is final: it is never retried and keep_on_error does not
+    # keep over it, though the last good file stays on disk for the next
+    # refresh
+    sources.download(
+        "https://example.test/file", tmp_path,
+        session=FakeSession({"https://example.test/file": b"good"}),
+    )
+    chain = ChainResponse(
+        b"x", url="http://evil.example/file",
+        history=[RedirectStep("https://example.test/file")], readable=False,
+    )
+    session = FakeSession({"https://example.test/file": chain})
+    with pytest.raises(sources.SourceError):
+        sources.download("https://example.test/file", tmp_path, session=session,
+                         use_cache=False, keep_on_error=True)
+    assert (tmp_path / "file").read_bytes() == b"good"  # the old file stays
+
+
 # ---------------------------------------------------------------- NVD meta / cache
 
 

@@ -3,6 +3,77 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: task 59, the library deletes nothing that is not its own, and installs what we tested, 2026-12-22
+
+Six things in one task, all from an independent security review. The export
+now writes only into a folder that is its own and deletes only folders whose
+content is ours. `start.py` installs a locked `requirements.lock` with
+`--require-hashes` instead of whatever PyPI holds today. A download that is
+redirected off https is refused before its content is read. Both entry points
+say the no-login warning through one function. Every answer carries the two
+cross-origin headers and names no server. The workflow pins its actions by
+commit hash. Self-review by the developer who wrote the code, from the three
+seats; every finding was checked against the code, a test or a run.
+
+### Product (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| High | The export renamed any existing folder to `FOLDER.old-<stamp>` and the next day's sweep deleted it with everything in it | Fixed: a folder that is not ours is refused before anything is written or renamed ("This folder holds other files. Name an empty or a new one."; the command exits 2); a folder with `thesis.docx` survives an export, another one a day later, and the refused one stays byte for byte as it was (three tests) |
+| High | `start.py` installed the newest versions of PyPI | Fixed: `requirements.lock` pins the exact versions and hashes this repository was tested with (28 distributions, 142 hashes, every wheel of the matrix); `start.py` installs it with `--require-hashes` first, then the two packages with `--no-deps --no-build-isolation`; the real run installed exactly the locked versions (see Checks) |
+| Medium | The lock's matrix leaves out free-threaded builds, PyPy, Android, iOS, wasm and the other Linux architectures | Accepted, documented in `tools/make_lock.py` and CONTRIBUTING.md: a machine outside the matrix gets the one-sentence pip failure of start.py and the lock is made wider by hand |
+| Medium | `python -m cveque_api --host 0.0.0.0` did not say what `start.py` says | Fixed: the one function `cveque_api.web.host_warning` prints the no-login warning; `__main__` prints it before the server starts (a test), and `start.py` starts that same server, so both say the same sentence |
+| Low | The refusal message had to be exactly the task's one | Checked: `OTHER_FILES_MESSAGE` is the task's sentence, word for word; up to three foreign entries are named in the message (a test) |
+
+### Security (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| High | The sweep deleted `.old-*` and `.tmp-*` folders without checking their content | Fixed: the sweep deletes a folder only when its content is ours (our `index.json`, or for a half-written `.tmp-*` the mark we made it), and never follows a link; a folder holding other files stays (a test) |
+| High | A download redirected to an address without https saved its content | Fixed: the redirect is refused before the content is read, at every step of the chain (and in the plugins that download through the same function); the refusal is final, never retried, and `keep_on_error` does not keep over it (five tests with a fake session, one proves the content is never read) |
+| Medium | The lock had to be tamper-proof and complete | Fixed: every line has a version and a hash; every dependency of both `pyproject.toml` files (and their build tool, setuptools) is in it; the four tests read the file and the two pyprojects, no network |
+| Medium | The answers named the server (`server: uvicorn`) and lacked the two cross-origin headers | Fixed: `cross-origin-resource-policy: same-origin` and `cross-origin-opener-policy: same-origin` on every answer, `server_header=False`; the headers are on the API, the site, the internal error and the 403 host check (the recorded answers carry them, re-recorded for this task) |
+| Low | No new network path was allowed | Checked: the redirect guard adds no request; the lock install is one `pip install -r` with `--require-hashes`; the tests stay offline (the suite runs without network); the real run's only network use is the pip install the task asks for |
+| Low | The real run's core install touched the core repository | Observed: the editable install of `../CVE_Prioritizer` regenerated its `cve_prioritizer.egg-info` (the folder existed before the run; the metadata is the same package, the mtime changed). Inherent to the folder install design; the copy and the junction were deleted afterward and the target repo was not otherwise touched |
+
+### Code (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| Medium | The in-place export used to delete what no index named | Fixed: it refuses instead; the old set keeps serving and the foreign files stay byte for byte (the test rewritten as a refusal test) |
+| Medium | The CLI exit codes had to stay honest | Fixed: a validation refusal (a foreign folder) exits 2; a data problem (no snapshot) still exits 1 (the pinned test unchanged); the generic handler maps `LibraryError.code == "validation"` to 2 |
+| Low | `start.py` stays standard library only, so it cannot import the warning function | Fixed by design: the warning lives in `cveque_api.web`; `__main__` prints it, and the server `start.py` starts prints it for both entry points; `start.py` has no warning of its own (the test checks the delegation) |
+| Low | pip cannot take two wheels of one package, or several platforms, in one call | Fixed: `tools/make_lock.py` downloads in slots, one platform and one python version per call, at most one wheel per package; the quirks are documented in the script's docstring |
+| Low | The recorded responses had to change on purpose | Fixed: re-recorded for the two new headers (the note says so, as tasks 25, 30, 38 and 57 did); the replay test passes |
+| Low | The empty target folder of a swap used to become an empty `.old-*` sibling | Fixed: it is removed (rmdir), so no empty `.old-*` folders accumulate; the marker file of a `.tmp-*` folder is removed before the rename |
+
+### Checks
+
+- The suite: `.venv\Scripts\python -m pytest -q` -> "1191 passed, 1 warning in 28.80s" (baseline before the task: 1164 passed). The new tests: four in `lib/tests/test_requirements_lock.py`, ten in `lib/tests/test_export.py` (the folder safety), five in `lib/tests/test_sources.py` (the redirects), three workflow tests and the install and warning tests in `api/tests/test_start.py`, four warning tests in `api/tests/test_api.py`; the header tests gained the two new headers.
+- The recorded responses were re-recorded (`tools/record_responses.py`, offline) for the two new headers; the replay test passes.
+- The lock: `requirements.lock` has 28 distributions and 142 hashes (charset-normalizer 41, ijson 40, pydantic-core 36; the pure wheels one each); the format was checked line by line.
+- The real `start.py` run (a fresh copy of the repo in a temporary folder with its own `.venv`, the core through a junction, a minimal valid snapshot so no data is downloaded): it printed "creating .venv (the first time only)", "installing the core from the folder ../CVE_Prioritizer", "installing the locked packages (requirements.lock)", "installing the library and the API", "site: no site folder found: API only", "The API is at http://127.0.0.1:8765 (no site folder)", and the server answered (`wait_for_answer` true, uvicorn logged "Uvicorn running on http://127.0.0.1:8765"). The locked packages installed at the locked versions (pip said "Requirement already satisfied" for the six the core step had already brought: certifi, charset-normalizer, click, idna, requests, urllib3). The process tree was killed and the copy deleted.
+- `check_folder` on the real `data/files` folder (read only): passed, the folder is ours.
+
+### Maintainer check
+
+- Fixed (High, new in this task): a refresh that was stopped halfway, or an old file that was open when it
+  should have gone, left finished files no index names; the new check then refused the server's own folder at
+  every later refresh, so the data would have stayed old until someone deleted files by hand. Files with one of
+  our names and a content hash count as ours now. Two tests, both failed before the fix.
+- Fixed (Medium): a Windows junction was not seen as a link (Python's `is_symlink` is false for it). Tried with a
+  real one.
+- The commit hashes of the pinned actions were compared with the tags on GitHub: equal.
+- The suite after the fixes: 1,194 passed.
+
+### Departures
+
+- `start.py` no longer prints the warning itself: it is standard library only and cannot import `cveque_api.web` before the packages are installed, so the server it starts prints the sentence for both entry points. The task's "one function for both" is `web.host_warning`, used by `__main__` and, through the server, by `start.py`.
+- The one command that makes the lock new is `tools/make_lock.py` (the task allowed `pip lock` or `pip download` with `pip hash`; pip 26.3.1 has no `pip lock`, and `pip download` alone cannot enumerate every wheel of the matrix). The script uses the `.venv`'s `pip download` and `pip hash` plus the standard library (the wheel list is read from PyPI's own file list with `urllib`); no new tool is installed.
+- The lock's matrix leaves out free-threaded builds, PyPy, Android, iOS, wasm and the other Linux architectures (i686, armv7l, ppc64le, s390x, riscv64), on purpose; documented in `tools/make_lock.py` and CONTRIBUTING.md.
+- Test updates the behavior changes forced: the three sweep tests now write a real-format `index.json` into the fake old folder; `test_an_old_format_set_is_replaced` lost its stray file (a foreign file is now refused, not deleted); `test_in_place_deletes_what_no_index_names` was rewritten as a refusal test; `test_host_warning` was replaced by the delegation check; the recorded responses were re-recorded for the two new headers.
+- The real run's core install regenerated the core repository's `cve_prioritizer.egg-info` (see the security seat); the folder existed before the run and the metadata is the same package.
+
 ## Unreleased: task 58, joined products, the answers_web trait and NVD's CISA fields, 2026-12-22
 
 Three things in one task. One product spread over several NVD names is now one

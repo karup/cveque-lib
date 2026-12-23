@@ -16,9 +16,10 @@ The site: --site, else THREAT_SITE_DIR, else ../cveque-view/site or
 and it says so. An existing .venv with the old package names is
 migrated: the two old distributions are uninstalled and the new names
 installed, without deleting .venv. Binds to
-127.0.0.1 only; --host with anything else warns that there is no login.
-Errors are one sentence each: Python too old, no network, disk full,
-folder not writable, a failed pip.
+127.0.0.1 only; --host with anything else: the server warns, through its
+one function, that there is no login and everyone who can reach the
+address can use it. Errors are one sentence each: Python too old, no
+network, disk full, folder not writable, a failed pip.
 """
 
 import argparse
@@ -151,9 +152,13 @@ def core_source():
 
 def install_packages(log=print):
     """The core (the folder next door when it is there, else the pinned
-    requirement of the address, never editable), then the library and the
-    API. None when all went well; one plain sentence when pip fails, never
-    a traceback."""
+    requirement of the address, never editable), then the locked packages
+    of ``requirements.lock`` with ``--require-hashes`` (task 59: the
+    exact versions and hashes we tested, nothing newer), then the library
+    and the API with ``--no-deps`` (their dependencies are the locked
+    ones; ``--no-build-isolation`` builds them with the setuptools the
+    lock just installed). None when all went well; one plain sentence
+    when pip fails, never a traceback."""
     what, where = core_source()
     log(f"installing the core from {what}")
     if where == CORE_REQUIREMENT:
@@ -170,11 +175,25 @@ def install_packages(log=print):
             "the commit is not public yet, so for now the folder "
             "../CVE_Prioritizer next door is needed."
         )
+    log("installing the locked packages (requirements.lock)")
+    try:
+        subprocess.run(
+            [str(venv_python()), "-m", "pip", "install", "--require-hashes",
+             "-r", str(REPO / "requirements.lock")],
+            check=True,
+        )
+    except subprocess.CalledProcessError:
+        return (
+            "Could not install the locked packages from "
+            "requirements.lock: the file and the package index do not "
+            "agree."
+        )
     log("installing the library and the API")
     try:
         subprocess.run(
-            [str(venv_python()), "-m", "pip", "install", "-e",
-             str(REPO / "lib"), "-e", str(REPO / "api")], check=True,
+            [str(venv_python()), "-m", "pip", "install", "--no-deps",
+             "--no-build-isolation", "-e", str(REPO / "lib"),
+             "-e", str(REPO / "api")], check=True,
         )
     except subprocess.CalledProcessError:
         return (
@@ -326,16 +345,13 @@ def wanted_port(cli_port=None):
     return DEFAULT_PORT
 
 
-def host_warning(host):
-    """One sentence when the bind address is not the local default, else
-    None: there is no login, everyone who can reach the address can use
-    the server."""
-    if host != "127.0.0.1":
-        return (
-            f"warning: there is no login; everyone who can reach this "
-            f"address can use the server ({host})."
-        )
-    return None
+# The no-login warning of a wildcard bind is not written here: the server
+# this script starts prints it itself, through the one function in
+# cveque_api.web (task 59), so `python start.py --host <address>` and
+# `python -m cveque_api --host <address>` say the same sentence. This
+# script stays standard library only, so it cannot import that function
+# before the packages are installed; the server is the one place both go
+# through.
 
 
 # ---------------------------------------------------------------- the machine names
@@ -551,9 +567,9 @@ def main(argv=None) -> int:
     print(f"site: {note}", flush=True)
 
     host = args.host or "127.0.0.1"
-    warning = host_warning(host)
-    if warning:
-        print(warning, flush=True)
+    # the no-login warning of a non-default bind is printed by the server
+    # itself (the one function in cveque_api.web), so it is said whatever
+    # the entry point (task 59)
     extra_hosts = machine_hosts() if host in ("0.0.0.0", "::") else []
     announce_hosts(extra_hosts)
 

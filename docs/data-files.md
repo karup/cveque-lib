@@ -400,7 +400,8 @@ Rejected CVEs keep their rows here; a lookup leaves them out through the
 ## Version comparison
 
 `compare_versions(a, b)` gives -1, 0 or 1, or `null` when the two texts
-cannot be compared safely. It never raises. Every rule, in order:
+cannot be compared safely. It never raises. Letter case never decides
+(`RC1` is `rc1`). Every rule, in order:
 
 1. When either text is not a string: `null`.
 2. Trim both texts.
@@ -454,7 +455,21 @@ letters.
 - not text: `null`;
 - trimmed; empty after trimming: `null`;
 - a leading `v` or `V` before a digit is removed (`v1.25.3` is `1.25.3`);
-  a lone `v` stays `v`.
+  a lone `v` stays `v`;
+- a leading `build` or `version` word is removed (`Build 11305` is
+  `11305`).
+
+### Another numbering
+
+Two texts can be comparable and still say nothing about each other: a
+build number typed (`11305`) against the version it is a build of
+(`11.3`). `other_numbering(text, limit)` is true when one of the two has a
+first number below 1000 and at least two numbers, and the other starts
+with 1000 or more (a typed text of 1000 or more must be one whole number).
+A range with such a limit is judged "maybe" (reason `version`), never "not
+affected". `lib/src/cveque_lib/versions.py` holds this rule and the ones of
+the update advice (`foreign_numbering`, `same_walk_line`, `fixed_in_line`,
+`answer_version`), each with its reason.
 
 ## The verdict of one row
 
@@ -761,9 +776,26 @@ The top-level keys, for orientation:
 - an overview: `period`, `since`, `total`, `unscored`, `counts`,
   `first_total`, `first`, `dots`;
 - the environment: `decision`, `weakness_groups`, `entities`, `products`,
-  `parsers`, `layouts`, `does`;
+  `parsers`, `layouts`, `does`, and one key the API does not have: `joined`
+  (below);
 - the sources: `sources` (built-in first, then plugins by id) and
   `not_loaded`.
+
+### Joined products
+
+NVD files one product under several names (`sudo_project:sudo` and
+`todd_miller:sudo`). `joined` of the environment file is `{"version": 1,
+"joined": [...]}`, one entry per group:
+
+- `{"id", "same": [names], "cves"}`: the same product. A lookup of any of
+  the names reads the rows of all of them, and a search shows them as one
+  hit, with `cves` as its count.
+- `{"id", "see": [names], "cves"}`: a product whose rows may matter to
+  `id`, one way only. A CVE that only a `see` name carries is at most a
+  "maybe" (reason `version`).
+
+A name without rows in the set is skipped. A set without `joined` is read
+as one without groups.
 
 ## The priority rules
 
@@ -894,12 +926,16 @@ bytes (the fixed seed, the real values in their stored order).
 
 For the operator, not the page:
 
+- The target must be new, empty or a set of ours; any other folder is
+  refused before anything is written. Files are ours when an index names
+  them or when their name is one the export gives (a stem of this document
+  and the hash), so a run that was stopped does not lock its folder.
 - The set is built in a temporary folder beside the target
   (`<folder>.tmp-<stamp>-<pid>`), then the old `<folder>` is renamed to
   `<folder>.old-<stamp>` and the temporary one renamed in. A page that
   holds the old set open goes on working.
 - An old set is kept for one day; the next export deletes the `.old-*`
-  and `.tmp-*` siblings older than a day. The age comes from the time
+  and `.tmp-*` siblings older than a day whose content is ours. The age comes from the time
   stamp in the folder name (the stamp the export writes), not from an
   mtime that anything can move; a name without a readable stamp falls
   back to its mtime. Both ways of writing sweep, the swap and the

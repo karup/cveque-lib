@@ -352,6 +352,10 @@ def main():
                 "real version of a later-than candidate and the "
                 "another-product's-numbering rule, so the recorded lookup "
                 "answers that carry an update gained the two fields. "
+                "Task 59 re-recorded it again: every answer gained the "
+                "cross-origin-resource-policy and "
+                "cross-origin-opener-policy headers, so every recorded "
+                "answer's headers gained the two. "
                 "built_at is fixed in the past so meta.stale is always "
                 "true.",
         "snapshot": SNAPSHOT,

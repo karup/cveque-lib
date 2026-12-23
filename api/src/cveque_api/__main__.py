@@ -3,6 +3,11 @@
     python -m cveque_api [--site DIR] [--host HOST] [--port PORT]
                                     [--auto-refresh]
 
+A --host other than 127.0.0.1 prints the no-login warning before the
+server starts (task 59): everyone who can reach the address can use the
+server, and there is no login. start.py starts this same server, so both
+say it through the one function in ``cveque_api.web``.
+
 The refresh and the environment checker live in the library:
 ``python -m cveque_lib refresh`` and
 ``python -m cveque_lib check-environment``.
@@ -17,6 +22,7 @@ import uvicorn
 
 from .app import create_app
 from .settings import ConfigError, load_settings
+from .web import host_warning
 
 
 def _configure_console_logging() -> None:
@@ -63,6 +69,12 @@ def main(argv=None) -> int:
     if args.site is not None:
         settings.site_dir = Path(args.site)
 
+    # task 59: the one warning both this command and start.py (which
+    # starts this server) say; a wildcard bind has no login
+    warning = host_warning(settings.host)
+    if warning:
+        print(warning, file=sys.stderr, flush=True)
+
     try:
         app = create_app(settings)
     except ValueError as exc:
@@ -70,7 +82,9 @@ def main(argv=None) -> int:
         return 2
 
     # access_log off: uvicorn's log would record /cves/<ID> paths
-    uvicorn.run(app, host=settings.host, port=settings.port, access_log=False)
+    # server_header off: the answer must not name the server (task 59)
+    uvicorn.run(app, host=settings.host, port=settings.port,
+                access_log=False, server_header=False)
     return 0
 
 

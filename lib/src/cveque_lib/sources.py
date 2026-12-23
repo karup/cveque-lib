@@ -1,8 +1,9 @@
 """Download and parsing of the bulk data sources (NVD feeds, EPSS, KEV).
 
-Downloads are https-only, streamed to a temp file with a size cap, then renamed
-into the cache directory. Parsing streams the (possibly huge) NVD feeds with
-ijson; nothing here ever json.loads a whole NVD feed.
+Downloads are https-only at every step of any redirect (task 59), streamed
+to a temp file with a size cap, then renamed into the cache directory.
+Parsing streams the (possibly huge) NVD feeds with ijson; nothing here
+ever json.loads a whole NVD feed.
 """
 
 import csv
@@ -64,6 +65,39 @@ class _CheckFailed(Exception):
     never kept over by keep_on_error."""
 
 
+class _RedirectRefused(Exception):
+    """A download was redirected to an address without https, or the
+    session left a redirect for us (task 59): final, never retried,
+    never kept over by keep_on_error, and the content is never read."""
+
+
+# The status codes a redirect can carry; 304 is not one of them (it is
+# the "not modified" of the ETag option, handled on its own).
+_REDIRECT_CODES = frozenset({301, 302, 303, 307, 308})
+
+
+def _https_only_chain(response, url):
+    """True when every step of a download's redirect chain and the final
+    address are https (task 59). The session follows the redirects, so
+    every step it followed is in ``response.history`` and the final one
+    in ``response.url``; a session that did not follow leaves the 3xx
+    here and is refused too, its body must never be saved. A response
+    that carries no url (a test's fake) is judged on the url we asked
+    for, which the caller has checked."""
+    if response.status_code in _REDIRECT_CODES:
+        return False
+    final = getattr(response, "url", None)
+    if final is None:
+        final = url
+    if not str(final).startswith("https://"):
+        return False
+    for step in getattr(response, "history", None) or []:
+        step_url = getattr(step, "url", None)
+        if not isinstance(step_url, str) or not step_url.startswith("https://"):
+            return False
+    return True
+
+
 def map_vuln_status(vuln_status):
     """Map an NVD vulnStatus string to the snapshot status."""
     if isinstance(vuln_status, str):
@@ -84,6 +118,11 @@ def download(url: str, cache_dir, *, session=None, use_cache: bool = True,
 
     Streams to a temp file (capped at MAX_DOWNLOAD_BYTES, or ``max_bytes``),
     then renames it into place. Retries up to DOWNLOAD_RETRIES times.
+
+    A download that is redirected to an address without https is refused
+    before its content is read, and so is a redirect the session did not
+    follow (task 59); every step of the chain is checked, and the plugins
+    that download through this function are covered by it.
 
     General options a plugin may need (``PluginContext.download`` passes
     them through):
@@ -124,6 +163,9 @@ def download(url: str, cache_dir, *, session=None, use_cache: bool = True,
             response = http.get(url, stream=True, timeout=DOWNLOAD_TIMEOUT,
                                 headers=headers)
             try:
+                if not _https_only_chain(response, url):
+                    # task 59: refused before any content is read
+                    raise _RedirectRefused()
                 if response.status_code == 404:
                     raise NotFoundError(f"404 not found: {url}")
                 if response.status_code == 304 and dest.exists():
@@ -165,6 +207,13 @@ def download(url: str, cache_dir, *, session=None, use_cache: bool = True,
                     pass
             if not isinstance(exc, Exception):
                 raise  # KeyboardInterrupt and friends: clean, then pass on
+            if isinstance(exc, _RedirectRefused):
+                # a redirect off https is final: never retried, never
+                # kept over (task 59)
+                raise SourceError(
+                    f"download refused: a redirect did not stay on "
+                    f"https: {url}"
+                ) from exc
             if isinstance(exc, _CheckFailed):
                 # a failed check is final: never retried, never kept over
                 raise SourceError(

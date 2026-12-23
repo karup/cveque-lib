@@ -9,6 +9,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Task 59: `requirements.lock` pins every package the library and the API
+  need at the exact versions and sha256 hashes this repository was tested
+  with, every wheel of the matrix (Windows win32/win_amd64/win_arm64,
+  macOS x86_64/arm64/universal2, Linux glibc and musl x86_64/aarch64,
+  Python 3.11 to 3.14). `start.py` installs it with `--require-hashes`
+  before the two packages, which go in with `--no-deps
+  --no-build-isolation` (the build tool, setuptools, is in the lock too).
+  `tools/make_lock.py` makes the file new with one command (only the
+  `.venv`'s `pip download` and `pip hash`); CONTRIBUTING.md says how.
+- Task 59: the export writes only into a folder that is its own: a new
+  one, an empty one, or one holding nothing but its own set. A folder
+  with other files is refused before anything is written or renamed
+  ("This folder holds other files. Name an empty or a new one."; the
+  command exits 2), and the sweep deletes an `.old-*` or `.tmp-*` folder
+  only when its content is ours, never following a link.
+- Task 59: every answer carries `cross-origin-resource-policy: same-origin`
+  and `cross-origin-opener-policy: same-origin`, and no answer names the
+  server (`server_header=False`).
+- Task 59: `python -m cveque_api --host <address>` says what `start.py`
+  says: the one function `cveque_api.web.host_warning` prints the no-login
+  warning for both entry points. The server prints it itself, so
+  `start.py` (standard library only, it cannot import the package before
+  the packages are installed) says the same sentence.
 - Task 58: one product under several names. A new `environment/joined.json`
   says which NVD names are one product: `same` (the very same product, working
   both ways) and `see` (a near relative, one way from the id, its rows capped
@@ -281,6 +304,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Task 59: a download that is redirected to an address without https is
+  refused before its content is read, at every step of the chain (and in
+  the plugins that download through the same function); the refusal is
+  final, never retried.
+- Task 59: the workflow names its actions by commit hash, the version in
+  a comment, and checks out the core at the commit `start.py` pins
+  (`CORE_COMMIT`); a test keeps the two the same.
 - Each rule that was written twice is now written once (task 37): a
   CVE's CVSS is chosen by `service.selected_cvss` (the score, the
   overview, the export and its cases all read through it), a CVSS vector

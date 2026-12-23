@@ -19,6 +19,32 @@ python -m venv .venv
 
 On macOS/Linux use `.venv/bin/python` for every command below.
 
+## The lock file (`requirements.lock`)
+
+`start.py` installs the dependencies from `requirements.lock` with
+`--require-hashes`: the exact versions and sha256 hashes this repository
+was tested with, not whatever PyPI holds today. The two packages of this
+repository are installed separately, from the folder, with `--no-deps`.
+The lock holds every wheel of this matrix: Windows (win32, win_amd64,
+win_arm64), macOS (x86_64, arm64, universal2), Linux (glibc manylinux and
+musl, x86_64 and aarch64), Python 3.11 to 3.14 (the cp311-cp314 wheels,
+the abi3 wheels of those, and the pure py3 wheels). Left out on purpose:
+free-threaded builds, PyPy, Android, iOS, wasm and the other Linux
+architectures (i686, armv7l, ppc64le, s390x, riscv64).
+
+To make the file new, the one command is (needs the network; run it once
+by hand, never in a test, and commit the result):
+
+```
+.venv\Scripts\python tools\make_lock.py
+```
+
+On macOS/Linux use `.venv/bin/python`. The script resolves the versions
+with `pip download` over the matrix, reads each distribution's wheel list
+from PyPI, downloads the matrix's wheels with `pip download`, hashes every
+file with `pip hash` and writes `requirements.lock`. It uses only what the
+`.venv`'s pip gives plus the standard library; no new tool is installed.
+
 ## Tests
 
 ```

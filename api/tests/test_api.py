@@ -436,6 +436,9 @@ def test_internal_error_has_security_headers(data_dir, monkeypatch):
     assert response.headers["x-frame-options"] == "DENY"
     assert response.headers["content-security-policy"].startswith("default-src 'none'")
     assert response.headers["cache-control"] == "no-store"
+    # task 59: the two cross-origin headers on every answer
+    assert response.headers["cross-origin-resource-policy"] == "same-origin"
+    assert response.headers["cross-origin-opener-policy"] == "same-origin"
 
 
 def test_head_works_like_get_on_get_routes(client):
@@ -954,6 +957,71 @@ def test_site_dir_must_exist_with_index(data_dir, tmp_path):
         api.create_app(make_settings(data_dir, site_dir=empty))
 
 
+# ---------------------------------------------------------------- the warning
+# task 59: `python -m cveque_api --host 0.0.0.0` says what start.py says:
+# the one function in cveque_api.web; start.py starts this same server, so
+# the sentence is printed for both entry points.
+
+def test_host_warning_only_for_a_wildcard_or_foreign_bind():
+    from cveque_api import web
+
+    assert web.host_warning("127.0.0.1") is None
+    warning = web.host_warning("0.0.0.0")
+    assert warning and "no login" in warning and "0.0.0.0" in warning
+    warning = web.host_warning("192.168.1.5")
+    assert warning and "no login" in warning and "192.168.1.5" in warning
+
+
+def test_cli_warns_before_the_server_starts(tmp_path, monkeypatch, capsys):
+    from cveque_api import __main__ as cli
+
+    monkeypatch.setenv("THREAT_DATA_DIR", str(tmp_path / "empty"))
+    monkeypatch.setattr(
+        "cveque_lib.Library.start_auto_refresh",
+        lambda self, **kwargs: None,
+    )
+    recorded = {}
+
+    def fake_run(app, host=None, port=None, access_log=True, **kwargs):
+        recorded.update(app=app, host=host, port=port, access_log=access_log,
+                        kwargs=kwargs)
+
+    monkeypatch.setattr("uvicorn.run", fake_run)
+    code = cli.main(["--host", "0.0.0.0"])
+    assert code == 0
+    # the warning printed to stderr, before the server started
+    captured = capsys.readouterr()
+    assert "no login" in captured.err
+    assert "0.0.0.0" in captured.err
+    assert recorded["host"] == "0.0.0.0"
+    # task 59: no server: uvicorn header
+    assert recorded["kwargs"].get("server_header") is False
+
+
+def test_cli_says_no_warning_on_the_local_bind(tmp_path, monkeypatch, capsys):
+    from cveque_api import __main__ as cli
+
+    monkeypatch.setenv("THREAT_DATA_DIR", str(tmp_path / "empty"))
+    monkeypatch.setattr(
+        "cveque_lib.Library.start_auto_refresh",
+        lambda self, **kwargs: None,
+    )
+    monkeypatch.setattr("uvicorn.run", lambda *args, **kwargs: None)
+    code = cli.main(["--host", "127.0.0.1"])
+    assert code == 0
+    captured = capsys.readouterr()
+    assert "no login" not in captured.err
+
+
+def test_no_server_uvicorn_header_in_a_recorded_answer(client):
+    # task 59: no `server: uvicorn` on any answer
+    for path in ("/api/v1/health", "/api/v1/meta", "/api/v1/environment"):
+        response = client.get(path)
+        assert "server" not in response.headers, (
+            f"{path} names the server: {response.headers.get('server')}"
+        )
+
+
 def test_cli_site_validation(tmp_path):
     from cveque_api import __main__ as cli
 
@@ -993,6 +1061,9 @@ def test_security_headers_on_api(client):
     assert response.headers["x-frame-options"] == "DENY"
     assert response.headers["content-security-policy"].startswith("default-src 'none'")
     assert response.headers["cache-control"] == "no-store"
+    # task 59: the two cross-origin headers on every answer
+    assert response.headers["cross-origin-resource-policy"] == "same-origin"
+    assert response.headers["cross-origin-opener-policy"] == "same-origin"
 
 
 def test_site_headers_use_no_cache(data_dir, tmp_path):
@@ -1004,6 +1075,9 @@ def test_site_headers_use_no_cache(data_dir, tmp_path):
     assert response.headers["cache-control"] == "no-cache"
     assert response.headers["x-frame-options"] == "DENY"
     assert response.headers["x-content-type-options"] == "nosniff"
+    # task 59: the two cross-origin headers on every answer
+    assert response.headers["cross-origin-resource-policy"] == "same-origin"
+    assert response.headers["cross-origin-opener-policy"] == "same-origin"
 
 
 def test_gzip_only_over_1kb(client):

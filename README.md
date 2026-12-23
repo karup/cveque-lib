@@ -253,7 +253,9 @@ answers.
 python -m cveque_lib export out
 ```
 
-or `lib.export("out")` from Python. The set is `index.json`, the map of
+or `lib.export("out")` from Python. The folder must be new, empty, or
+one of ours: a folder that holds other files is refused before anything
+is written or renamed. The set is `index.json`, the map of
 everything (every file with its size and sha256, the dates, the counts,
 the fixed defaults and the NVD notice); `scores.<hash>.bin` and
 `weakness.<hash>.bin`, columnar binary files with one row per CVE;

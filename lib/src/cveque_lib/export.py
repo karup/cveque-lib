@@ -51,6 +51,7 @@ import os
 import random
 import re
 import shutil
+import stat
 import struct
 import sys
 import time
@@ -68,6 +69,7 @@ from .config import (
     DEFAULT_EPSS_THRESHOLD,
     DEFAULT_MAX_CVES,
 )
+from .errors import LibraryError
 from .rules import is_attacked, prioritize
 from .service import NVD_NOTICE, selected_cvss
 
@@ -102,6 +104,28 @@ FLAG_AWAITING = 1 << 8
 EPSS100000_MISSING = 0xFFFFFFFF  # epss100000: no EPSS score
 PERCENTILE_MISSING = 0xFFFF      # percentile10000: no percentile
 NAME_MISSING = 0xFFFFFFFF        # names.bin: neither vendor nor product
+
+# The export writes only into a folder that is its own (task 59): a new
+# one, an empty one, or one that holds nothing but its own set. Any other
+# folder is refused before anything is written or renamed.
+OTHER_FILES_MESSAGE = "This folder holds other files. Name an empty or a new one."
+EXPORT_TMP_MARK = ".cveque-tmp"  # the mark of a .tmp-* folder we made
+
+# The names the export writes. A file with a content hash or a temporary is
+# ours by its name alone: a run that was stopped, or a file that was open
+# when it should have gone, leaves files no index names, and they must not
+# lock the folder. The plain names count only beside an index or a hash.
+_STEM = (
+    r"(?:scores|weakness|names|kev|products|environment|sources|cases"
+    r"|overview-[a-z]+|c/\d{3,}|p/[0-9a-f]{2})"
+)
+_OURS_BY_NAME_RE = re.compile(
+    rf"^(?:{_STEM}\.[0-9a-f]{{{HASH_CHARS}}}\.(?:bin|json|txt)"
+    rf"|(?:{_STEM}|index\.json|index\.prev)\.part)(?:\.gz)?$"
+)
+_OURS_PLAIN_RE = re.compile(
+    r"^(?:index\.json|index\.prev\.json|cases\.json)(?:\.gz)?$"
+)
 
 _CVE_ID_RE = re.compile(r"^CVE-(\d{4})-(\d{4,19})$")
 _CWE_NUMBER_RE = re.compile(r"\d+")
@@ -155,6 +179,119 @@ def _safe_name(part):
 class ExportError(Exception):
     """The export cannot go on; the message is safe to show and names
     nothing the snapshot holds."""
+
+
+def _is_link(path):
+    """True for a symbolic link and for a Windows junction."""
+    if path.is_symlink():
+        return True
+    try:
+        tag = getattr(path.lstat(), "st_reparse_tag", 0)
+    except OSError:
+        return False
+    return tag == getattr(stat, "IO_REPARSE_TAG_MOUNT_POINT", -1)
+
+
+def _is_our_index(folder):
+    """True when `folder` holds an index.json of our format: a JSON object
+    with a format number and a files map, any format we ever wrote (task
+    59). It is what tells our own folders from ones that hold other
+    files; nothing here writes through it."""
+    try:
+        raw = (Path(folder) / "index.json").read_bytes()
+    except OSError:
+        return False
+    try:
+        index = json.loads(raw.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError):
+        return False
+    return (
+        isinstance(index, dict)
+        and "format" in index
+        and isinstance(index.get("files"), dict)
+    )
+
+
+def _names_of(folder, name):
+    """The file names one index.json of `folder` lists; empty when the
+    file is missing or unreadable."""
+    try:
+        raw = (Path(folder) / name).read_bytes()
+    except OSError:
+        return set()
+    return _index_names(raw)
+
+
+def check_folder(folder):
+    """Refuse an export target the library must not write in (task 59),
+    before anything is written or renamed. Refused: a file, a drive root,
+    the current folder and its parents, the home folder, a link to a
+    folder, a folder that is not empty and holds neither an index.json of
+    our format nor a file with one of our hashed names, and a folder of
+    ours that also holds entries we did not write (up to three of them
+    are named in the message). Raises LibraryError with a message that is safe to show."""
+    path = Path(folder)
+    if _is_link(path):
+        raise LibraryError(
+            "validation", "the export folder must not be a link"
+        )
+    resolved = path.resolve()
+    if str(resolved) in (resolved.anchor, resolved.anchor + os.sep):
+        raise LibraryError(
+            "validation", "the export folder cannot be a drive root"
+        )
+    if resolved == Path.home().resolve():
+        raise LibraryError(
+            "validation", "the export folder cannot be the home folder"
+        )
+    cwd = Path.cwd().resolve()
+    if resolved == cwd or resolved in cwd.parents:
+        raise LibraryError(
+            "validation",
+            "the export folder cannot be the current folder or a parent "
+            "of it",
+        )
+    if not path.exists():
+        return  # a new folder: nothing to refuse
+    if not path.is_dir():
+        raise LibraryError(
+            "validation", "the export folder is a file, not a folder"
+        )
+    try:
+        empty = not any(path.iterdir())
+    except OSError:
+        raise LibraryError("validation", OTHER_FILES_MESSAGE) from None
+    if empty:
+        return  # an empty folder is ours to fill
+    # every entry must be one we wrote: named by today's or before's index,
+    # or by its name one of ours (left by a run that was stopped)
+    keep = set()
+    for name in ("index.json", "index.prev.json"):
+        for listed in _names_of(path, name):
+            keep.add(listed)
+            keep.add(listed + ".gz")
+    ours = _is_our_index(path)
+    foreign = []
+    for candidate in sorted(path.rglob("*"), key=str):
+        if not (candidate.is_file() or _is_link(candidate)):
+            continue
+        rel = candidate.relative_to(path).as_posix()
+        if _OURS_BY_NAME_RE.match(rel):
+            ours = True
+        elif not (
+            rel in keep or rel == EXPORT_TMP_MARK or _OURS_PLAIN_RE.match(rel)
+        ):
+            foreign.append(rel)
+    if not ours:
+        raise LibraryError("validation", OTHER_FILES_MESSAGE)
+    if foreign:
+        named = ", ".join(foreign[:3])
+        more = f" and {len(foreign) - 3} more" if len(foreign) > 3 else ""
+        raise LibraryError(
+            "validation",
+            f"This folder holds other files: {named}{more}. "
+            "Name an empty or a new one.",
+        )
 
 
 def _place(temp, final):
@@ -1012,18 +1149,32 @@ def _stamp():
 def _make_tmp_dir(folder):
     tmp = folder.parent / f"{folder.name}.tmp-{_stamp()}-{os.getpid()}"
     tmp.mkdir(parents=True)
+    # the mark of a run of ours: the sweep deletes a .tmp-* folder only
+    # when this is there (task 59), so a folder named like ours but not
+    # made by us is never deleted
+    (tmp / EXPORT_TMP_MARK).write_bytes(b"")
     return tmp
 
 
 def _swap(folder, tmp_dir, log):
     """The temporary folder becomes the export; an old set, if there is
-    one, is kept beside it for a day. When the swap cannot happen (a file
-    in place is open), the files are written into the old folder one by
-    one, index.json last, so a page never sees an index without its
-    files."""
+    one, is kept beside it for a day. An empty target folder holds
+    nothing: it is removed instead of renamed, so no empty .old-* folder
+    is left behind. When the swap cannot happen (a file in place is
+    open), the files are written into the old folder one by one,
+    index.json last, so a page never sees an index without its files."""
     try:
         if folder.exists():
-            folder.rename(folder.with_name(f"{folder.name}.old-{_stamp()}"))
+            if not any(folder.iterdir()):
+                try:
+                    folder.rmdir()
+                except OSError:
+                    folder.rename(
+                        folder.with_name(f"{folder.name}.old-{_stamp()}")
+                    )
+            else:
+                folder.rename(folder.with_name(f"{folder.name}.old-{_stamp()}"))
+        (tmp_dir / EXPORT_TMP_MARK).unlink(missing_ok=True)
         tmp_dir.rename(folder)
     except OSError as exc:
         log(f"the folder swap failed ({type(exc).__name__}); writing in place")
@@ -1031,7 +1182,7 @@ def _swap(folder, tmp_dir, log):
         names = sorted(
             path.relative_to(tmp_dir).as_posix()
             for path in tmp_dir.rglob("*")
-            if path.is_file()
+            if path.is_file() and path.name != EXPORT_TMP_MARK
         )
         for name in names:
             if name == "index.json":
@@ -1069,27 +1220,41 @@ def _sweep_age(path, now):
     return None
 
 
+def _is_sweepable(path):
+    """True when the folder's own content says we made it (task 59): an
+    .old-* folder holds an index.json of our format; a .tmp-* folder
+    carries the mark of a run of ours. A folder whose content is not ours
+    is never swept, whatever its name."""
+    if ".tmp-" in path.name:
+        return (path / EXPORT_TMP_MARK).is_file()
+    return _is_our_index(path)
+
+
 def _sweep_old(folder, log):
     """Delete old sets older than one day: the .old-* folders of earlier
-    swaps and the .tmp-* leftovers of runs that did not finish. The age
-    comes from the time stamp in the folder name; a name without a
-    readable stamp falls back to its mtime. A folder that cannot be
-    deleted (a file in it is open) keeps its place; the next export tries
-    again. Both ways of writing the export sweep, so an old set is
-    deleted at once or never."""
+    swaps and the .tmp-* leftovers of runs that did not finish, but only
+    when their own content is ours (task 59): an index.json of our format
+    in an .old-* folder, the mark of a run of ours in a .tmp-* folder. A
+    link is never followed and a folder that is not ours is never
+    deleted. The age comes from the time stamp in the folder name; a name
+    without a readable stamp falls back to its mtime. A folder that
+    cannot be deleted (a file in it is open) keeps its place; the next
+    export tries again. Both ways of writing the export sweep, so an old
+    set is deleted at once or never."""
     now = datetime.now(timezone.utc)
     for pattern in (f"{folder.name}.old-*", f"{folder.name}.tmp-*"):
         for path in sorted(folder.parent.glob(pattern)):
             try:
+                if _is_link(path) or not path.is_dir():
+                    continue  # never follow a link; only folders go
                 age = _sweep_age(path, now)
                 if age is None:
                     age = time.time() - path.stat().st_mtime
                 if age < OLD_SET_SECONDS:
                     continue
-                if path.is_dir():
-                    shutil.rmtree(path, ignore_errors=True)
-                else:
-                    path.unlink(missing_ok=True)
+                if not _is_sweepable(path):
+                    continue  # the content is not ours: it stays
+                shutil.rmtree(path, ignore_errors=True)
                 log(f"swept {path.name}")
             except OSError:
                 continue
@@ -1144,9 +1309,12 @@ def _build_index(conn, files):
 def run(conn, folder, *, plugins=None, log=None):
     """Write the whole export into `folder`; returns the summary dict.
     `conn` is a read connection to the snapshot; the folder is built in a
-    temporary folder beside it and swapped in."""
+    temporary folder beside it and swapped in. A folder that is not ours
+    to write in is refused before anything is written or renamed (task
+    59)."""
     folder = Path(folder)
     log = log if log is not None else (lambda message: None)
+    check_folder(folder)
     started = time.monotonic()
     tmp_dir = _make_tmp_dir(folder)
     files = {}
@@ -1271,9 +1439,12 @@ def run_in_place(conn, folder, *, plugins=None, log=None):
     A failure leaves the old set in place and raises: the caller decides
     what to do (the server logs it and keeps serving). The temporary
     files of an interrupted run are deleted, so nothing half-built stays.
+    A folder that is not ours to write in is refused before anything is
+    written (task 59).
     """
     folder = Path(folder)
     log = log if log is not None else (lambda message: None)
+    check_folder(folder)
     started = time.monotonic()
     folder.mkdir(parents=True, exist_ok=True)
     files = {}

@@ -5,6 +5,7 @@ The script is loaded from the repo root by path; it is not a package."""
 
 import importlib.util
 import os
+import re
 import socket
 import sqlite3
 import subprocess
@@ -16,6 +17,7 @@ from pathlib import Path
 import pytest
 
 START_PY = Path(__file__).resolve().parents[2] / "start.py"
+WORKFLOW = Path(__file__).resolve().parents[2] / ".github" / "workflows" / "test.yml"
 
 
 def load_start():
@@ -113,8 +115,49 @@ def test_the_core_requirement_is_named_and_pinned(start):
     assert f"@{start.CORE_COMMIT}" in start.CORE_REQUIREMENT
 
 
+# ---------------------------------------------------------------- the workflow
+
+def test_every_action_is_named_by_a_commit_hash(start):
+    # task 59: every action of the workflow is named by its commit hash,
+    # the version in the comment next to it
+    uses_lines = [
+        line.strip() for line in WORKFLOW.read_text(encoding="utf-8").splitlines()
+        if "uses:" in line
+    ]
+    assert uses_lines, "the workflow has no action"
+    for line in uses_lines:
+        name, _, ref = line.partition("uses:")
+        name, _, comment = ref.partition("#")
+        pin = name.strip()
+        assert re.fullmatch(r"[^@]+@[0-9a-f]{40}", pin), (
+            f"the action is not pinned by a 40-hex commit hash: {pin}"
+        )
+        version = comment.strip()
+        assert re.fullmatch(r"v\d+\.\d+(\.\d+)?", version), (
+            f"the comment names no version: {line}"
+        )
+
+
+def test_the_workflow_checks_out_the_core_commit_the_start_pins(start):
+    # task 59: the core repository is checked out at the commit start.py
+    # pins (CORE_COMMIT), so CI tests what the start installs
+    text = WORKFLOW.read_text(encoding="utf-8")
+    assert f"ref: {start.CORE_COMMIT}" in text
+    assert f"@{start.CORE_COMMIT}" in start.CORE_REQUIREMENT
+
+
+def test_the_workflow_installs_the_two_packages(start):
+    # the workflow installs the same packages start.py installs (task 59)
+    text = WORKFLOW.read_text(encoding="utf-8")
+    assert "./CVE_Prioritizer" in text
+    assert "./cve_prioritizer_serve/lib[dev]" in text
+    assert "./cve_prioritizer_serve/api[dev]" in text
+
+
 def test_install_packages_from_the_address(start, monkeypatch, tmp_path):
     # no folder next door: pip gets the named requirement, not editable
+    # (task 59: core, then the lock with --require-hashes, then the two
+    # packages with --no-deps --no-build-isolation)
     seen = []
 
     class FakeResult:
@@ -128,13 +171,25 @@ def test_install_packages_from_the_address(start, monkeypatch, tmp_path):
     monkeypatch.setattr(start, "venv_python", lambda: Path(sys.executable))
     monkeypatch.setattr(start.subprocess, "run", fake_run)
     assert start.install_packages(log=lambda line: None) is None
+    assert len(seen) == 3
     core_cmd = seen[0]
     assert "-e" not in core_cmd  # the address install is never editable
     assert start.CORE_REQUIREMENT in core_cmd
+    lock_cmd = seen[1]
+    assert "--require-hashes" in lock_cmd
+    assert "-r" in lock_cmd and lock_cmd[lock_cmd.index("-r") + 1] == str(
+        start.REPO / "requirements.lock"
+    )
+    own_cmd = seen[2]
+    assert "--no-deps" in own_cmd
+    assert "--no-build-isolation" in own_cmd
+    assert str(start.REPO / "lib") in own_cmd
+    assert str(start.REPO / "api") in own_cmd
 
 
 def test_install_packages_from_the_folder(start, monkeypatch, tmp_path):
-    # the folder next door stays an editable install of the path
+    # the folder next door stays an editable install of the path, and the
+    # lock step runs between the core and the two packages
     seen = []
 
     class FakeResult:
@@ -151,9 +206,45 @@ def test_install_packages_from_the_folder(start, monkeypatch, tmp_path):
     monkeypatch.setattr(start, "venv_python", lambda: Path(sys.executable))
     monkeypatch.setattr(start.subprocess, "run", fake_run)
     assert start.install_packages(log=lambda line: None) is None
+    assert len(seen) == 3
     core_cmd = seen[0]
     assert "-e" in core_cmd
     assert str(core) in core_cmd
+    lock_cmd = seen[1]
+    assert "--require-hashes" in lock_cmd
+    own_cmd = seen[2]
+    assert "--no-deps" in own_cmd
+    assert "--no-build-isolation" in own_cmd
+
+
+def test_install_packages_names_which_step_failed(start, monkeypatch):
+    # task 59: each of the three pip steps has its own plain sentence
+    def failing_on(step):
+        calls = []
+
+        class FakeResult:
+            returncode = 0
+
+        def fake_run(cmd, **kwargs):
+            calls.append(cmd)
+            if len(calls) == step:
+                raise subprocess.CalledProcessError(1, cmd)
+            return FakeResult()
+
+        return fake_run
+
+    monkeypatch.setattr(start, "venv_python", lambda: Path(sys.executable))
+    monkeypatch.setattr(start, "CORE_DIR", start.REPO.parent / "not-there")
+
+    # the core fails: one sentence naming the address
+    monkeypatch.setattr(start.subprocess, "run", failing_on(1))
+    problem = start.install_packages(log=lambda line: None)
+    assert problem and "core from the address" in problem
+
+    # the core works, the lock fails: one sentence naming the lock
+    monkeypatch.setattr(start.subprocess, "run", failing_on(2))
+    problem = start.install_packages(log=lambda line: None)
+    assert problem and "locked packages" in problem
 
 
 def test_a_failing_pip_is_one_plain_sentence(start, monkeypatch):
@@ -472,12 +563,10 @@ def test_wanted_port(start, monkeypatch):
     assert start.wanted_port() == start.DEFAULT_PORT
 
 
-def test_host_warning(start):
-    assert start.host_warning("127.0.0.1") is None
-    warning = start.host_warning("0.0.0.0")
-    assert warning and "no login" in warning and "0.0.0.0" in warning
-    warning = start.host_warning("192.168.1.5")
-    assert warning and "no login" in warning and "192.168.1.5" in warning
+def test_start_leaves_the_warning_to_the_server(start):
+    # task 59: start.py stays stdlib-only and has no warning of its own;
+    # the server child prints the sentence for both entry points
+    assert not hasattr(start, "host_warning")
 
 
 # ---------------------------------------------------------------- the machine names

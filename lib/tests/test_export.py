@@ -858,12 +858,10 @@ def test_an_old_format_set_is_replaced(snapshot, tmp_path):
     swapped.mkdir()
     (swapped / "index.json").write_text(old_index, encoding="utf-8")
     (swapped / "scores.0123456789abcdef.bin").write_bytes(b"\x01\x00\x00\x00")
-    (swapped / "stray.txt").write_text("old set", encoding="utf-8")
     lib.export(swapped)
     index = read_json(swapped, "index.json")
     assert index["format"] == 2
     assert not (swapped / "scores.0123456789abcdef.bin").exists()
-    assert not (swapped / "stray.txt").exists()
     assert find_typed(index, "names", ".txt")  # the new files are there
 
     served = tmp_path / "served"
@@ -1844,7 +1842,11 @@ def test_the_sweep_deletes_what_is_older_than_a_day(snapshot, tmp_path):
     lib.export(out)
     old_set = tmp_path / "out.old-20200101000000000000"
     old_set.mkdir()
-    (old_set / "index.json").write_text("{}", encoding="utf-8")
+    # task 59: the sweep deletes an .old-* folder only when its content
+    # is ours, so the old set carries an index.json of our format
+    (old_set / "index.json").write_text(
+        json.dumps({"format": 2, "files": {}}), encoding="utf-8"
+    )
     past = 1_577_836_800  # 2020-01-01
     os.utime(old_set, (past, past))
     young = tmp_path / "out.old-20991231000000000000"
@@ -1864,6 +1866,11 @@ def test_the_sweep_uses_the_stamp_in_the_folder_name(snapshot, tmp_path):
     past = 1_577_836_800  # 2020-01-01
     old_stamp = tmp_path / "out.old-20200101000000000000"
     old_stamp.mkdir()
+    # task 59: the content must be ours too, so the old set carries an
+    # index.json of our format
+    (old_stamp / "index.json").write_text(
+        json.dumps({"format": 2, "files": {}}), encoding="utf-8"
+    )
     os.utime(old_stamp, None)  # a fresh mtime, an old stamp
     young_stamp = tmp_path / "out.old-20991231000000000000"
     young_stamp.mkdir()
@@ -1881,7 +1888,11 @@ def test_the_in_place_write_sweeps_too(snapshot, tmp_path):
     lib.export_in_place(out)
     old = tmp_path / "served.old-20200101000000000000"
     old.mkdir()
-    (old / "index.json").write_text("{}", encoding="utf-8")
+    # task 59: the sweep deletes an .old-* folder only when its content
+    # is ours, so the old set carries an index.json of our format
+    (old / "index.json").write_text(
+        json.dumps({"format": 2, "files": {}}), encoding="utf-8"
+    )
     young = tmp_path / "served.tmp-20991231000000000000-7"
     young.mkdir()
     lib.export_in_place(out)
@@ -1910,6 +1921,163 @@ def test_the_fallback_writes_in_place(snapshot, tmp_path, monkeypatch):
     assert not any(
         path.name.startswith("out.tmp-") for path in tmp_path.iterdir()
     )
+
+
+# ------------------------------------------------- task 59: the folder
+# The export writes only into a folder that is its own: a new one, an
+# empty one, or one that holds nothing but its own set. Every other
+# folder is refused before anything is written or renamed, and the sweep
+# deletes only folders whose content is ours.
+
+def _folder_state(folder):
+    """{relative name: bytes or None for a folder}, for the byte-for-byte
+    comparison of a refused folder."""
+    state = {}
+    for path in sorted(Path(folder).rglob("*"), key=str):
+        rel = path.relative_to(folder).as_posix()
+        state[rel] = path.read_bytes() if path.is_file() else None
+    return state
+
+
+def test_a_folder_with_thesis_survives_the_export(snapshot, tmp_path):
+    # task 59: a folder that holds other files is refused before anything
+    # is written or renamed; it stays byte for byte as it was, now and a
+    # day later (the refusal does not depend on the clock)
+    lib = Library(Settings(data_dir=snapshot, auto_refresh=False))
+    out = tmp_path / "out"
+    out.mkdir()
+    thesis = out / "thesis.docx"
+    thesis.write_bytes(b"my thesis, do not touch")
+    before = _folder_state(out)
+    with pytest.raises(LibraryError) as exc_info:
+        lib.export(out)
+    assert exc_info.value.message == export_module.OTHER_FILES_MESSAGE
+    # byte for byte as it was, and nothing written beside it
+    assert _folder_state(out) == before
+    assert not [p for p in tmp_path.iterdir()
+                if p.name.startswith("out.") and p != out]
+    # a day later: refused again, the thesis still there
+    with pytest.raises(LibraryError):
+        lib.export(out)
+    assert thesis.read_bytes() == b"my thesis, do not touch"
+
+
+def test_the_sweep_keeps_a_folder_that_is_not_ours(snapshot, tmp_path):
+    # task 59: the sweep deletes an .old-* folder older than a day only
+    # when its content is ours; a folder holding other files stays
+    lib = Library(Settings(data_dir=snapshot, auto_refresh=False))
+    out = tmp_path / "out"
+    lib.export(out)
+    old = tmp_path / "out.old-20200101000000000000"
+    old.mkdir()
+    (old / "thesis.docx").write_bytes(b"my thesis, do not touch")
+    past = 1_577_836_800  # 2020-01-01: older than a day by name and mtime
+    os.utime(old, (past, past))
+    lib.export(out)  # the sweep runs over the siblings
+    assert old.exists()
+    assert (old / "thesis.docx").read_bytes() == b"my thesis, do not touch"
+
+
+def test_our_index_with_foreign_entries_is_refused(snapshot, tmp_path):
+    # task 59: a folder that holds our index.json and entries we did not
+    # write is refused too, and the message names up to three of them
+    lib = Library(Settings(data_dir=snapshot, auto_refresh=False))
+    out = tmp_path / "out"
+    lib.export(out)
+    (out / "notes.txt").write_text("hello", encoding="utf-8")
+    (out / "extra.json").write_text("{}", encoding="utf-8")
+    before = _folder_state(out)
+    with pytest.raises(LibraryError) as exc_info:
+        lib.export(out)
+    message = exc_info.value.message
+    assert "notes.txt" in message
+    assert "extra.json" in message
+    assert _folder_state(out) == before  # nothing changed
+
+
+def test_a_file_as_the_folder_is_refused(snapshot, tmp_path):
+    lib = Library(Settings(data_dir=snapshot, auto_refresh=False))
+    target = tmp_path / "not-a-folder"
+    target.write_bytes(b"i am a file")
+    with pytest.raises(LibraryError) as exc_info:
+        lib.export(target)
+    assert "file" in exc_info.value.message
+    assert target.read_bytes() == b"i am a file"
+
+
+def test_a_drive_root_is_refused(snapshot):
+    lib = Library(Settings(data_dir=snapshot, auto_refresh=False))
+    root = Path(Path.cwd().anchor)  # "C:\\" on Windows, "/" on POSIX
+    with pytest.raises(LibraryError) as exc_info:
+        lib.export(root)
+    assert "drive root" in exc_info.value.message
+
+
+def test_the_current_folder_and_its_parents_are_refused(snapshot, tmp_path,
+                                                        monkeypatch):
+    lib = Library(Settings(data_dir=snapshot, auto_refresh=False))
+    work = tmp_path / "work"
+    inner = work / "inner"
+    inner.mkdir(parents=True)
+    monkeypatch.chdir(inner)
+    with pytest.raises(LibraryError) as exc_info:
+        lib.export(inner)  # the current folder itself
+    assert "current folder" in exc_info.value.message
+    with pytest.raises(LibraryError):
+        lib.export(work)  # a parent of it
+
+
+def test_the_home_folder_is_refused(snapshot, tmp_path, monkeypatch):
+    lib = Library(Settings(data_dir=snapshot, auto_refresh=False))
+    fake_home = tmp_path / "fakehome"
+    monkeypatch.setattr(Path, "home", lambda: fake_home)
+    with pytest.raises(LibraryError) as exc_info:
+        lib.export(fake_home)
+    assert "home folder" in exc_info.value.message
+
+
+def test_a_link_to_a_folder_is_refused(snapshot, tmp_path):
+    lib = Library(Settings(data_dir=snapshot, auto_refresh=False))
+    real = tmp_path / "real"
+    real.mkdir()
+    (real / "thesis.docx").write_bytes(b"my thesis")
+    link = tmp_path / "link"
+    try:
+        link.symlink_to(real, target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip("no symlinks on this system")
+    with pytest.raises(LibraryError) as exc_info:
+        lib.export(link)
+    assert "link" in exc_info.value.message
+    assert (real / "thesis.docx").read_bytes() == b"my thesis"
+
+
+def test_an_empty_folder_is_accepted(snapshot, tmp_path):
+    # an empty folder holds nothing: the export fills it, and it is not
+    # renamed to an .old-* sibling (there is nothing to keep)
+    lib = Library(Settings(data_dir=snapshot, auto_refresh=False))
+    out = tmp_path / "out"
+    out.mkdir()
+    summary = lib.export(out)
+    assert summary["files"] > 10
+    assert (out / "index.json").is_file()
+    assert not [p for p in tmp_path.iterdir()
+                if p.name.startswith("out.old-")]
+
+
+def test_cli_export_refuses_a_foreign_folder(snapshot, tmp_path, capsys):
+    # task 59: the command line exits 2 on a folder that is not ours, and
+    # the folder stays as it was
+    from cveque_lib.__main__ import main
+
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "thesis.docx").write_bytes(b"my thesis")
+    code = main(["export", str(out), "--data-dir", str(snapshot)])
+    assert code == 2
+    captured = capsys.readouterr()
+    assert "holds other files" in captured.err
+    assert (out / "thesis.docx").read_bytes() == b"my thesis"
 
 
 # ---------------------------------------------------------------- the edges
@@ -2025,7 +2193,9 @@ def entry_small(out, name):
     return entry is None or entry["bytes"] <= 1024
 
 
-def test_in_place_deletes_what_no_index_names(snapshot, tmp_path):
+def test_in_place_refuses_what_no_index_names(snapshot, tmp_path):
+    # task 59: a file the export did not write is refused, not deleted;
+    # the old set keeps serving and the foreign files stay byte for byte
     lib = Library(Settings(data_dir=snapshot, auto_refresh=False))
     out = tmp_path / "served"
     lib.export_in_place(out)
@@ -2036,10 +2206,16 @@ def test_in_place_deletes_what_no_index_names(snapshot, tmp_path):
     old_dir = out / "p" / "zz"
     old_dir.mkdir()
     (old_dir / "dead.beefdeadbeef.json").write_text("{}", encoding="utf-8")
-    lib.export_in_place(out)
-    assert not stray.exists()
-    assert not stray_gz.exists()
-    assert not (old_dir / "dead.beefdeadbeef.json").exists()
+    with pytest.raises(LibraryError) as exc_info:
+        lib.export_in_place(out)
+    # the message names up to three of the foreign files
+    assert "stray.0123456789abcdef.json" in exc_info.value.message
+    # nothing was deleted: the foreign files stay and the old set serves
+    assert stray.exists()
+    assert stray_gz.exists()
+    assert (old_dir / "dead.beefdeadbeef.json").exists()
+    index = read_json(out, "index.json")
+    assert index["format"] == 2
 
 
 def test_in_place_with_an_open_file(snapshot, tmp_path):
@@ -2090,6 +2266,47 @@ def test_in_place_interrupted_leaves_nothing_half_built(snapshot, tmp_path,
         for path in out.rglob("*")
     )
     assert (out / "index.json").read_bytes() == good_index
+
+
+@pytest.mark.parametrize("first", [True, False])
+def test_an_interrupted_run_does_not_lock_the_folder(snapshot, tmp_path,
+                                                     monkeypatch, first):
+    # a run that stopped halfway leaves finished files no index names; they
+    # are ours, so the next run goes on and clears them (a first run leaves
+    # not even an index)
+    lib = Library(Settings(data_dir=snapshot, auto_refresh=False))
+    out = tmp_path / "served"
+    if not first:
+        lib.export_in_place(out)
+
+    def interrupted(*args, **kwargs):
+        raise KeyboardInterrupt("the plug is pulled")
+
+    left = "scores.0123456789abcdef.bin"
+    with monkeypatch.context() as patch:
+        patch.setattr(export_module, "_write_products", interrupted)
+        with pytest.raises(KeyboardInterrupt):
+            lib.export_in_place(out)
+    (out / left).write_bytes(b"from a snapshot before")
+    (out / "c").mkdir(exist_ok=True)
+    (out / "c" / "000.0123456789abcdef.json.gz").write_bytes(b"x")
+    lib.export_in_place(out)
+    assert not (out / left).exists()
+    assert not (out / "c" / "000.0123456789abcdef.json.gz").exists()
+    assert read_json(out, "index.json")["format"] == 2
+
+
+def test_files_that_only_look_a_little_like_ours_are_refused(snapshot,
+                                                             tmp_path):
+    lib = Library(Settings(data_dir=snapshot, auto_refresh=False))
+    for number, name in enumerate(("cases.json", "names.txt", "notes.part",
+                                   "photo.0123456789abcdef.json")):
+        out = tmp_path / f"mine{number}"
+        out.mkdir()
+        (out / name).write_text("mine", encoding="utf-8")
+        with pytest.raises(LibraryError):
+            lib.export_in_place(out)
+        assert (out / name).read_text(encoding="utf-8") == "mine"
 
 
 def test_in_place_wrong_type_and_no_snapshot(tmp_path):
