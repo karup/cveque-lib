@@ -278,6 +278,37 @@ def other_numbering(text, limit):
     return False
 
 
+def foreign_numbering(candidate, version):
+    """True when `candidate` is numbered like another product: from the
+    second place on it carries a whole number of 1000 or more where
+    `version` carries a whole number below 100. Splunk Enterprise 9.0.0
+    against 9.2.2403.100 (Splunk Cloud) is this: the third place holds
+    2403 against a 0. Windows 10.0.26100 against 10.0.26100.2314 is not
+    touched: at the place the two differ the version holds no number at all
+    (it is shorter), and a missing place counts for none; where the version
+    does hold a number, both are large. The first number is not looked at:
+    a large first number (an Android patch level such as 2024-10-05 against
+    13) is the business of `other_numbering`, not of this rule. Only
+    whole-number tokens count, and a candidate that is no text is never
+    flagged."""
+    if not isinstance(candidate, str) or not isinstance(version, str):
+        return False
+    c_tokens = _version_tokens(candidate)
+    v_tokens = _version_tokens(version)
+    for i, token in enumerate(c_tokens):
+        if i == 0:
+            continue  # the first number is other_numbering's business
+        if i >= len(v_tokens):
+            break  # the version is shorter: its missing places count for none
+        number = _leading_number(token)
+        if number is None or number < _NUMBERING_LIMIT:
+            continue
+        own = _leading_number(v_tokens[i])
+        if own is not None and own < 100:
+            return True
+    return False
+
+
 def answer_version(text):
     """A version text as an answer shows it, not as the row stores it: no
     backslashes of the CPE writing and no dangling separator it ends in.
@@ -348,6 +379,26 @@ def same_version_line(version, line_version):
     if not _version_tokens(line_version):
         return False
     width = _line_width(line_version)
+    a = version_line(version, width)
+    b = version_line(line_version, width)
+    if a is None or b is None:
+        return False
+    return _compare(a, b) == 0
+
+
+def same_walk_line(version, line_version):
+    """True when `version` is in the version line the update walk uses.
+
+    The walk of the update reads a version with exactly two numbers (14.23,
+    2.588) one number wide, so its line is the first number and PostgreSQL
+    goes on from 14.23 to 14.24 and 14.25; every other version keeps the
+    normal `_line_width`. Only the update walk uses this; `same_version_line`
+    itself and the near stay as they are.
+    """
+    if not _version_tokens(line_version):
+        return False
+    tokens = _version_tokens(line_version)
+    width = 1 if len(tokens) == 2 else _line_width(line_version)
     a = version_line(version, width)
     b = version_line(line_version, width)
     if a is None or b is None:

@@ -292,6 +292,10 @@ def main():
             epss_threshold=0.2, cvss_version=3,
         ),
         host="127.0.0.1", port=0, cors_origins=(),
+        # TestClient sends Host: testserver and the host check of task 35
+        # refuses any name the server does not serve; the API test conftest
+        # allows the test host the same way, so the recording can run.
+        allowed_hosts=("testserver",),
     )
     app = api.create_app(settings)
     recorded = []
@@ -343,6 +347,11 @@ def main():
                 "gained version_used and every Windows release and Java "
                 "gained a version form in the environment data, so every "
                 "system answer and the environment ETag changed again). "
+                "Task 57 re-recorded it again: the update and near answers "
+                "gained the own and own_urgent fields, the walk, the next "
+                "real version of a later-than candidate and the "
+                "another-product's-numbering rule, so the recorded lookup "
+                "answers that carry an update gained the two fields. "
                 "built_at is fixed in the past so meta.stale is always "
                 "true.",
         "snapshot": SNAPSHOT,

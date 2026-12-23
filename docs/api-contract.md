@@ -131,8 +131,10 @@ A `v` before a digit is removed; an empty version means null. Response:
      "systems": [{"ref": "t1", "unknown_products": [], "not_affected": 82,
        "version_form": "ok" | "unknown", "version_example": "10.0.22631.4037" | null,
        "version_where": "the OS build, for example from winver" | null, "version_used": "10.0.22631.3000" | null,
-       "update": {"version": "1.27.4", "later_than": false, "repairs": 12, "maybe": 1, "of": 14} | null,
-       "near": {"version": "1.26.3", "later_than": false, "repairs": 1, "maybe": 0, "of": 14} | null,
+       "update": {"version": "1.27.4", "later_than": false, "repairs": 12, "maybe": 1, "of": 14,
+                  "own": 2, "own_urgent": 1} | null,
+       "near": {"version": "1.26.3", "later_than": false, "repairs": 1, "maybe": 0, "of": 14,
+                "own": 0, "own_urgent": 0} | null,
        "affected": [{"cve": "CVE-2025-23419", "fixed_in": "1.26.3" | null, "last_affected": null,
                      "repaired_by": {"update": true, "near": false}}],
        "maybe": [{"cve": "…", "why": "platform" | "update" | "version", "fixed_in": null}]}],
@@ -152,14 +154,28 @@ the range that matched it; the two are never both set, so nothing counts an entr
 bounds. A CVE is repaired by a version when judging that version against every row of the CVE for these products gives
 "no"; a "maybe" there is not a repair and is counted apart.
 `update` is the version that repairs the most affected CVEs. Its candidates are the end of every row of the affected CVEs
-that lies above the system's version: an exclusive end is that version, an inclusive end is the version just after it
-(`later_than` true). The best is the one with the most `repairs`; with equal repairs the fewest `maybe`, then the lowest
-version. Updating to it repairs `repairs` of the `of` affected CVEs and leaves `maybe` undecided; `repairs` + `maybe` is
-at most `of`. It does not say that version is safe, it can have CVEs of its own. null when no candidate repairs anything.
-`near` is the same answer, but only candidates in the version line of the system's own `version`: three numbers for a four
-number build (a Windows 10.0.26100.x), two otherwise, one for a lone major. So a person on 8.0 is told about the 8.0 line,
-not about a jump to 8.4. null without a version, without a candidate in the line, when it would repair nothing, or when it
-equals the `update`.
+that lies above the system's version: an exclusive end is that version; an inclusive end gives two, that version itself
+and the version just after it (`later_than` true). A "later than" candidate is judged at the next real version the data names above it too, in the
+same numbering: the answer is the worse of the two judgements (the fewer repairs, with its maybes), and a CVE is
+repaired by it only when both say "no". The best is the one with the most `repairs`; with equal repairs the fewest
+`maybe`, then the lowest version. A candidate numbered like another product (one of its numbers from the second on is
+1000 or more at a place where the system's version has a number below 100; the first number is skipped, so a date-form
+patch level like Android's 2024-10-05 is not another product's numbering) is taken only when no other candidate repairs
+at least one CVE. Updating to it repairs `repairs` of the `of` affected CVEs and leaves `maybe` undecided; `repairs` +
+`maybe` is at most `of`. After the best is found the advice walks on in the version line: it moves to a newer version
+in the line that still repairs at least those `repairs` of the affected CVEs with no more maybes, at most 8 steps, so
+the advised version is the newest one in its line that still holds what it counts. The update walk reads a version of
+exactly two numbers one number wide (the first number). After the walk, when the advised version is attacked there
+(urgent CVEs of its own), the advice leaves the line for a version in another line that still repairs at least those
+`repairs` with no more maybes and has fewer urgent CVEs of its own. null when no candidate repairs anything.
+`own` is how many CVEs of these products affect the advised version for certain (after the walk); `own_urgent` how many
+of those are P1+ or P1 at the options of this request. For a "later than" advice both are judged at the next real
+version, or null when the data names none.
+`near` is the same answer, but only candidates in the version line of the system's own `version`: three numbers for a
+four number build (a Windows 10.0.26100.x), two otherwise, one for a lone major. So a person on 8.0 is told about the
+8.0 line, not about a jump to 8.4; its walk stays inside that line, and its next real version stays in that line too,
+so past the end of the line its `own` is null. null without a version, without a candidate in the line, when it would
+repair nothing, or when it equals the `update`.
 `version_form` is "unknown" when the system's version is in a form these products' data does not use (a Windows build
 number where the rows hold `10.0.x`, an Exchange `15.2` where the rows hold the full build): every CVE of such a product
 is then a maybe and `version_example` shows the form the data uses, with `version_where` (the product's `where`) telling where that version is found.

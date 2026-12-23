@@ -374,7 +374,8 @@ def test_repair_exclusive_end_is_the_candidate():
                             end="8.0.45", end_incl=0)]}
     update, near, repaired = service._repair_from_rows(rows, 1, "8.0.34")
     assert update == {"version": "8.0.45", "later_than": False,
-                      "repairs": 1, "maybe": 0, "of": 1}
+                      "repairs": 1, "maybe": 0, "of": 1,
+                      "own": 0, "own_urgent": None}
     assert near is None  # the only candidate is the update itself
     assert repaired["CVE-1"]["update"] is True
 
@@ -383,8 +384,11 @@ def test_repair_inclusive_end_is_later_than():
     rows = {"CVE-1": [_arow("CVE-1", start="8.0.0", start_incl=1,
                             end="8.0.45", end_incl=1)]}
     update, _near, repaired = service._repair_from_rows(rows, 1, "8.0.34")
+    # no real version above 8.0.45 in the rows: "later than" stays as it is
+    # and own stays null without an N
     assert update == {"version": "8.0.45", "later_than": True,
-                      "repairs": 1, "maybe": 0, "of": 1}
+                      "repairs": 1, "maybe": 0, "of": 1,
+                      "own": None, "own_urgent": None}
     assert repaired["CVE-1"]["update"] is True
 
 
@@ -398,7 +402,8 @@ def test_repair_picks_the_version_that_repairs_the_most():
     }
     update, _near, _rep = service._repair_from_rows(rows, 2, "1.25.3")
     assert update == {"version": "1.27.0", "later_than": False,
-                      "repairs": 2, "maybe": 0, "of": 2}
+                      "repairs": 2, "maybe": 0, "of": 2,
+                      "own": 0, "own_urgent": None}
 
 
 def test_repair_all_rows_rule_jenkins():
@@ -616,6 +621,7 @@ def test_lookup_judges_the_version_the_form_completes(tmp_path):
         assert sysans["update"] == {
             "version": "10.0.20348.500", "later_than": False,
             "repairs": 1, "maybe": 0, "of": 1,
+            "own": 0, "own_urgent": 0,
         }
         assert sysans["affected"][0]["repaired_by"] == {
             "update": True, "near": False,

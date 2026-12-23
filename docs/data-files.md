@@ -565,15 +565,41 @@ text (or none). The whole algorithm:
    that version against every row of the CVE for these products gives `no`;
    a `maybe` there is not a repair. The candidates are the end of every row
    of the affected CVEs that lies above the system's version: an excluding
-   end is that version, an inclusive end is the version just after it
-   (`later_than` true). Judge the affected CVEs at each candidate and count
-   the repairs; the best is the candidate with the most repairs, with equal
-   repairs the fewest maybes, then the lowest version. The answer is
-   `{"version": best, "later_than": bool, "repairs": n, "maybe": k, "of": m}`
+   end is that version; an inclusive end gives two candidates, that version
+   itself and the version just after it (`later_than` true). The walk below
+   takes an inclusive end only as the version just after it. A "later than" candidate is judged at the next real
+   version the rows of these products name anywhere above it (their
+   `version`, `start` and `end` texts, in the same numbering as the
+   system's version) too: the answer is the worse of the two judgements
+   (the fewer repairs, with its maybes), and a CVE is repaired by it only
+   when both say `no`. Without a real version above it the candidate stays
+   the "just after" judgement alone. Judge the affected CVEs at each
+   candidate and count the repairs; the best is the candidate with the most
+   repairs, with equal repairs the fewest maybes, then the lowest version. A
+   candidate whose second or a later number is 1000 or more at a place where
+   the system's version has a number below 100 (another product's numbering;
+   the first number is skipped, so a date-form patch level like Android's
+   2024-10-05 is not another product's numbering) is taken only when no
+   other candidate repairs at least one CVE. The answer is
+   `{"version": best, "later_than": bool, "repairs": n, "maybe": k, "of": m, "own": o, "own_urgent": u}`
    or `null` when no candidate repairs anything; `repairs` + `maybe` is at
-   most `of`. It says "repairs these", never "is safe": a newer version can
-   have CVEs of its own. Each affected CVE's `repaired_by.update` is whether
-   the best repairs it.
+   most `of`. `own` is how many CVEs of these products affect the advised
+   version for certain, and `own_urgent` how many of those are P1+ or P1
+   at the options of the request; for a "later than" answer both are
+   judged at the next real version, or `null` when there is none. After
+   the best is found the advice walks on in the version line: the CVEs of
+   these products that affect the advised version are found; if there are
+   any, their own candidates in the version line are taken, the one that
+   repairs the most of them moves the answer there when it still repairs
+   at least `n` of the affected CVEs with no more maybes, and this repeats
+   at most 8 times, stopping when a candidate comes back. The update walk
+   reads a version of exactly two numbers one number wide (the first
+   number), so PostgreSQL 14.23 walks on to the newest 14.x the data knows.
+   After the walk, when the advised version is attacked there (urgent CVEs
+   of its own), the advice leaves the line for a version in another line
+   that still repairs at least `n` with no more maybes and has fewer urgent
+   CVEs of its own. Each affected CVE's `repaired_by.update` is whether the
+   final answer repairs it.
    Judging every affected CVE at every candidate is far too slow for a
    company-sized system, so the counting uses a difference array: sort the
    candidates; every row covers a contiguous stretch of them in which it is
@@ -586,9 +612,12 @@ text (or none). The whole algorithm:
    for a four number build (a Windows 10.0.26100.x), two otherwise, one
    for a lone major; a candidate is in the line when its first numbers,
    read with that width, equal the version's first numbers. So a person on
-   8.0 is told about the 8.0 line, not about a jump to 8.4. The `near` is
+   8.0 is told about the 8.0 line, not about a jump to 8.4. The near's
+   walk stays inside that line, and the near's next real version (for a
+   "later than" candidate) stays in that line too, so past the end of the
+   line the near's `own` is `null`. The `near` is
    `null` without a version, without a candidate in the line, when it would
-   repair nothing, or when it equals the `update`. Each affected CVE's
+   repair nothing, or when it equals the `update` (after both walks). Each affected CVE's
    `repaired_by.near` is whether the near repairs it.
 10. The `version_form` of the system: when a product the system names
     carries a `versions` field (its version forms) and the system's version
@@ -675,8 +704,9 @@ Judging them at 1.25.3 gives one affected CVE (CVE-2025-23419, fixed in
 1.26.3), two maybes (CVE-2022-41742 and CVE-2022-41741, reason
 `version`: their ranges do not name 1.25.3), and 38 not affected. The
 `update` is `{"version": "1.26.3", "later_than": false, "repairs": 1,
-"maybe": 0, "of": 1}`: judging CVE-2025-23419's rows at 1.26.3 gives `no`,
-so it is repaired, and nothing is a maybe there. The `near` is
+"maybe": 0, "of": 1, "own": 0, "own_urgent": 0}`: judging CVE-2025-23419's rows at 1.26.3 gives `no`,
+so it is repaired, and nothing is a maybe there; no CVE of f5:nginx affects 1.26.3 itself, so `own` is 0 and
+`own_urgent` is 0. The `near` is
 `null`: 1.26.3 is not in the 1.25 line of 1.25.3, so there is no near.
 
 ## The c/ parts: the details of every CVE
@@ -825,10 +855,15 @@ today, so a correct implementation agrees with every case.
   text the user gave (or `null`), `rows` the affects rows of the affected
   CVEs (each a p/ row carrying its own `cve`), and the expected answers
   are `update` and `near`, each
-  `{"version", "later_than", "repairs", "maybe", "of"}` or `null`. They
+  `{"version", "later_than", "repairs", "maybe", "of", "own", "own_urgent"}` or `null`. They
   come from the new rule: a CVE is repaired by a version when judging that
   version against every one of its rows gives `no`; a `maybe` there is not
-  a repair. The structural cases come first (no bound, one bound, a tie, a
+  a repair. A "later than" answer is judged at the next real version the
+  rows name above it too, the worse of the two judgements; `own` counts
+  the CVEs of the case's rows that affect the advised version for certain
+  (after the walk), and `own_urgent` is `null` in every case, because the
+  cases carry no CVE metadata to score a priority with. The structural
+  cases come first (no bound, one bound, a tie, a
   near that equals the update, a near in a different line), then the 13
   products of the update/near table (each over every CPE id the product
   names, merged, at the version the table gives), then real products of

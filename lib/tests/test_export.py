@@ -14,6 +14,7 @@ check every answer against the library that serves the same data today.
 No network, no real data.
 """
 
+import functools
 import gzip
 import hashlib
 import json
@@ -1098,6 +1099,14 @@ def test_cases_counts_and_shape(exported):
                 "cve", "version", "version_update", "start", "start_incl",
                 "end", "end_incl", "platform",
             }
+        # the update and the near carry the own counts too (task 57), so
+        # another reader can test its own walk and own counts with them
+        for advice in (case["update"], case["near"]):
+            if advice is not None:
+                assert set(advice) == {
+                    "version", "later_than", "repairs", "maybe", "of",
+                    "own", "own_urgent",
+                }
 
 
 def test_cases_expected_answers_hold(exported):
@@ -1313,6 +1322,78 @@ def _plain_better(a, b):
     return (a[0], a[1], fixed, last)
 
 
+def _plain_other_numbering(text, limit):
+    """other_numbering in plain Python: True when the first numbers of the
+    two texts do not belong together (a small-numbered version of two
+    numbers against a first number of 1000 or more, or one whole number of
+    1000 or more against such a version)."""
+    if not isinstance(text, str) or not isinstance(limit, str):
+        return False
+
+    def tokens(value):
+        return [t for t in re.split(r"[._+\-~()]+", value) if t]
+
+    def numbering(value):
+        toks = tokens(value)
+        if not toks:
+            return None, 0
+        first = int(toks[0]) if toks[0].isdigit() else None
+        return first, sum(1 for t in toks if t.isdigit())
+
+    t_tokens = tokens(text)
+    t_first, t_count = numbering(text)
+    l_first, l_count = numbering(limit)
+    if t_first is None or l_first is None:
+        return False
+    if t_first < 1000 and t_count >= 2 and l_first >= 1000:
+        return True
+    if (len(t_tokens) == 1 and t_first >= 1000
+            and l_first < 1000 and l_count >= 2):
+        return True
+    return False
+
+
+def _plain_foreign_numbering(candidate, version):
+    """foreign_numbering in plain Python: True when the candidate carries a
+    whole number of 1000 or more at a place where the version carries a
+    whole number below 100 (another product's numbering). A place the
+    version does not reach counts for none."""
+    if not isinstance(candidate, str) or not isinstance(version, str):
+        return False
+
+    def tokens(value):
+        return [t for t in re.split(r"[._+\-~()]+", value) if t]
+
+    def number(token):
+        return int(token) if token.isdigit() else None
+
+    c_tokens = tokens(candidate)
+    v_tokens = tokens(version)
+    for i, token in enumerate(c_tokens):
+        if i >= len(v_tokens):
+            break  # the version is shorter: its missing places count for none
+        num = number(token)
+        if num is None or num < 1000:
+            continue
+        own = number(v_tokens[i])
+        if own is not None and own < 100:
+            return True
+    return False
+
+
+def _plain_order(a, b):
+    """A total order on two version texts for the plain answer: the
+    semantic order, and texts that cannot be compared fall back to a plain
+    text order, so the sort stays total and never raises."""
+    found = _plain_compare(a, b)
+    if found is not None:
+        return found
+    return (a > b) - (a < b)
+
+
+_VERSION_KEY = functools.cmp_to_key(_plain_order)
+
+
 def _plain_lookup(out, product_id, version):
     """The answer of a lookup for one product and one version, from the
     files only: the rows, the verdicts, the update and the near."""
@@ -1359,86 +1440,296 @@ def _plain_lookup(out, product_id, version):
     # the update and the near, in plain Python. A CVE is repaired by a
     # version when judging that version against every row of the CVE gives
     # "no"; a "maybe" there is not a repair. The candidates are the ends of
-    # the affected CVEs' rows above the version; the near, only those in the
-    # system's version line. The fixture is small, so every candidate is
-    # judged row by row.
+    # the affected CVEs' rows above the version; a "later than" candidate is
+    # judged at the next real version too and the worse of the two
+    # judgements is the answer. The walk moves the answer up its line while
+    # the data allows; among equal candidates the lowest version wins (the
+    # own tie-break is gone, task 57 round 2). The fixture is small, so every
+    # candidate is judged
+    # row by row.
     affected_ids = [entry["cve"] for entry in affected]
-    rows_by_cve = {}
+    rejected_ids = {
+        cve_id for cve_id, row in scores.items()
+        if row["flags"] & _FLAG_REJECTED
+    }
+    all_rows_by_cve = {}
     for row in rows:
-        rows_by_cve.setdefault(row["cve"], []).append(row)
+        all_rows_by_cve.setdefault(row["cve"], []).append(row)
+    # the affected CVEs' rows, and every CVE's rows with the rejected left
+    # out: the walk and the own counts read the latter
+    rows_by_cve = {
+        cve_id: all_rows_by_cve[cve_id] for cve_id in affected_ids
+        if cve_id in all_rows_by_cve
+    }
+    own_rows = {
+        cve_id: rws for cve_id, rws in all_rows_by_cve.items()
+        if cve_id not in rejected_ids
+    }
+    # the version texts these rows name anywhere, the rejected rows
+    # included, as the library reads them before it filters
+    all_texts = set()
+    for rws in all_rows_by_cve.values():
+        for row in rws:
+            for field in ("version", "start", "end"):
+                value = (row.get(field) or "").strip()
+                if value and value not in ("", "*", "-"):
+                    all_texts.add(value)
 
-    def judge_cve(cve_id, cand_text, later_than):
+    def past_row(row, at):
+        """The row as judged for a version just past `at`: an inclusive end
+        at `at` no longer holds it, an excluding start at it does."""
+        end = (row.get("end") or "").strip()
+        start = (row.get("start") or "").strip()
+        flip_end = bool(row.get("end_incl")) and end \
+            and _plain_compare(at, end) == 0
+        flip_start = not row.get("start_incl") and start \
+            and _plain_compare(at, start) == 0
+        if not (flip_end or flip_start):
+            return row
+        judged = dict(row)
+        if flip_end:
+            judged["end_incl"] = 0
+        if flip_start:
+            judged["start_incl"] = 1
+        return judged
+
+    def judge_at(cve_rows, at, past):
+        """(repairs, maybe, ids) over these CVEs judged at `at`, a CVE
+        repaired when every one of its rows says "no"; `past` judges a
+        version just past `at`."""
+        repairs = 0
+        maybe = 0
+        ids = set()
+        for cve_id, rws in cve_rows.items():
+            best = None
+            for row in rws:
+                judged = past_row(row, at) if past else row
+                tup = _plain_judge(judged, at)
+                best = tup if best is None else _plain_better(best, tup)
+            verdict = best[0] if best is not None else "no"
+            if verdict == "no":
+                repairs += 1
+                ids.add(cve_id)
+            elif verdict == "maybe":
+                maybe += 1
+        return repairs, maybe, ids
+
+    def worse_pair(a, b):
+        """The worse of two (repairs, maybe) judgements: the fewer repairs,
+        with its maybes; of two with the same repairs, the more maybes."""
+        if b[0] < a[0] or (b[0] == a[0] and b[1] > a[1]):
+            return b
+        return a
+
+    def judge_candidate(cve_rows, cand, later, nxt):
+        """The judgment of one candidate: a "later than" candidate with a
+        next real version is the worse of the two judgements ("just past"
+        and the real version), and a CVE is repaired only when both say
+        so."""
+        if not later:
+            return judge_at(cve_rows, cand, False)
+        rep, may, ids = judge_at(cve_rows, cand, True)
+        if nxt is None:
+            return rep, may, ids
+        rep_n, may_n, ids_n = judge_at(cve_rows, nxt, False)
+        rep, may = worse_pair((rep, may), (rep_n, may_n))
+        return rep, may, ids & ids_n
+
+    def next_real(above):
+        """The lowest version text above `above` that the rows of these
+        products name anywhere, in the same numbering as the system's
+        version, or None when there is none."""
         best = None
-        for row in rows_by_cve[cve_id]:
-            judged = row
-            if (
-                later_than
-                and (row.get("end") or "") == cand_text
-                and row.get("end_incl")
-            ):
-                judged = dict(row)
-                judged["end_incl"] = 0
-            tup = _plain_judge(judged, cand_text)
-            best = tup if best is None else _plain_better(best, tup)
-        return best[0] if best is not None else "no"
-
-    cand_set = set()
-    for cve_id in affected_ids:
-        for row in rows_by_cve[cve_id]:
-            end = (row.get("end") or "").strip()
-            if not end:
+        for t in all_texts:
+            if _plain_compare(t, above) != 1:
                 continue
-            if text is not None and _plain_compare(end, text) != 1:
+            if text is not None and _plain_other_numbering(t, text):
                 continue
-            cand_set.add((end, bool(row.get("end_incl"))))
-    candidates = sorted(cand_set)
+            if best is None or _plain_compare(t, best) == -1:
+                best = t
+        return best
 
-    def better_answer(a, b):
-        # a, b are (repairs, maybe, version, later_than); True when a wins:
-        # more repairs, then fewer maybes, then the lower version
-        if a[0] != b[0]:
-            return a[0] > b[0]
-        if a[1] != b[1]:
-            return a[1] < b[1]
-        found = _plain_compare(a[2], b[2])
+    def affected_at(at, past):
+        """{cve: rows} of the CVEs of these products that judge affected at
+        `at`, the certain ones: a CVE is affected when any of its rows
+        is."""
+        out = {}
+        for cve_id, rws in own_rows.items():
+            for row in rws:
+                judged = past_row(row, at) if past else row
+                if _plain_judge(judged, at)[0] == "affected":
+                    out[cve_id] = rws
+                    break
+        return out
+
+    def candidates_of(cve_rows, above):
+        """The candidate versions of these CVEs' rows: the ends above
+        `above` in the same numbering; an exclusive end is a candidate at
+        that version, an inclusive end just past it."""
+        excl = set()
+        incl = set()
+        for rws in cve_rows.values():
+            for row in rws:
+                end = (row.get("end") or "").strip()
+                if not end:
+                    continue
+                if above is not None:
+                    if _plain_compare(end, above) != 1:
+                        continue
+                    if _plain_other_numbering(end, above):
+                        continue
+                (incl if row.get("end_incl") else excl).add(end)
+        return sorted(excl, key=_VERSION_KEY), sorted(incl, key=_VERSION_KEY)
+
+    def lower_version(version, later, other_version, other_later):
+        """True when (version, later_than) is the lower of the two by the
+        answer's order: the lowest version, and of one version the
+        candidate at it beats the one just past it."""
+        found = _plain_compare(version, other_version)
         if found is not None and found != 0:
             return found < 0
-        return (not a[3]) and b[3]
+        if found == 0:
+            return (not later) and bool(other_later)
+        return False
 
-    def pick(cand_list):
-        best = None
-        for cand_ver, later_than in cand_list:
-            repairs = 0
-            maybe = 0
-            for cve_id in affected_ids:
-                verdict = judge_cve(cve_id, cand_ver, later_than)
-                if verdict == "no":
-                    repairs += 1
-                elif verdict == "maybe":
-                    maybe += 1
-            if repairs == 0:
+    def pick_tier(cand_list):
+        """The best of one set of candidates: the most repairs, with equal
+        repairs the fewest maybes, then the lowest version (task 57 round 2:
+        the own tie-break is gone, the walk weighs the own CVEs)."""
+        scored = []
+        for cand, later in cand_list:
+            nxt = next_real(cand) if later else None
+            rep, may, _ids = judge_candidate(rows_by_cve, cand, later, nxt)
+            if rep == 0:
                 continue
-            answer = (repairs, maybe, cand_ver, later_than)
-            if best is None or better_answer(answer, best):
-                best = answer
-        if best is None:
+            scored.append((rep, may, cand, later, nxt))
+        if not scored:
             return None
-        repairs, maybe, cand_ver, later_than = best
-        return {"version": cand_ver, "later_than": later_than,
-                "repairs": repairs, "maybe": maybe, "of": len(affected_ids)}
+        top_rep = max(item[0] for item in scored)
+        tied = [item for item in scored if item[0] == top_rep]
+        top_may = min(item[1] for item in tied)
+        tied = [item for item in tied if item[1] == top_may]
+        best = tied[0]
+        for item in tied[1:]:
+            if lower_version(item[2], item[3], best[2], best[3]):
+                best = item
+        return best
 
-    update = pick(candidates)
+    def walk(chosen, line, follow):
+        """The slow walk: the CVEs that affect the advised version, their
+        candidates in the line, the one that repairs the most of them, and
+        the guard; at most 8 steps, a candidate seen before stops it."""
+        rep, may, cand, later, nxt = chosen
+        seen = {(cand, later)}
+        for _ in range(8):
+            if later:
+                eff, past = (nxt, False) if nxt else (cand, True)
+            else:
+                eff, past = cand, False
+            affected = affected_at(eff, past)
+            if not affected:
+                break
+            excl, incl = candidates_of(affected, eff)
+            cands = [(v, False) for v in excl] + [(v, True) for v in incl]
+            cands = [
+                (v, l) for v, l in cands
+                if _same_line(v, line)
+                and not (text is not None
+                         and _plain_foreign_numbering(v, text))
+            ]
+            if not cands:
+                break
+            scored = []
+            for v, l in cands:
+                nxt_v = next_real(v) if l else None
+                r2, m2, _ids = judge_candidate(affected, v, l, nxt_v)
+                scored.append((r2, m2, v, l, nxt_v))
+            top_rep = max(item[0] for item in scored)
+            top_may = min(item[1] for item in scored if item[0] == top_rep)
+            top = [item for item in scored
+                   if item[0] == top_rep and item[1] == top_may]
+            step = top[0]
+            for item in top[1:]:
+                if lower_version(item[2], item[3], step[2], step[3]):
+                    step = item
+            # the guard: the step must still repair at least `rep` of the
+            # first CVEs, with no more maybes
+            g_rep, g_may, _ids = judge_candidate(
+                rows_by_cve, step[2], step[3], step[4]
+            )
+            if g_rep < rep or g_may > may:
+                break
+            if (step[2], step[3]) in seen:
+                break
+            seen.add((step[2], step[3]))
+            rep, may = g_rep, g_may
+            cand, later, nxt = step[2], step[3], step[4]
+            if follow:
+                line = cand
+        return (rep, may, cand, later, nxt)
 
+    def final_answer(chosen):
+        rep, may, cand, later, nxt = chosen
+        answer = {"version": cand, "later_than": later, "repairs": rep,
+                  "maybe": may, "of": len(affected_ids),
+                  "own": None, "own_urgent": None}
+        if later and nxt is None:
+            return answer  # no real version: own stays null
+        eff, past = (nxt, False) if later else (cand, False)
+        own_ids = affected_at(eff, past)
+        answer["own"] = len(own_ids)
+        answer["own_urgent"] = sum(
+            1 for cve_id in own_ids
+            if scores.get(cve_id, {}).get("priority") in (0, 1)
+        )
+        return answer
+
+    update = None
     near = None
-    if text is not None:
-        in_line = [(b, lt) for b, lt in candidates if _same_line(b, text)]
-        near = pick(in_line)
-        if near is not None and update is not None:
-            if (
-                _plain_compare(near["version"], update["version"]) == 0
-                and near["later_than"] == update["later_than"]
-            ):
-                near = None
+    if affected_ids:
+        excl, incl = candidates_of(rows_by_cve, text)
+        # an inclusive end is a real version: a candidate at itself too
+        excl = sorted(set(excl) | set(incl), key=_VERSION_KEY)
+        cand_list = [(v, False) for v in excl] + [(v, True) for v in incl]
+        normal = [
+            (v, l) for v, l in cand_list
+            if not (text is not None and _plain_foreign_numbering(v, text))
+        ]
+        foreign = [
+            (v, l) for v, l in cand_list
+            if text is not None and _plain_foreign_numbering(v, text)
+        ]
+        chosen = pick_tier(normal)
+        if chosen is None:
+            chosen = pick_tier(foreign)
+        update = None if chosen is None else walk(chosen, chosen[2], True)
+
+        if text is not None:
+            near_list = [(v, l) for v, l in cand_list if _same_line(v, text)]
+            near_normal = [
+                (v, l) for v, l in near_list
+                if not _plain_foreign_numbering(v, text)
+            ]
+            near_foreign = [
+                (v, l) for v, l in near_list
+                if _plain_foreign_numbering(v, text)
+            ]
+            near_chosen = pick_tier(near_normal)
+            if near_chosen is None:
+                near_chosen = pick_tier(near_foreign)
+            near = (None if near_chosen is None
+                    else walk(near_chosen, text, False))
+
+        if (
+            near is not None
+            and update is not None
+            and _plain_compare(near[2], update[2]) == 0
+            and near[3] == update[3]
+        ):
+            near = None
+
+    update = None if update is None else final_answer(update)
+    near = None if near is None else final_answer(near)
 
     return {
         "not_affected": not_affected,

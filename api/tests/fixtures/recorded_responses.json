@@ -1,5 +1,5 @@
 {
- "note": "Recorded before the library/API split and re-recorded for task 25 (GET /environment gained layouts and its ETag changed with it), task 30 (the environment data gained tags, entities and products, so the ETag changed again), the near-field round (POST /lookup gained the near field, so every system answer changed, and GET /environment and the exported environment file gained the does table, so its ETag changed again), and task 38 (the lookup answers gained version_used and every Windows release and Java gained a version form in the environment data, so every system answer and the environment ETag changed again). built_at is fixed in the past so meta.stale is always true.",
+ "note": "Recorded before the library/API split and re-recorded for task 25 (GET /environment gained layouts and its ETag changed with it), task 30 (the environment data gained tags, entities and products, so the ETag changed again), the near-field round (POST /lookup gained the near field, so every system answer changed, and GET /environment and the exported environment file gained the does table, so its ETag changed again), and task 38 (the lookup answers gained version_used and every Windows release and Java gained a version form in the environment data, so every system answer and the environment ETag changed again). Task 57 re-recorded it again: the update and near answers gained the own and own_urgent fields, the walk, the next real version of a later-than candidate and the another-product's-numbering rule, so the recorded lookup answers that carry an update gained the two fields. built_at is fixed in the past so meta.stale is always true.",
  "snapshot": {
   "cves": [
    {
@@ -22438,7 +22438,7 @@
    "name": "lookup_nginx",
    "status": 200,
    "headers": {
-    "content-length": "1611",
+    "content-length": "1634",
     "content-type": "application/json",
     "vary": "Accept-Encoding",
     "x-content-type-options": "nosniff",
@@ -22470,7 +22470,9 @@
        "later_than": false,
        "repairs": 1,
        "maybe": 0,
-       "of": 2
+       "of": 2,
+       "own": 1,
+       "own_urgent": 1
       },
       "near": null,
       "affected": [

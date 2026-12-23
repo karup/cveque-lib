@@ -12,14 +12,21 @@ older than what a person runs would tell them to step back.
 
 The counting here is the slow, plain way - judge every row at the advised
 version - so it does not trust the fast difference array of the lookup; it
-re-derives the truth from the rows.
+re-derives the truth from the rows. It keeps its own plain judging, its own
+next real version (from anywhere for the update, in the system's line for
+the near), its own worse of the two judgements and its own own-count, so a
+mistake in the lookup's repair functions is a failure here, not a
+confirmation (task 57 round 2). For a sample of 100 lookups it also checks
+`own` with a plain loop over all the rows of the product.
 
     python -m cveque_lib check-updates [--data-dir DIR] [--limit N] [--all]
 """
 
-import sqlite3
-
 from . import environment, service, store, versions
+
+# How many lookups the own-count is checked for (reading every row of a
+# product is the slow part, so it is a sample, task 57 round 2).
+OWN_SAMPLE = 100
 
 
 def _versions_of(conn, number, want):
@@ -45,8 +52,10 @@ def _versions_of(conn, number, want):
 
 def _rejudge_count(rows_by_cve, affected, advised_version, later_than):
     """(gone, maybe) of the affected CVEs at the advised version, judged
-    row by row from the rows. `later_than` True means the version is just
-    past the advised one, so an inclusive end at it does not hold it."""
+    row by row from the rows - the slow, plain way the check trusts over
+    the fast estimate of the lookup. `later_than` True means the version is
+    just past the advised one, so an inclusive end at it does not hold it
+    and an excluding start at it does."""
     text = versions.normalize_version(advised_version)
     gone = 0
     maybe = 0
@@ -55,14 +64,7 @@ def _rejudge_count(rows_by_cve, affected, advised_version, later_than):
         precise = service._exact_versions(rows)
         best = None
         for row in rows:
-            if (
-                later_than
-                and row.get("end") == advised_version
-                and row.get("end_incl")
-            ):
-                judged = versions.judge({**row, "end_incl": 0}, text, precise)
-            else:
-                judged = versions.judge(row, text, precise)
+            judged = versions.judge(row, text, precise, past=later_than)
             best = judged if best is None else versions.better(best, judged)
         verdict = versions.NO if best is None else best.verdict
         if verdict == versions.NO:
@@ -72,7 +74,70 @@ def _rejudge_count(rows_by_cve, affected, advised_version, later_than):
     return gone, maybe
 
 
-def check_one(conn, product_id, version, version_forms=None):
+def _next_real(texts, above, version, in_line):
+    """The check's own next real version: the lowest version text above
+    `above` that the rows of the product name; from anywhere, or in the
+    version line of `version` when `in_line` (the near's next real version
+    stays in its line, task 57 round 2); None when there is none."""
+    best = None
+    for text in texts:
+        if versions._compare(text, above) != 1:
+            continue
+        if in_line:
+            if not versions.same_version_line(text, version):
+                continue
+        elif versions.other_numbering(text, version):
+            continue
+        if best is None or versions._compare(text, best) == -1:
+            best = text
+    return best
+
+
+def _worse(a, b):
+    """The check's own worse of two (gone, maybe) judgements: the fewer
+    gone, with its maybes; of two with the same gone, the more maybes."""
+    if b[0] < a[0] or (b[0] == a[0] and b[1] > a[1]):
+        return b
+    return a
+
+
+def _count_own(all_rows_by_cve, advised_version, later_than, nxt):
+    """The check's own own-count, a plain loop over all the rows of the
+    product: how many of these CVEs judge affected at the version the answer
+    stands for. A "later than" answer is counted at its next real version
+    and is None without one (the answer's own is null then); an ordinary
+    answer at the advised version."""
+    if later_than:
+        if nxt is None:
+            return None
+        at, past = nxt, False
+    else:
+        at, past = advised_version, False
+    count = 0
+    for rows in all_rows_by_cve.values():
+        for row in rows:
+            if versions.judge(row, at, past=past).verdict \
+                    == versions.AFFECTED:
+                count += 1
+                break
+    return count
+
+
+def _all_rows_by_cve(conn, number):
+    """{cve: [row, ...]} for every row of the product, the rejected CVEs
+    left out, as the lookup's own counts have them."""
+    grouped = {}
+    for row in store.iter_affects(conn, [number]):
+        grouped.setdefault(row["cve"], []).append(row)
+    statuses = store.lookup_statuses(conn, list(grouped))
+    return {
+        cve: rows for cve, rows in grouped.items()
+        if statuses.get(cve) != "rejected"
+    }
+
+
+def check_one(conn, product_id, version, version_forms=None, texts=None,
+              check_own=False):
     """Look one product up at one version and verify its update and near.
     Returns (ok, detail); detail is None when it is fine.
 
@@ -80,7 +145,14 @@ def check_one(conn, product_id, version, version_forms=None):
     version the forms complete the given one to when they complete it, the
     given version otherwise. An advised version below it would tell a person
     to step back, so it fails the check however the counting went.
-    """
+
+    A "later than" advice is counted the way the lookup counts it: the check
+    re-derives both judgements ("just past" the advised version and its next
+    real version) with its own plain judging and takes the worse; the next
+    real version is read from anywhere for the update and in the system's
+    line for the near. With `check_own`, `own` is verified too, with a plain
+    loop over all the rows of the product. `texts` are the version texts the
+    rows of the product name; None reads them from the snapshot."""
     numbers = store.lookup_product_numbers(conn, [product_id])
     number = numbers.get(product_id)
     if number is None:
@@ -95,7 +167,10 @@ def check_one(conn, product_id, version, version_forms=None):
     judged_at = system.get("version_used")
     if judged_at is None:
         judged_at = version
-    for field in ("update", "near"):
+    if texts is None:
+        texts = service.named_version_texts(store.iter_affects(conn, [number]))
+    all_rows_by_cve = _all_rows_by_cve(conn, number) if check_own else None
+    for field, in_line in (("update", False), ("near", True)):
         advised = system[field]
         if advised is None:
             continue
@@ -111,9 +186,17 @@ def check_one(conn, product_id, version, version_forms=None):
         rows_by_cve = store.affects_by_cve(
             conn, [number], [entry["cve"] for entry in affected]
         )
+        nxt = None
+        if advised["later_than"]:
+            nxt = _next_real(
+                texts, advised["version"], judged_at, in_line
+            )
         gone, maybe = _rejudge_count(
             rows_by_cve, affected, advised["version"], advised["later_than"]
         )
+        if nxt is not None:
+            gone_n, maybe_n = _rejudge_count(rows_by_cve, affected, nxt, False)
+            gone, maybe = _worse((gone, maybe), (gone_n, maybe_n))
         if gone != advised["repairs"]:
             return False, (
                 f"{product_id} at {version}: {field} {advised['version']} "
@@ -129,12 +212,26 @@ def check_one(conn, product_id, version, version_forms=None):
                 f"{product_id} at {version}: {field} repairs + maybe is over "
                 "of"
             )
+        if check_own:
+            own = _count_own(
+                all_rows_by_cve, advised["version"],
+                advised["later_than"], nxt,
+            )
+            if own != advised["own"]:
+                return False, (
+                    f"{product_id} at {version}: {field} "
+                    f"{advised['version']} claims {advised['own']} own, "
+                    f"{own} are"
+                )
     return True, None
 
 
 def check(conn, product_ids, versions_per=3):
     """Check the given products at up to `versions_per` versions each.
-    Returns (checked, failures); failures is [(product, version, detail)]."""
+    Returns (checked, failures); failures is [(product, version, detail)].
+
+    The first `OWN_SAMPLE` lookups also get their `own` count checked with a
+    plain loop over all the rows of the product."""
     failures = []
     checked = 0
     version_forms = environment.version_forms(environment.load_environment())
@@ -145,9 +242,18 @@ def check(conn, product_ids, versions_per=3):
         if number is None:
             continue
         nums_of[product_id] = number
+    texts_by_num = {}
     for product_id, number in nums_of.items():
         for version in _versions_of(conn, number, versions_per):
-            ok, detail = check_one(conn, product_id, version, version_forms)
+            if number not in texts_by_num:
+                texts_by_num[number] = service.named_version_texts(
+                    store.iter_affects(conn, [number])
+                )
+            check_own = checked < OWN_SAMPLE
+            ok, detail = check_one(
+                conn, product_id, version, version_forms,
+                texts=texts_by_num[number], check_own=check_own,
+            )
             checked += 1
             if not ok:
                 failures.append((product_id, version, detail))

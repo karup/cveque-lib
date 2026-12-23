@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The update advice holds what it says. "Later than X" is judged at the next
+  real version the data names too; the advice walks on to the newest version of
+  its line that still repairs as much, and leaves the line when that version has
+  urgent CVEs of its own and another repairs as much with fewer; a version in
+  another product's numbering is advised only when nothing else helps. `update`
+  and `near` carry `own` and `own_urgent`: how many CVEs the advised version has
+  itself, and how many of them are P1+ or P1.
 - The NVD source in `GET /sources` can carry `skipped`: how many records
   the last import left out (records with a wrong id skipped, wrong scores
   or dates nulled), the way the plugin sources show theirs; null whenever

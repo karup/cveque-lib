@@ -3,6 +3,164 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: task 57b, update advice corrections, round 2, 2026-12-22
+
+Round 2 of task 57, the seven corrections the lead asked for plus the speed
+fix that keeps the largest products under the 1.5x line. The own tie-break of
+round 1 is gone (equal repairs and maybes go to the lowest version and the
+walk weighs the own CVEs); the update walk reads a two-number version one
+number wide; after the walk the advice leaves the version line when the advised
+version is attacked there; the near's next real version stays in its line; the
+foreign-numbering rule skips the first number; `check-updates` is independent;
+and the next real version and the affected rows are computed once per product.
+Self-review by the developer who wrote the code, from the three seats; every
+finding was checked against the code, the benchmark or a run.
+
+### Product (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| High | The own tie-break of round 1 sent the advice to high-own versions (Elasticsearch 7.10.0 jumped to 9.3.8 with own 29) | Fixed (rule 1): equal repairs and maybes go to the lowest version, the walk weighs the own CVEs. Elasticsearch stays 8.19.23 (own 1), RabbitMQ 4.0.24 (own 7), BIG-IP 17.1.3.1 (own 2, own_urgent 1) |
+| High | The PostgreSQL poster child was a round-1 departure: the walk could not cross 14.23 to 14.24, so the advice stopped at the attacked 14.23 | Resolved (rule 2): the update walk reads a version of exactly two numbers one number wide, so PostgreSQL now advises 14.25 (own 0); `same_version_line` and the near are unchanged |
+| High | The near's next real version was read from anywhere, so it promised a version past the end of its own line (BIND near was 9.20.23, 9 of 18) | Fixed (rule 4): the near's next real version stays in its line, so past the end of the line its `own` is null. BIND near is now "later than 9.20.24" 18/18, own null |
+| High | The foreign rule demoted Android's date-form patch level (Android 13 was 2024-10-05, now 16.0) | Fixed (rule 5): `foreign_numbering` skips the first number, so a date forming (2024 at a place where the version "13" has 13) is no longer another product's numbering. Android keeps 2024-10-05 (1693/1913, own 220, own_urgent 4); 9.2.2403.100 against 9.0.0 is still foreign |
+| Medium | The attacked line: OpenSSL 1.0.1f ends "later than 1.0.1s" with own_urgent 10 | Rule 3's leave-the-line step ran over the urgent CVEs' candidates and found no version in another line that repairs at least 61 with no more maybes and fewer urgent CVEs of its own, so the advice stayed at 1.0.1s with own_urgent 10. Fixed by the maintainer, see below: 1.0.1u itself is a candidate now |
+| Low | The update walk must read a two-number version one number wide without changing the near or `same_version_line` | Done: `versions.same_walk_line` is the walk's line rule, used only by the update walk; `same_version_line` and the near keep their rule (test) |
+
+### Security (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| Info | No new input, log or error path | The leave-the-line step, the near's in-line next real version and the speed fix read the snapshot read-only through the same store functions the lookup already uses; nothing new is logged; no request body or CVE list is answered anywhere new |
+| Info | `own_urgent` must not reimplement a priority rule | The leave-the-line step reuses the `own_scorer` closure (`build_result` at the request's own thresholds), so the priority comes from the installed scoring rules as everywhere else |
+| Info | The affected-rows memo must stay right | `_affected_rows` takes an optional cache keyed by (version, past); `own_rows` is fixed within one `_repair_from_rows` call and no caller mutates the dict it is handed, so a repeat is the same answer, never a stale one |
+| Info | The speed fix must not change an answer | Verified three ways: the benchmark answers are identical before and after (29 lookups, no field differs), the full suite passes, and `check-updates` (which re-derives the repair counts from the rows) still reports every advised version repairs what it counts |
+| Info | Do the checks and the measurement reach outside the machine? | No: `check-known`, `check-updates` and the benchmark read the snapshot read-only and run the library's own lookup; no network, no plugin code |
+
+### Code (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| High | The first speed-fix draft read the next real version over a lexicographically `sorted()` list with `bisect` and dropped the `other_numbering` filter | Caught before it shipped: `sorted()` orders "10.0" before "9.0" while `_compare` says 10.0 > 9.0, and the dropped filter would have named another product's version. Replaced with the two filters (`other_numbering` for the update, `same_version_line` for the near) read once per product and a scan in `_compare` order, which is the original rule exactly; the benchmark answers stayed identical |
+| Medium | chrome (1.53x) and linux_kernel (1.64x) went over the 1.5x line in round 2, because the next real version was computed twice per product over every text with the expensive filters re-run per candidate | Fixed: the next real version is read once per product over texts filtered up front, so the `other_numbering` / `same_version_line` filters leave the per-candidate loop; the affected rows of a version are memoised across the walk, the leave-the-line step and the own counts. linux_kernel 1.37x, chrome 1.44x, all five under the line |
+| Low | The affected rows of one version were computed more than once (the walk, the leave-the-line step, the own counts each re-judged every row) | Fixed: `_affected_rows` takes an optional cache the `_repair_from_rows` call fills and reads; a repeat version is the same dict |
+| Low | `check-updates` trusted the lookup's repair functions | Fixed (rule 6): it keeps its own plain judging, its own next real version (from anywhere for the update, in the line for the near), its own worse-of-two and its own own-count, and checks the own count of a sample of 100 lookups over every row of the product (test) |
+| Low | `_repair_analysis` gathered the version texts more than once | Fixed (rule 7): `named_version_texts` runs once over every row of the products |
+
+### Checks
+
+- The suite: `.venv\Scripts\python -m pytest -q` -> "1152 passed, 1 warning in
+  27.07s" (1144 after round 1; the 8 new tests are the round-2 rules 2, 3, 4,
+  5 in `test_repair_walk.py` and the own-count, next-real-version, worse-of-two
+  and own-check-failure tests in `test_check_updates.py`). The recorded-response
+  replay and both boundary tests are in that run. No network in any test.
+- `python -m cveque_lib check-known`: "41 right, 15 maybe, 0 wrong, 1 NVD
+  differs, 1 known limit" (unchanged; it does not read the update or the near).
+- `python -m cveque_lib check-updates`: "499 lookups over 400 products: every
+  advised version really repairs what it counts, are fine" (unchanged; it now
+  also checks a sample of 100 own counts).
+- The speed measure, the five largest products, min of three lookups on the
+  real snapshot, before (eb35499) and after, against the 1.5x line:
+  windows_10_22h2 0.163s -> 0.168s (1.03x), windows_11_24h2 0.165s -> 0.173s
+  (1.05x), chrome 0.373s -> 0.537s (1.44x), android 0.247s -> 0.301s (1.22x),
+  linux_kernel 3.288s -> 4.492s (1.37x). All five stay under 1.5x; chrome is
+  the closest at 1.44x.
+- The benchmark answers are identical before and after the speed fix (29
+  lookups, no `update`, `near`, `named`, `not_affected`, `version_used` or
+  `version_form` field differs), so the speed fix changes no answer.
+
+### Maintainer check
+
+| Severity | Finding | Result |
+|---|---|---|
+| High | OpenSSL 1.0.1f was told "later than 1.0.1s" (61 of 74, 10 urgent CVEs of its own) although 1.0.1u repairs 72 and has 2 of its own, 1 urgent: a version that ends a range inclusively was a candidate only as "later than" it | Fixed: such an end is a candidate at itself too. Both slow references of the tests carry the rule, a new test pins the case |
+| Low | MySQL and BIND can still be told "later than X" with `own` null: the data names no later version | Kept: the count is right for a later version if there is one, and the page has to say so |
+
+Run again after this: 1,153 tests, `check-known` (41 right, 15 maybe, 0 wrong) and `check-updates` (499 lookups fine), and 15 products on the
+real snapshot. The Linux kernel takes 4.8 s in Python, inside the 1.5 times line but close to it.
+
+## Unreleased: task 57, update advice that holds what it says, 2026-12-22
+
+The advice counted right what it repairs but led to versions with many known
+CVEs of their own without a word (PostgreSQL 13.4 got "14.23 repairs all 26"
+and 14.23 has 34), promised what no real version keeps at "later than X" where
+X is the last of its line (OpenSSL 1.0.1f: "later than 1.0.1u repairs 73 of
+74", the next real version 1.0.2 repairs 33), and named another product's
+numbering (Splunk Enterprise 9.0.0 got 9.2.2403.100, Splunk Cloud). This round
+judges a "later than" candidate at the next real version too and answers the
+worse of the two judgements, walks the answer on in the version line while it
+still repairs what it counts, adds `own` and `own_urgent`, breaks equal
+candidates by the fewest `own`, and takes another product's numbering only
+when nothing else repairs. Self-review by the developer who wrote the code,
+from the three seats; every finding was checked against the code or run.
+
+### Product (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| High | The advice led to versions with many CVEs of their own without a word (PostgreSQL 14.23 has 34, RabbitMQ 4.0.13 46, Elasticsearch 8.19.19 30, BIG-IP 17.1.3 45) | Fixed: `update` and `near` carry `own` (how many CVEs of these products affect the advised version for certain, after the walk) and `own_urgent` (how many of those are P1+ or P1 at the request's options), and the walk moves the answer to the newest version in its line that still repairs what it counts. RabbitMQ is now 4.0.24 (own 7), Elasticsearch 9.3.8 (own 29), BIG-IP 17.5.1.4 later than (own 32, own_urgent 2) |
+| High | "Later than X" where X is the last of its line promised what no real version keeps (OpenSSL 1.0.1f "later than 1.0.1u repairs 73 of 74", the real version 1.0.2 repairs 33; the same for Kubernetes 1.26.0, BIND 9.20.0, MySQL 9.0.0, MariaDB 10.11.0) | Fixed: a "later than" candidate is judged at the next real version the rows of these products name above it (in the same numbering) too, the answer is the worse of the two judgements and a CVE is repaired only when both say so. OpenSSL is now "1.0.1s later than repairs 61 of 74, own 13, own_urgent 10"; MySQL 9.7.3 later than (own 77); MariaDB 10.11.19 (own 0). Without a real version above it the candidate stays as it is and `own` is null (BIND 9.21.23), so the reader knows the count cannot be confirmed past the end |
+| High | The advice named another product's numbering (Splunk Enterprise 9.0.0 got 9.2.2403.100, Splunk Cloud Platform) | Fixed: a candidate with a number of 1000 or more at a place where the system's version has a number below 100 is taken only when no other candidate repairs at least one CVE. Splunk is now 9.2.12 (64 of 65, own 1); the foreign one is taken when nothing else repairs (test) |
+| Medium | The PostgreSQL poster child ("13.4 is told the newest 14.x the data knows as repaired") is NOT reached | Departure, reported: the task names `same_version_line` as the line rule, and for the two-token version "14.23" its line is the whole version, so 14.24 and 14.25 are not in the line of 14.23 (checked on the data: the 34 CVEs' candidates are 14.24, 14.25, 15.x, 16.x, 17.x, 18.x, none in the line). The walk stops at 14.23, but `own` 34 is now said. A major-line rule would be needed and the task never defines it; `same_version_line` is pinned by earlier tests and the near answer depends on it |
+| Medium | The foreign rule demotes Android's date-form patch versions: Android 13 was "2024-10-05 repairs 1693 of 1913", now "16.0 repairs 1588 of 1913, own 707, own_urgent 9" | Per the rule as written (2024 at a place where the version "13" has 13, below 100, is another product's numbering); the rule is syntactic and the task gives no exception for date formings. Reported as an observation: the repairs count drops but the own counts become visible |
+| Low | The export cases must carry the new fields so other readers can test with them | Done: the cases.json update and near now carry `own` (counted over the case's rows after the walk) and `own_urgent` (null in every case, the cases carry no CVE metadata to score a priority with); the shape test pins the two fields |
+| Low | The sentence "It does not say that version is safe, it can have CVEs of its own" must go, and the walk and the own counts must be said in simple words | Done in `docs/api-contract.md` and `docs/data-files.md`: the walk, the next real version, the own counts and the foreign rule are explained; the "safe" sentence is gone |
+
+### Security (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| Info | No new input, log or error path | The walk, the own counts and the next real version read the snapshot read-only through the same store functions the lookup already uses; nothing new is logged; no request body, CVE list, path or setting is answered anywhere new |
+| Info | `own_urgent` must not reimplement a priority rule | It reuses `service.build_result` with the request's own thresholds (the `own_scorer` closure in `_repair_analysis`), so the priority comes from the installed scoring rules as everywhere else; the export cases leave it null because they carry no CVE metadata |
+| Info | The walk must not run away or loop | At most 8 steps, a candidate seen before stops it, and the candidates are forward-only (ends strictly above the advised version), so a cycle is impossible; the guard keeps the repair count from dropping and the maybe count from rising. Test: `test_walk_ends_when_the_line_cannot_end` |
+| Info | The repair cache must stay right | The own_urgent options are the request's thresholds, constant within one lookup, so the cache key (the product numbers, the version, the affected ids) still keys the whole answer; the closure captures the same options for every cached call |
+| Info | `own` must not count rejected CVEs | The own rows drop the rejected CVEs, as everywhere in the answer; the fixture's rejected product row stays out of the own counts |
+| Info | Do the checks and the measurement reach outside the machine? | No: `check-known`, `check-updates` and the benchmark read the snapshot read-only and run the library's own lookup; no network, no plugin code |
+
+### Code (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| Medium | The first draft of `foreign_numbering` compared the version's number against the shared `_NUMBERING_LIMIT` (1000); the task and the docstring say below 100 | Fixed before the measurement ran: `own < 100`. The pinned cases (Splunk's 0 at the place, Windows' 26100) behave the same under both thresholds, so no test changed and the measurement ran with the task's rule |
+| Medium | The next real version must be read from ALL rows of the products, not only the affected ones (MySQL's N is None from the affected rows but 9.7.1 from all rows; Kubernetes 1.27.0 against 1.26.8) | Fixed: `_repair_analysis` reads every row of the products once; the walk, the own counts and the next real version all read those rows. `all_texts` is built before the rejected filter, as the library reads it |
+| Medium | `_final` must compute the repaired ids even for a "later than" candidate without an N, or `repaired_by` would stay False for them | Fixed during the test run: the ids are judged before the own-null early return. Test: `test_later_than_without_an_N_stays_as_it_is_and_own_is_null` |
+| Low | The task's "a loop that cannot end" walk test | Implemented as the 8-step cap test plus the seen set: with forward-only candidates a cycle is mathematically impossible, so the cap and the seen set are the termination guarantee. Reported as a departure from the letter of the task |
+| Low | The plain-Python cross-check in `test_export.py` (the independent implementation of the documented rules) had to carry the new rules | Rewritten: the walk, the N rule, the own tie-break, the foreign tiers and the own/own_urgent counts in plain Python over the exported files. The fixture never triggers later_than, walk, tie or foreign, so the new paths must not crash; they agree with the library on every product and version |
+| Low | The slow-reference comparison (300 made-up products) needed a faithful slow implementation | `_slow_repair` in `test_repair_walk.py` mirrors the whole rule long hand (the walk, the own tie-break, the foreign tiers, the N rule) over the library's primitives; the fast answer (difference array, estimate, pruning) agrees on update, near, counts and own on every one of the 300 |
+| Low | `recorded_responses.json` had to be re-recorded (the feature changes the answer) | Re-recorded as tasks 25, 30, the near-field round and 38 did; the diff is the note, the content-length and `own`/`own_urgent` on `lookup_nginx`, the only recorded lookup that carries an update. `tools/record_responses.py` gained `allowed_hosts=("testserver",)` because its documented invocation was broken by the task-35 host check; reported |
+| Medium | `docs/api-contract.md` is fixed by AGENTS.md, but the task asks for the own/own_urgent/walk sentences and the removal of the "safe" sentence | Updated as the task asks and flagged here, as task 56 did; reported for the lead |
+
+### Checks
+
+- The suite: `.venv\Scripts\python -m pytest -q` -> "1144 passed, 1 warning in
+  24.96s" (1129 before this round; the 15 new tests are the walk, the next
+  real version, the own tie-break, the foreign rule and the slow-reference
+  comparison in `test_repair_walk.py`). The recorded-response replay and both
+  boundary tests are in that run. No network in any test.
+- `python -m cveque_lib check-known`: "41 right, 15 maybe, 0 wrong, 1 NVD
+  differs, 1 known limit" (the same as before this round; it does not read the
+  update or the near).
+- `python -m cveque_lib check-updates`: "499 lookups over 400 products: every
+  advised version really repairs what it counts, are fine" (the same as before
+  this round).
+- The speed measure, the five largest products, min of three lookups on the
+  real snapshot, before and after (the task's 1.5x line):
+  windows_10_22h2 0.163s -> 0.173s (1.06x), windows_11_24h2 0.165s -> 0.175s
+  (1.06x), chrome 0.373s -> 0.550s (1.47x), android 0.247s -> 0.310s (1.26x),
+  linux_kernel 3.288s -> 4.602s (1.40x). All five stay under 1.5x; chrome is
+  the closest at 1.47x.
+- The 20-product table (version, repairs, of, own, own_urgent, time, before and
+  after) is in the task report; the answers that changed: RabbitMQ 4.0.13 ->
+  4.0.24, Elasticsearch 8.19.19 -> 9.3.8, BIG-IP 17.1.3 -> 17.5.1.4 later than,
+  OpenSSL 1.0.1u -> 1.0.1s later than (73 -> 61 repairs, the honest count at
+  the real version), MySQL 9.7.0 -> 9.7.3 later than, MariaDB 10.11.15 ->
+  10.11.19, Splunk 9.2.2403.100 -> 9.2.12 (the foreign rule), BIND 9.20.24 ->
+  9.21.23 later than (own null, no real version above it), Android 2024-10-05
+  -> 16.0 (the foreign rule). The others keep their version and gain the own
+  counts. The exported file data does not change except cases.json (only
+  `_write_cases` reads the repair rule in the export, and `export.py` is
+  untouched).
+
 ## Unreleased: task 56, a version in another numbering is a maybe, never a "no", 2026-12-22
 
 People type the number their product shows. ServiceDesk Plus shows the build

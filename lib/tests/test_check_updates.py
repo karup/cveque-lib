@@ -14,7 +14,9 @@ from cveque_lib import check_updates, service, store
 
 def snapshot_with_product():
     """A snapshot with one product and nothing else; enough for the guard
-    tests, which craft the answer the lookup would give."""
+    tests, which craft the answer the lookup would give. The affects table
+    is there and empty: a real snapshot has both tables, and the check
+    reads the rows of the product for the next real version."""
     conn = sqlite3.connect(":memory:")
     conn.execute(
         "CREATE TABLE products ("
@@ -22,6 +24,16 @@ def snapshot_with_product():
         "vendor TEXT NOT NULL, product TEXT NOT NULL,"
         "vkey TEXT NOT NULL, pkey TEXT NOT NULL,"
         "cves INTEGER, nrows INTEGER)"
+    )
+    conn.execute(
+        "CREATE TABLE affects ("
+        "product INTEGER NOT NULL, cve TEXT NOT NULL,"
+        "version TEXT NOT NULL, version_update TEXT NOT NULL,"
+        "start TEXT NOT NULL, start_incl INTEGER NOT NULL,"
+        "end TEXT NOT NULL, end_incl INTEGER NOT NULL,"
+        "platform INTEGER NOT NULL,"
+        "PRIMARY KEY (product, cve, version, version_update, start,"
+        "start_incl, end, end_incl, platform)) WITHOUT ROWID"
     )
     conn.execute(
         "INSERT INTO products (num, id, vendor, product, vkey, pkey, cves,"
@@ -150,5 +162,72 @@ def test_check_runs_every_version_of_the_rows(tmp_path):
         checked, failures = check_updates.check(conn, ["acme:widget"], 3)
         assert checked >= 1
         assert failures == []
+    finally:
+        conn.close()
+
+
+# --------------------------------------- the check's own plain helpers (57b)
+
+
+def _crow(start="", start_incl=1, end="", end_incl=0):
+    """One affects row for the own-count tests."""
+    return {"cve": "x", "version": "", "version_update": "",
+            "start": start, "start_incl": start_incl, "end": end,
+            "end_incl": end_incl, "platform": 0}
+
+
+def test_count_own_counts_the_cves_affecting_the_version():
+    # CVE-1 [1.0, 2.0), CVE-2 [2.0, 3.0): at 2.5 only CVE-2 is affected
+    rows = {"CVE-1": [_crow(start="1.0", end="2.0")],
+            "CVE-2": [_crow(start="2.0", end="3.0")]}
+    assert check_updates._count_own(rows, "2.5", False, None) == 1
+    # a "later than" answer without a next real version has own null
+    assert check_updates._count_own(rows, "2.0", True, None) is None
+    # with a next real version it is counted at that version
+    assert check_updates._count_own(rows, "2.0", True, "2.5") == 1
+
+
+def test_next_real_reads_anywhere_or_in_the_line():
+    texts = {"9.20.24", "9.20.25", "9.21.0"}
+    # the update reads the next real version from anywhere: 9.20.25
+    assert check_updates._next_real(
+        texts, "9.20.24", "9.20.0", False) == "9.20.25"
+    # the near reads it in the 9.20 line: 9.20.25 (9.21.0 is another line)
+    assert check_updates._next_real(
+        texts, "9.20.24", "9.20.0", True) == "9.20.25"
+    # above 9.20.25 nothing in the 9.20 line is left, so the near has none
+    assert check_updates._next_real(
+        texts, "9.20.25", "9.20.0", True) is None
+    # but the update still reads 9.21.0 from anywhere
+    assert check_updates._next_real(
+        texts, "9.20.25", "9.20.0", False) == "9.21.0"
+
+
+def test_worse_takes_the_fewest_repairs_with_its_maybes():
+    assert check_updates._worse((2, 0), (1, 0)) == (1, 0)  # fewer repairs
+    assert check_updates._worse((1, 0), (1, 2)) == (1, 2)  # same, more maybes
+    assert check_updates._worse((1, 2), (1, 0)) == (1, 2)  # order does not matter
+
+
+def test_check_one_fails_when_the_own_count_is_wrong(monkeypatch):
+    # the answer claims 5 own CVEs; the check's plain loop over all rows
+    # finds none, so the own-count check fails (task 57 round 2)
+    conn = snapshot_with_product()
+    try:
+        monkeypatch.setattr(
+            service, "lookup",
+            lambda *a, **k: answer_of(
+                {"version": "8", "later_than": False, "repairs": 0,
+                 "maybe": 0, "of": 0, "own": 5, "own_urgent": None},
+                None, None,
+            ),
+        )
+        monkeypatch.setattr(check_updates, "_count_own", lambda *a, **k: 0)
+        ok, detail = check_updates.check_one(
+            conn, "acme:widget", "1.0", check_own=True
+        )
+        assert ok is False
+        assert "own" in detail
+        assert "5" in detail
     finally:
         conn.close()

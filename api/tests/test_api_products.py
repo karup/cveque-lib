@@ -332,10 +332,12 @@ def test_lookup_answers_every_row(client):
     # the version, so the version judged is the version given
     assert system["version_used"] is None
     assert system["not_affected"] == 1  # CVE-2016-7798 names another version
-    # only CVE-2025-23419 names a fix, so updating to it repairs 1 of 4
+    # only CVE-2025-23419 names a fix, so updating to it repairs 1 of 4;
+    # three CVEs of these products affect 1.26.3 itself (the two "*" rows
+    # and the nginx:nginx one), two of them urgent at the default options
     assert system["update"] == {
         "version": "1.26.3", "later_than": False, "repairs": 1,
-        "maybe": 0, "of": 4,
+        "maybe": 0, "of": 4, "own": 3, "own_urgent": 2,
     }
     # 1.26.3 is not in the 1.25 line of the version, so there is no near
     assert system["near"] is None
@@ -884,7 +886,8 @@ def test_update_of_one_fix():
                                      start_incl=1, end="1.26.3", end_incl=0)]}
     update, _near, _repaired = service._repair_from_rows(rows, 1, None)
     assert update == {"version": "1.26.3", "later_than": False,
-                      "repairs": 1, "maybe": 0, "of": 1}
+                      "repairs": 1, "maybe": 0, "of": 1,
+                      "own": 0, "own_urgent": None}
 
 
 def test_update_takes_the_highest_fix_and_counts_what_it_repairs():
@@ -897,7 +900,8 @@ def test_update_takes_the_highest_fix_and_counts_what_it_repairs():
     update, _near, _repaired = service._repair_from_rows(rows, 4, None)
     # 1.27.0 judges every row "no", D included; 1.26.3 leaves B affected
     assert update == {"version": "1.27.0", "later_than": False,
-                      "repairs": 4, "maybe": 0, "of": 4}
+                      "repairs": 4, "maybe": 0, "of": 4,
+                      "own": 0, "own_urgent": None}
 
 
 def test_update_leaves_out_a_value_that_cannot_be_compared():
@@ -911,7 +915,8 @@ def test_update_leaves_out_a_value_that_cannot_be_compared():
     # at 1.27.0 A and B are "no"; C cannot be compared, so a maybe, not a
     # repair: repairs + maybe is at most of
     assert update == {"version": "1.27.0", "later_than": False,
-                      "repairs": 2, "maybe": 1, "of": 3}
+                      "repairs": 2, "maybe": 1, "of": 3,
+                      "own": 0, "own_urgent": None}
 
 
 def test_lookup_update_null_when_no_fix_is_named(client):
@@ -933,5 +938,5 @@ def test_lookup_update_is_the_highest_fix(client):
     # CVE-2025-23419 names 1.26.3; the other affected name no fix
     assert system["update"] == {
         "version": "1.26.3", "later_than": False, "repairs": 1,
-        "maybe": 0, "of": 4,
+        "maybe": 0, "of": 4, "own": 3, "own_urgent": 2,
     }
