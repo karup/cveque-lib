@@ -11480,8 +11480,8 @@
    "name": "environment",
    "status": 200,
    "headers": {
-    "etag": "\"c3785fc493c85c6567fe62761b70def281aca75e74f8b8d4d9130231cc1f3506\"",
-    "content-length": "61354",
+    "etag": "\"d29ee9f035ac798d1ea6c5cb47625ce457b3f44cfca665bda72dd515375690d6\"",
+    "content-length": "61344",
     "content-type": "application/json",
     "vary": "Accept-Encoding",
     "x-content-type-options": "nosniff",
@@ -13360,8 +13360,7 @@
       "name": "MySQL",
       "role": "database",
       "image": [
-       "mysql",
-       "mariadb"
+       "mysql"
       ],
       "cpe": [
        "oracle:mysql",
@@ -16557,8 +16556,8 @@
    "name": "environment_head",
    "status": 200,
    "headers": {
-    "etag": "\"c3785fc493c85c6567fe62761b70def281aca75e74f8b8d4d9130231cc1f3506\"",
-    "content-length": "61354",
+    "etag": "\"d29ee9f035ac798d1ea6c5cb47625ce457b3f44cfca665bda72dd515375690d6\"",
+    "content-length": "61344",
     "content-type": "application/json",
     "vary": "Accept-Encoding",
     "x-content-type-options": "nosniff",
@@ -16575,7 +16574,7 @@
    "name": "environment_304",
    "status": 304,
    "headers": {
-    "etag": "\"c3785fc493c85c6567fe62761b70def281aca75e74f8b8d4d9130231cc1f3506\"",
+    "etag": "\"d29ee9f035ac798d1ea6c5cb47625ce457b3f44cfca665bda72dd515375690d6\"",
     "x-content-type-options": "nosniff",
     "referrer-policy": "no-referrer",
     "x-frame-options": "DENY",
@@ -16590,8 +16589,8 @@
    "name": "environment_bad_etag",
    "status": 200,
    "headers": {
-    "etag": "\"c3785fc493c85c6567fe62761b70def281aca75e74f8b8d4d9130231cc1f3506\"",
-    "content-length": "61354",
+    "etag": "\"d29ee9f035ac798d1ea6c5cb47625ce457b3f44cfca665bda72dd515375690d6\"",
+    "content-length": "61344",
     "content-type": "application/json",
     "vary": "Accept-Encoding",
     "x-content-type-options": "nosniff",
@@ -18470,8 +18469,7 @@
       "name": "MySQL",
       "role": "database",
       "image": [
-       "mysql",
-       "mariadb"
+       "mysql"
       ],
       "cpe": [
        "oracle:mysql",

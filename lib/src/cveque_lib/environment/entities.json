@@ -79,7 +79,7 @@
     {"id":"kubernetes","name":"Kubernetes","role":"cluster","cpe":["kubernetes:kubernetes"],"cpe_not":[{"cpe":"jenkins:kubernetes","reason":"a Jenkins product, not the Kubernetes orchestrator"}]},
     {"id":"vmware","name":"vCenter","role":"hyper","cpe":["vmware:vcenter_server","vmware:vcenter_server_appliance"],"tags":["vmware"]},
     {"id":"postgres","name":"PostgreSQL","role":"database","aliases":["pg"],"image":["postgres","postgresql"],"cpe":["postgresql:postgresql"]},
-    {"id":"mysql","name":"MySQL","role":"database","image":["mysql","mariadb"],"cpe":["oracle:mysql","oracle:mysql_server","mysql:mysql"]},
+    {"id":"mysql","name":"MySQL","role":"database","image":["mysql"],"cpe":["oracle:mysql","oracle:mysql_server","mysql:mysql"]},
     {"id":"mongodb","name":"MongoDB","role":"database","image":["mongo","mongodb"],"cpe":["mongodb:mongodb"],"tags":["nosql"]},
     {"id":"redis","name":"Redis","role":"cache","cpe":["redis:redis","redislabs:redis"]},
     {"id":"rabbitmq","name":"RabbitMQ","role":"queue","cpe":["broadcom:rabbitmq_server","vmware:rabbitmq","pivotal_software:rabbitmq"]},

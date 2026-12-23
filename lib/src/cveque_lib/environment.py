@@ -641,6 +641,13 @@ def _check_entities(entities, products, weakness_groups, problems):
                     f"{product_id}: image {image} must be a lower case image "
                     "name without a tag"
                 )
+            elif image != product_id and image in products_by_id:
+                # the systems of that product would be judged by the wrong
+                # CVEs, and look clean
+                problems.append(
+                    f"{product_id}: image {image} belongs to the product "
+                    f"{image}"
+                )
         for cpe in _list_of(product.get("cpe")):
             if not (isinstance(cpe, str) and _CPE_RE.fullmatch(cpe)):
                 problems.append(f"{product_id}: cpe {cpe} must be vendor:product")

@@ -446,6 +446,14 @@ def test_product_must_be_listed_under_its_role(valid):
                for p in check_one(broken))
 
 
+def test_an_image_name_of_another_product_is_refused(valid):
+    # "mariadb" under MySQL showed a MariaDB with 24 CVEs as clean
+    broken = copy.deepcopy(valid)
+    product(broken, "apache")["image"] = ["httpd", "nginx"]
+    assert any("image nginx belongs to the product nginx" in p
+               for p in check_one(broken))
+
+
 def test_product_image_and_cpe_format(valid):
     broken = copy.deepcopy(valid)
     product(broken, "apache")["image"] = ["HTTPD"]
