@@ -254,13 +254,16 @@ def test_first_entry_shape(db, env):
     assert set(entry) == {
         "cve", "priority", "name", "product", "kind", "way", "packages",
         "packages_total", "can", "weakness", "cvss", "epss",
-        "kev_added", "description",
+        "kev_added", "exploit", "description",
     }
     # "product" comes right after "name", as the contract shows
     assert [key for key in entry][:4] == ["cve", "priority", "name", "product"]
+    # "exploit" sits between "kev_added" and "description", as the contract shows
+    assert list(entry)[-3:] == ["kev_added", "exploit", "description"]
     assert entry["cvss"] == 9.8
     assert entry["epss"] == 0.9
     assert entry["kev_added"] == "2026-12-14"
+    assert entry["exploit"] is None  # no exploit fact in the snapshot
     assert entry["weakness"] is None  # no weakness fact in the snapshot
     assert entry["can"] is None  # never invented
     # the fixture snapshot names no product for this CVE: null, never
@@ -382,6 +385,57 @@ def test_weakness_fact_reaches_the_first_entry(db, env):
     entry = by_id(answer_for(db, env, "week"))["CVE-2026-0001"]
     assert entry["weakness"] == "CWE-89"
     assert entry["can"] == "read or change the database"
+
+
+def test_exploit_fact_reaches_the_first_entry(db, env):
+    # a manifest metric that declares fact="exploit": the entry shows true
+    # for the CVE it answers, and null for the others, never false
+    manifest = json.dumps({
+        "id": "nvd_extra", "name": "NVD extra", "description": "",
+        "url": None, "licence": "", "version": 2,
+        "metrics": [{"id": "exploit_public", "label": "Exploit public",
+                     "type": "flag", "help": "", "fact": "exploit"}],
+        "records": [],
+    })
+    store.set_source_row(db, "nvd_extra", manifest, 2, "ok",
+                         "2026-12-22T00:00:00Z", 0, None)
+    nums = store.register_source_metrics(
+        db, "nvd_extra", {"exploit_public": None}
+    )
+    db.execute(
+        "INSERT INTO source_values (cve, metric, value) VALUES (?,?,?)",
+        ("CVE-2026-0001", nums["exploit_public"], 1),
+    )
+    db.commit()
+    answer = by_id(answer_for(db, env, "week"))
+    assert answer["CVE-2026-0001"]["exploit"] is True
+    # the other first entries have no exploit value: null, never false
+    assert answer["CVE-2026-0002"]["exploit"] is None
+    assert answer["CVE-2026-0007"]["exploit"] is None
+
+
+def test_exploit_stored_false_is_null_in_the_entry(db, env):
+    # a flag stored false (0) is not "true": the entry shows null, the same
+    # way the facts do (the exploit fact is never false)
+    manifest = json.dumps({
+        "id": "nvd_extra", "name": "NVD extra", "description": "",
+        "url": None, "licence": "", "version": 2,
+        "metrics": [{"id": "exploit_public", "label": "Exploit public",
+                     "type": "flag", "help": "", "fact": "exploit"}],
+        "records": [],
+    })
+    store.set_source_row(db, "nvd_extra", manifest, 2, "ok",
+                         "2026-12-22T00:00:00Z", 0, None)
+    nums = store.register_source_metrics(
+        db, "nvd_extra", {"exploit_public": None}
+    )
+    db.execute(
+        "INSERT INTO source_values (cve, metric, value) VALUES (?,?,?)",
+        ("CVE-2026-0001", nums["exploit_public"], 0),
+    )
+    db.commit()
+    entry = by_id(answer_for(db, env, "week"))["CVE-2026-0001"]
+    assert entry["exploit"] is None
 
 
 def test_served_does_gives_the_same_words_as_the_can_of_every_row(db, env):
@@ -538,7 +592,7 @@ def test_description_capped_at_330(env):
             "cve_vendor": None, "cve_product": None,
             "description": "x" * 500, "kev_added": None,
         },
-        1, 9.0, 0.5, {"vector": None}, places, does, {}, {},
+        1, 9.0, 0.5, {"vector": None}, places, does, {}, {}, {},
     )
     assert len(entry["description"]) == 330
 
@@ -551,7 +605,7 @@ def test_description_utf8_safe(env):
             "cve_vendor": None, "cve_product": None,
             "description": "bad \ud800 surrogate", "kev_added": None,
         },
-        1, 9.0, 0.5, {"vector": None}, places, does, {}, {},
+        1, 9.0, 0.5, {"vector": None}, places, does, {}, {}, {},
     )
     assert "\ud800" not in entry["description"]
     entry["description"].encode("utf-8")  # does not raise
@@ -925,16 +979,24 @@ def test_every_product_looks_its_cve_up(db_products, env):
 
 # ------------------------------------------------------- stored answers
 
-def test_usable_stored_reads_the_product_field():
+def test_usable_stored_reads_the_product_and_exploit_fields():
     assert overview.usable_stored(None) is False
     # no first entries: nothing says the answer is old
     assert overview.usable_stored({}) is True
     assert overview.usable_stored({"first": []}) is True
-    # an entry without the key is from before the field: not usable
+    # an entry without the keys is from before them: not usable
     assert overview.usable_stored({"first": [{"name": "x"}]}) is False
-    # the key there, even null, is the current answer
+    # product there but no exploit: from before the exploit field
     assert overview.usable_stored(
         {"first": [{"product": None, "name": "x"}]}
+    ) is False
+    # exploit there but no product: from before the product field
+    assert overview.usable_stored(
+        {"first": [{"exploit": None, "name": "x"}]}
+    ) is False
+    # both keys there, even null, is the current answer
+    assert overview.usable_stored(
+        {"first": [{"product": None, "exploit": None, "name": "x"}]}
     ) is True
     # odd shapes never raise
     assert overview.usable_stored({"first": "x"}) is True
@@ -962,6 +1024,28 @@ def test_library_overview_recomputes_an_old_stored_answer(tmp_path, db, env):
     # is opened read-only, so the best-effort store keeps nothing, as it
     # always has)
     assert lib.overview("week") == fresh
+
+
+def test_library_overview_recomputes_an_answer_without_the_exploit_key(
+    tmp_path, db, env
+):
+    # an answer stored before the exploit field: its first entries carry
+    # "product" but no "exploit" key. The library computes it again instead
+    # of serving it, so every entry gains the key.
+    overview.build_overviews(db, places=env[0], does=env[1])
+    for period in overview.PERIODS:
+        answer = store.load_overview(db, period)
+        for entry in answer["first"]:
+            del entry["exploit"]
+        store.store_overview(db, period, answer)
+    db.commit()
+    db.close()
+    write_pointer(tmp_path, tmp_path / "threat-20261222T000000Z.db")
+    lib = Library(Settings(data_dir=tmp_path, auto_refresh=False))
+    fresh = lib.overview("week")
+    assert fresh["first"], "the fixture has first entries to fix"
+    assert all("exploit" in entry for entry in fresh["first"])
+    assert all("product" in entry for entry in fresh["first"])
 
 
 def test_library_overview_serves_an_old_answer_without_first(tmp_path, db):

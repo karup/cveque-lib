@@ -231,6 +231,7 @@ LEGACY_VALUES = {"automatable": 0, "impact": "partial", "network": 1,
 LEGACY_FACTS_ANSWER = {
     "kev": False, "automatable": False, "impact": "partial",
     "estimated": [], "network": True, "weakness": "CWE-89",
+    "exploit": None,
 }
 
 
@@ -307,8 +308,112 @@ def test_facts_map_estimates_when_nothing_is_stored(tmp_path):
         assert fmap["CVE-2024-0001"] == {
             "kev": False, "automatable": True, "impact": "total",
             "estimated": ["automatable", "impact"], "network": True,
-            "weakness": None,
+            "weakness": None, "exploit": None,
         }
+    finally:
+        conn.close()
+
+
+# ---------------------------------------------------------------- the exploit fact
+
+
+def test_exploit_fact_from_a_manifest_metric(tmp_path):
+    # a metric that declares fact="exploit" answers the question: the
+    # candidates are asked from the manifest, never by name
+    conn = build_conn(tmp_path)
+    try:
+        add_source(conn, "extra", manifest_json("extra", {"exploit": "exploit"}))
+        assert facts.fact_candidates(conn) == {"exploit": ["extra.exploit"]}
+        store_values(conn, "extra", "CVE-2024-0001", {"exploit": 1})
+        conn.commit()
+        results = [{"cve": "CVE-2024-0001", "status": "ok", "kev": None,
+                    "cvss": None}]
+        assert facts.facts_map(conn, ["CVE-2024-0001"], results)[
+            "CVE-2024-0001"]["exploit"] is True
+    finally:
+        conn.close()
+
+
+def test_exploit_is_never_false(tmp_path):
+    # a stored 0 (a flag stored false) is not "true": the fact is null,
+    # because nobody can say there is no exploit
+    conn = build_conn(tmp_path)
+    try:
+        add_source(conn, "extra", manifest_json("extra", {"exploit": "exploit"}))
+        store_values(conn, "extra", "CVE-2024-0001", {"exploit": 0})
+        conn.commit()
+        results = [{"cve": "CVE-2024-0001", "status": "ok", "kev": None,
+                    "cvss": None}]
+        assert facts.facts_map(conn, ["CVE-2024-0001"], results)[
+            "CVE-2024-0001"]["exploit"] is None
+    finally:
+        conn.close()
+
+
+def test_exploit_is_not_estimated_and_rejected_gets_no_facts():
+    # exploit is never in estimated, and a rejected CVE has no facts at all
+    got = facts.build_facts("ok", {}, False, None)
+    assert "exploit" not in got["estimated"]
+    assert got["exploit"] is None
+    assert facts.build_facts("rejected", {"exploit": 1}, True, None) is None
+
+
+def test_exploit_changes_no_priority_no_order(tmp_path):
+    # the exploit fact is not part of the decision table: storing it for
+    # some CVEs changes no priority, no reason and no order, and the only
+    # fact that differs is exploit
+    conn = build_conn(tmp_path)
+    try:
+        def m(score):
+            return json.dumps({
+                "cvssMetricV31": [{
+                    "source": "nvd@nist.gov", "type": "Primary",
+                    "cvssData": {
+                        "version": "3.1",
+                        "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/"
+                                        "S:U/C:H/I:H/A:H",
+                        "baseScore": score,
+                    },
+                }],
+            })
+
+        store.insert_cves(conn, [
+            cve_row("CVE-2024-0001", m(9.8)),
+            cve_row("CVE-2024-0002", m(5.0)),
+            cve_row("CVE-2024-0003", m(7.0)),
+        ])
+        store.replace_epss(conn, [
+            ("CVE-2024-0001", 0.5, 0.5),
+            ("CVE-2024-0002", 0.5, 0.5),
+            ("CVE-2024-0003", 0.1, 0.1),
+        ])
+        add_source(conn, "extra", manifest_json("extra", {"exploit": "exploit"}))
+        conn.commit()
+        ids = ["CVE-2024-0001", "CVE-2024-0002", "CVE-2024-0003"]
+        before = service.score_ids(
+            conn, ids, cvss_threshold=6.0, epss_threshold=0.2,
+            cvss_version=3, facts=True,
+        )
+        # three different priorities to begin with
+        assert [r["priority"] for r in before] == ["P1", "P3", "P2"]
+        for cve_id in ("CVE-2024-0001", "CVE-2024-0003"):
+            store_values(conn, "extra", cve_id, {"exploit": 1})
+        conn.commit()
+        after = service.score_ids(
+            conn, ids, cvss_threshold=6.0, epss_threshold=0.2,
+            cvss_version=3, facts=True,
+        )
+        # the order, the priorities and the reasons are identical
+        assert [r["cve"] for r in before] == [r["cve"] for r in after]
+        assert [r["priority"] for r in before] == [r["priority"] for r in after]
+        assert [r["reason"] for r in before] == [r["reason"] for r in after]
+        # and the only fact that changed is exploit
+        for b, a in zip(before, after):
+            assert {k: v for k, v in b["facts"].items() if k != "exploit"} \
+                == {k: v for k, v in a["facts"].items() if k != "exploit"}
+        assert after[0]["facts"]["exploit"] is True
+        assert after[1]["facts"]["exploit"] is None
+        assert after[2]["facts"]["exploit"] is True
     finally:
         conn.close()
 

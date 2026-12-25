@@ -2,7 +2,9 @@
 
 Reads the SSVC assessment (every key that starts with "ssvcV", newest
 timestamp wins), reference tags, the CVSS attack vector and the first
-weakness. From one NVD CVE object only; it downloads nothing.
+weakness, and works out the exploit-public flag from them (CISA says poc
+or active, or a reference is tagged Exploit). From one NVD CVE object
+only; it downloads nothing.
 """
 
 import re
@@ -49,7 +51,9 @@ class NvdExtraPlugin(Plugin):
     )
     url = "https://nvd.nist.gov"
     licence = "Public domain"
-    version = 1
+    # version 2 (task 68): the exploit_public metric is new, so the next
+    # refresh works every year out again, even when no feed changed.
+    version = 2
     metrics = (
         Metric(
             "exploitation", "Exploitation", "category",
@@ -74,6 +78,9 @@ class NvdExtraPlugin(Plugin):
         Metric("weakness", "Weakness", "text",
                help="The first CWE of the record, e.g. CWE-89",
                fact="weakness"),
+        Metric("exploit_public", "Exploit public", "flag",
+               help="CISA says poc or active, or a reference tagged Exploit",
+               fact="exploit"),
     )
 
     def nvd_values(self, cve):
@@ -84,6 +91,7 @@ class NvdExtraPlugin(Plugin):
         self._reference_values(cve, values)
         self._network_value(cve, values)
         self._weakness_value(cve, values)
+        self._exploit_public_value(values)
         return values
 
     # ---- SSVC ---------------------------------------------------------
@@ -204,3 +212,14 @@ class NvdExtraPlugin(Plugin):
                 if match is not None:
                     values["weakness"] = f"CWE-{match.group(1)}"
                     return
+
+    # ---- exploit public ------------------------------------------------
+
+    def _exploit_public_value(self, values):
+        """exploit_public: true when an exploit is public, from the values
+        already worked out: the CISA exploitation is poc or active, or a
+        reference is tagged Exploit. Never false: with neither, no value is
+        stored, because nobody can say there is none."""
+        exploitation = values.get("exploitation")
+        if exploitation in ("poc", "active") or values.get("exploit_link"):
+            values["exploit_public"] = True

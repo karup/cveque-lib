@@ -18,9 +18,12 @@ here names a plugin.
 Each first entry also carries the ``product`` id: one product the
 snapshot's affects rows name for that CVE (the tables the lookup reads),
 or null when they name none. It is never invented from the name; see
-``_product_of``. A stored answer from before this field existed (its
-first entries carry no ``product`` key) is computed again, never served:
-``usable_stored``.
+``_product_of``. It also carries ``exploit``, the exploit fact (true when
+an exploit is public, else null), from the facts loaded in one batch for
+the first entries, never one query per CVE. A stored answer from before
+the product field existed (its first entries carry no ``product`` key) or
+before the exploit field existed (no ``exploit`` key) is computed again,
+never served: ``usable_stored``.
 
 Computed at the end of a refresh for all three periods and stored in the
 snapshot (``store.store_overview``); ``Library.overview`` answers from the
@@ -176,8 +179,39 @@ def _weakness_map(conn, ids, plugins):
     return out
 
 
+def _exploit_map(conn, ids, plugins):
+    """{cve: True} for these ids whose exploit fact is true: the first
+    candidate with a value wins, whatever plugin answered it, and the fact
+    is true only when that value is true (it is never false, so a stored
+    false or no value at all leaves the CVE out of the map). One batch
+    query for all the ids, never one each; this reads the same way the
+    facts module works (winners, then build_facts), so the entry and the
+    facts of GET /score always agree."""
+    ids = list(ids)
+    if not ids:
+        return {}
+    candidates = facts.fact_candidates(conn, plugins)
+    full_ids = list(candidates.get("exploit", ()))
+    numbers = store.resolve_metric_nums(conn, full_ids)
+    raw = store.lookup_extra_values(conn, ids, numbers.values())
+    out = {}
+    for cve_id, values in raw.items():
+        for full in full_ids:  # the decision order
+            number = numbers.get(full)
+            if number is None:
+                continue
+            value = values.get(number)
+            if value is not None:
+                # the first candidate with a value wins; the fact is true
+                # only when that value is true
+                if value:
+                    out[cve_id] = True
+                break
+    return out
+
+
 def _first_entry(row, index, score, epss, cvss, places, does,
-                 weaknesses, packages, listed=None, same_of=None):
+                 weaknesses, exploits, packages, listed=None, same_of=None):
     """One entry of "first", from its row and the batch lookups."""
     cve_id = row["id"]
     kev_vendor = row["kev_vendor"]
@@ -232,6 +266,7 @@ def _first_entry(row, index, score, epss, cvss, places, does,
         "cvss": score,
         "epss": round(epss, 4),
         "kev_added": row["kev_added"],
+        "exploit": exploits.get(cve_id),
         "description": utf8_safe(description)[:DESCRIPTION_MAX],
     }
 
@@ -293,13 +328,16 @@ def compute_period(conn, period, *, places, does, plugins=None,
     shown_top = top[:FIRST_MAX]
     first_ids = [item[2]["id"] for item in shown_top]
     weaknesses = _weakness_map(conn, first_ids, plugins)
+    # the exploit fact for these CVEs: one batch query for all the ids,
+    # never one per CVE (the facts are loaded once, as the weaknesses are)
+    exploits = _exploit_map(conn, first_ids, plugins)
     packages = store.records(conn, "packages", first_ids) if first_ids else {}
     # the products the snapshot names for these CVEs: one batch query for
     # all the ids, never one per CVE
     listed = store.products_of_cves(conn, first_ids) if first_ids else {}
     first = [
         _first_entry(row, index, score, epss, cvss, places, does,
-                     weaknesses, packages, listed, same_of)
+                     weaknesses, exploits, packages, listed, same_of)
         for index, _neg_epss, row, score, epss, cvss in shown_top
     ]
 
@@ -351,14 +389,19 @@ def build_overviews(conn, *, places, does, plugins=None, same_of=None,
 
 def usable_stored(answer):
     """Whether a stored overview answer can be served as it is. None is
-    not; nor is an answer stored before the product field existed: its
-    first entries carry no "product" key. Both are computed again rather
-    than served. An answer without any first entry names nothing old, so
-    it is served."""
+    not; nor is an answer stored before the product field existed (its
+    first entries carry no "product" key) or before the exploit field
+    existed (no "exploit" key). Those are computed again rather than
+    served. An answer without any first entry names nothing old, so it is
+    served."""
     if answer is None:
         return False
     first = answer.get("first") if isinstance(answer, dict) else None
     if not isinstance(first, list) or not first:
         return True
     entry = first[0]
-    return isinstance(entry, dict) and "product" in entry
+    return (
+        isinstance(entry, dict)
+        and "product" in entry
+        and "exploit" in entry
+    )

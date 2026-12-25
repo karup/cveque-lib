@@ -1,5 +1,5 @@
 {
- "note": "Recorded before the library/API split and re-recorded for task 25 (GET /environment gained layouts and its ETag changed with it), task 30 (the environment data gained tags, entities and products, so the ETag changed again), the near-field round (POST /lookup gained the near field, so every system answer changed, and GET /environment and the exported environment file gained the does table, so its ETag changed again), and task 38 (the lookup answers gained version_used and every Windows release and Java gained a version form in the environment data, so every system answer and the environment ETag changed again). Task 57 re-recorded it again: the update and near answers gained the own and own_urgent fields, the walk, the next real version of a later-than candidate and the another-product's-numbering rule, so the recorded lookup answers that carry an update gained the two fields. Task 59 re-recorded it again: every answer gained the cross-origin-resource-policy and cross-origin-opener-policy headers, so every recorded answer's headers gained the two. Task 66 re-recorded it again: GET /environment gained the places key (the served map of entity id to the kinds and jobs that fit its box), so the environment answer and its ETag changed, and the 304 revalidation with it. Task 67 re-recorded it again: the reporter's reading of the affected field changed (round 2), so the product data and the environment data it feeds changed, and the environment answer and its ETag changed with them. built_at is fixed in the past so meta.stale is always true.",
+ "note": "Recorded before the library/API split and re-recorded for task 25 (GET /environment gained layouts and its ETag changed with it), task 30 (the environment data gained tags, entities and products, so the ETag changed again), the near-field round (POST /lookup gained the near field, so every system answer changed, and GET /environment and the exported environment file gained the does table, so its ETag changed again), and task 38 (the lookup answers gained version_used and every Windows release and Java gained a version form in the environment data, so every system answer and the environment ETag changed again). Task 57 re-recorded it again: the update and near answers gained the own and own_urgent fields, the walk, the next real version of a later-than candidate and the another-product's-numbering rule, so the recorded lookup answers that carry an update gained the two fields. Task 59 re-recorded it again: every answer gained the cross-origin-resource-policy and cross-origin-opener-policy headers, so every recorded answer's headers gained the two. Task 66 re-recorded it again: GET /environment gained the places key (the served map of entity id to the kinds and jobs that fit its box), so the environment answer and its ETag changed, and the 304 revalidation with it. Task 67 re-recorded it again: the reporter's reading of the affected field changed (round 2), so the product data and the environment data it feeds changed, and the environment answer and its ETag changed with them. Task 68 re-recorded it again: the facts gained the exploit key (true when CISA or an NVD reference says an exploit is public, else null), so the recorded score, lookup and cve-detail answers that carry facts gained the one key; no other answer changed. built_at is fixed in the past so meta.stale is always true.",
  "snapshot": {
   "cves": [
    {
@@ -22276,7 +22276,7 @@
    "name": "score_facts",
    "status": 200,
    "headers": {
-    "content-length": "1302",
+    "content-length": "1332",
     "content-type": "application/json",
     "vary": "Accept-Encoding",
     "x-content-type-options": "nosniff",
@@ -22340,7 +22340,8 @@
         "impact"
        ],
        "network": null,
-       "weakness": null
+       "weakness": null,
+       "exploit": null
       }
      },
      {
@@ -22377,7 +22378,8 @@
         "impact"
        ],
        "network": null,
-       "weakness": null
+       "weakness": null,
+       "exploit": null
       }
      }
     ]
@@ -23121,7 +23123,7 @@
    "name": "lookup_log4j_facts",
    "status": 200,
    "headers": {
-    "content-length": "959",
+    "content-length": "974",
     "content-type": "application/json",
     "x-content-type-options": "nosniff",
     "referrer-policy": "no-referrer",
@@ -23196,7 +23198,8 @@
         "impact"
        ],
        "network": null,
-       "weakness": null
+       "weakness": null,
+       "exploit": null
       }
      }
     ]
@@ -23438,7 +23441,7 @@
    "name": "cve_log4j",
    "status": 200,
    "headers": {
-    "content-length": "624",
+    "content-length": "639",
     "content-type": "application/json",
     "x-content-type-options": "nosniff",
     "referrer-policy": "no-referrer",
@@ -23485,7 +23488,8 @@
       "impact"
      ],
      "network": null,
-     "weakness": null
+     "weakness": null,
+     "exploit": null
     }
    }
   },
@@ -23493,7 +23497,7 @@
    "name": "cve_lower",
    "status": 200,
    "headers": {
-    "content-length": "624",
+    "content-length": "639",
     "content-type": "application/json",
     "x-content-type-options": "nosniff",
     "referrer-policy": "no-referrer",
@@ -23540,7 +23544,8 @@
       "impact"
      ],
      "network": null,
-     "weakness": null
+     "weakness": null,
+     "exploit": null
     }
    }
   },
@@ -23590,7 +23595,7 @@
    "name": "cve_threshold",
    "status": 200,
    "headers": {
-    "content-length": "624",
+    "content-length": "639",
     "content-type": "application/json",
     "x-content-type-options": "nosniff",
     "referrer-policy": "no-referrer",
@@ -23637,7 +23642,8 @@
       "impact"
      ],
      "network": null,
-     "weakness": null
+     "weakness": null,
+     "exploit": null
     }
    }
   },
@@ -23645,7 +23651,7 @@
    "name": "cve_cvss_version",
    "status": 200,
    "headers": {
-    "content-length": "624",
+    "content-length": "639",
     "content-type": "application/json",
     "x-content-type-options": "nosniff",
     "referrer-policy": "no-referrer",
@@ -23692,7 +23698,8 @@
       "impact"
      ],
      "network": null,
-     "weakness": null
+     "weakness": null,
+     "exploit": null
     }
    }
   },
@@ -23721,7 +23728,7 @@
    "name": "cve_head",
    "status": 200,
    "headers": {
-    "content-length": "624",
+    "content-length": "639",
     "content-type": "application/json",
     "x-content-type-options": "nosniff",
     "referrer-policy": "no-referrer",

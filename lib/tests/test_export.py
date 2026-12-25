@@ -57,6 +57,7 @@ FLAG_EST_IMPACT = 32
 FLAG_REJECTED = 64
 FLAG_NO_SCORE = 128
 FLAG_AWAITING = 256
+FLAG_EXPLOIT = 512
 EPSS100000_MISSING = 0xFFFFFFFF
 PERCENTILE_MISSING = 0xFFFF
 NAME_MISSING = 0xFFFFFFFF
@@ -692,6 +693,93 @@ def test_awaiting_analysis_status(tmp_path):
     assert statuses == {
         "CVE-2026-0101": "awaiting analysis", "CVE-2026-0102": "ok",
     }
+
+
+def test_exploit_bit_with_the_other_bits(tmp_path):
+    # task 68: the exploit fact is bit 512 of scores.bin, set when the
+    # exploit fact is true, alongside the other fact bits; a CVE the fact
+    # is null for has no bit, and the priorities stay what they are
+    data = tmp_path / "data"
+    data.mkdir(parents=True, exist_ok=True)
+    db_file = data / "threat-20261222T000000Z.db"
+    conn = store.connect_new(db_file)
+    store.insert_cves(conn, [
+        {
+            "id": "CVE-2026-0001", "feed_year": 2026, "status": "ok",
+            "published": "2026-12-20T10:00:00Z", "modified": None,
+            "vendor": "some", "product": "thing",
+            "description": "KEV and a public exploit.",
+            "metrics": metrics_v3(9.8, VECTOR_DIRECT), "kev_added": None,
+        },
+        {
+            "id": "CVE-2026-0002", "feed_year": 2026, "status": "ok",
+            "published": "2026-12-20T10:00:00Z", "modified": None,
+            "vendor": "some", "product": "thing",
+            "description": "A public exploit, not in KEV.",
+            "metrics": metrics_v3(9.8, VECTOR_DIRECT), "kev_added": None,
+        },
+        {
+            "id": "CVE-2026-0003", "feed_year": 2026, "status": "ok",
+            "published": "2026-12-20T10:00:00Z", "modified": None,
+            "vendor": "some", "product": "thing",
+            "description": "No exploit known.",
+            "metrics": metrics_v3(9.8, VECTOR_DIRECT), "kev_added": None,
+        },
+    ])
+    store.replace_kev(conn, [{
+        "id": "CVE-2026-0001", "added": "2026-12-01", "due": "2026-12-15",
+        "ransomware": 0, "name": "a known exploited one",
+    }])
+    # a public source whose metric answers the exploit fact
+    manifest = json.dumps({
+        "id": "custom", "name": "Custom", "description": "", "url": None,
+        "licence": "", "version": 1, "public": True,
+        "metrics": [{"id": "exploit_public", "label": "Exploit public",
+                     "type": "flag", "help": "", "fact": "exploit"}],
+        "records": [],
+    })
+    store.set_source_row(conn, "custom", manifest, 1, "ok",
+                         "2026-12-22T00:00:00Z", 0, None)
+    nums = store.register_source_metrics(
+        conn, "custom", {"exploit_public": None}
+    )
+    for cve_id in ("CVE-2026-0001", "CVE-2026-0002"):
+        conn.execute(
+            "INSERT INTO source_values (cve, metric, value) VALUES (?,?,?)",
+            (cve_id, nums["exploit_public"], 1),
+        )
+    store.set_meta_many(conn, {
+        "built_at": "2026-12-22T00:00:00Z", "epss_date": None,
+        "kev_version": None, "cve_count": "3",
+        "schema_version": store.SCHEMA_VERSION, "partial": "false",
+    })
+    conn.close()
+    (data / "current.txt").write_text(db_file.name, encoding="utf-8")
+
+    lib = Library(Settings(data_dir=data, auto_refresh=False))
+    out = tmp_path / "out"
+    lib.export(out)
+    index = load_index(out)
+    rows, _cols, _header, _count = decode_scores(
+        Path(out) / find(index, "scores")
+    )
+    by_id = {row["cve"]: row for row in rows}
+    # the exploit bit (512) sits with the other fact bits of a KEV CVE
+    one = by_id["CVE-2026-0001"]["flags"]
+    assert one & FLAG_EXPLOIT
+    assert one & FLAG_KEV
+    assert one & FLAG_AUTOMATABLE
+    assert one & FLAG_NETWORK
+    assert one & FLAG_IMPACT_TOTAL
+    # not in KEV, but the exploit bit is there with the vector facts
+    two = by_id["CVE-2026-0002"]["flags"]
+    assert two & FLAG_EXPLOIT
+    assert not two & FLAG_KEV
+    assert two & FLAG_AUTOMATABLE
+    # no exploit value: no bit, the others still worked out
+    three = by_id["CVE-2026-0003"]["flags"]
+    assert not three & FLAG_EXPLOIT
+    assert three & FLAG_AUTOMATABLE
 
 
 def test_odd_rows_do_not_stop_the_export(tmp_path):

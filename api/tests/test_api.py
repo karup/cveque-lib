@@ -369,7 +369,7 @@ def test_cve_detail_shape(client):
     assert body["facts"] == {
         "kev": True, "automatable": True, "impact": "total",
         "estimated": ["automatable", "impact"], "network": True,
-        "weakness": None,
+        "weakness": None, "exploit": None,
     }
 
 

@@ -3,6 +3,65 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: task 68, the fact "an exploit is public", 2026-12-25
+
+A CVE's facts gain `exploit`: true when CISA's SSVC assessment says the
+exploitation is `poc` or `active`, or when an NVD reference is tagged
+`Exploit`; otherwise null, because nobody can say there is none (never
+false). The new `nvd_extra.exploit_public` flag metric (type flag,
+`fact="exploit"`) carries it, and `exploit` joins `FACTS`. It is the last
+key of the facts, never in `estimated`, and not part of the decision table:
+it changes no priority, no order. Every entry of an overview's `first`
+carries it between `kev_added` and `description`, and `scores.bin` carries
+it as flag bit 512 (the format stays 2, an old reader ignores the bit).
+`nvd_extra` goes to version 2, so the next refresh works every year out
+again even when no feed changed. Self-review by the developer who wrote the
+code, from the three seats; every finding was checked against the code, a
+test or a run.
+
+### Product (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| Low | The fact is null, never false, when no exploit is known | As the contract says ("nobody can say there is none"): the metric stores a flag only when true, `build_facts` answers true or null, and a stored false reads as null. Tested at the plugin (the four combinations), at the facts (a stored 0 is null) and in the overview |
+| Low | The real count is under the task's rough guess: 22,579 of the 118,773 CVEs of 2026 carry it (the task guessed about 25,000 of 125,000) | The 2026 feed has not changed since the cache (its .meta sha256 is the one the snapshot holds, 809c203e..., lastModifiedDate 2026-12-24), so the count is what the data holds; it matches the stored `exploit_public` values to the row (22,579, none of them rejected). The guess was an estimate; the number is the data |
+| Low | The overview reads the exploit fact in its own batch query, beside the weakness one | One batch query per fact for all the first entries, never one per CVE, as the task asks; the two could be one query, but they are small (at most 1,000 ids) and the split keeps each fact's reader plain |
+| Low | `cases.json` was left alone | Checked with the maintainer: the sentence "cases.json gets the key through the facts" describes the mechanism (bit 512 comes through `facts_map`, the metric reaches the c/ parts through `extra` on its own), not a new case; no fact data reaches `cases.json` today and none was added |
+
+### Security (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| Low | No new network path was allowed | Checked: `exploit_public` is worked out from the SSVC assessment and the reference tags of the NVD record the refresh already reads; the plugin downloads nothing. The only network use is the one `refresh` command the task allows (it re-read the small .meta files; the feeds came from the cache) |
+| Low | The new overview query could take request input | Checked: `_exploit_map` reads the snapshot's own CVE ids through the store's chunked batch lookup, never a request value; the API stays a pass-through |
+| Low | A CVE list or a user value could be logged or leaked | Checked: the fact is public CISA/NVD data; nothing new is logged, and the export names no plugin and holds only public sources |
+| Low | The recorded fixture had to change on purpose | The facts gained the `exploit` key, so the recorded score, lookup and cve-detail answers that carry facts gained the one key; re-recorded with `tools/record_responses.py` (the note says task 68, as tasks 25, 30, 38, 57, 59, 66 and 67 did), the replay test passes and no other answer changed (the diff is the new key and the content-length headers it moves) |
+
+### Code (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| Medium | `_exploit_map` first skipped a falsy value and went on to the next candidate, which could disagree with the facts when a candidate stored false | Fixed: it now takes the first candidate with a value (the way `winners` does) and is true only when that value is true (the way `build_facts` does), so the overview entry and the facts of GET /score always agree; `test_exploit_stored_false_is_null_in_the_entry` pins it |
+| Low | The read-back check does not read the exploit bit back | It does not read the other fact bits back either (only the status bits and the Result fields); the flags come from the same `facts_map` the API serves, and the 2,000-row read-back passes. Left as it is, noted |
+| Low | Bit 512 had to fit the flags column | The flags column is uint16 (bits 0 to 15); 512 is bit 9, inside it. The format number stays 2, so an old reader ignores the bit, as docs/data-files.md says |
+| Low | `usable_stored` had to learn the new key | It now needs both `product` and `exploit` in the first entry; an answer stored by task 66 (product, no exploit) is computed again, in the API and in the export. Tested both ways |
+| Low | The plugin version had to force every year again | `nvd_extra` went 1 -> 2; the runner reprocesses every year when the stored version differs, with the feeds unchanged (`test_version_change_reprocesses_all_years`, the same `nvd_values` path), and the real refresh reworked all 25 years (427,390 CVEs) |
+
+### Checks
+
+- The suite: split by file into 4 pytest processes at the same time: 286 + 466 + 291 + 257 = 1300 passed, 0 failed, 0 errors (the baseline before the task was 1289; the 11 new tests are the four combinations, the fact mechanism, never-false, no-priority-change, the overview entry, stored false, the stored old overview, the export bit and the API true).
+- The boundary tests and the recorded responses, the invariants AGENTS.md names: `lib/tests/test_boundaries.py`, `api/tests/test_boundaries.py`, `api/tests/test_recorded_responses.py` -> 7 passed.
+- `check-environment`: "51 entities, 156 products, 16 table rows and 4 parsers are fine", exit 0.
+- `check-known` on data67: "42 right, 17 maybe, 0 wrong, 1 NVD differs, 1 known limit", exit 0. `check-updates`: "485 lookups over 400 products: every advised version really repairs what it counts, are fine", exit 0. `check-products`: exit 1, "4 to fix", the same 4 KEV names task 67 leaves undecided (alfasado:powercms, quantum:catdv_server, servicenow:servicenow, sixapart:movable_type); a pre-existing state this task does not touch (it adds a fact, no cpe name or product).
+- The recorded responses were re-recorded (`tools/record_responses.py`): 61 requests; the only body change is the new `exploit` key (null) in the answers that carry facts, and the content-length headers it moves; the replay test passes.
+- Real data (`work\data67`, the one allowed `refresh`, then the export to `work\export7`): the refresh took 159.1 s (a full rebuild, schema 6 -> 7, the feeds from the cache), 453,550 CVEs, nvd_extra version 2 over 427,390 CVEs. The exploit fact: 22,579 of the 118,773 CVEs of 2026 (112,973 of all years), CVE-2026-145930 true, CVE-2026-136270 null. The priorities of all 453,550 CVEs are the same as before the task (0 differences against the export of the snapshot as it was, over the identical id sets). `without_products` is 10,576 (products 154,891); google:chrome holds 38,683 affects rows over 8,688 CVEs.
+
+### Departures
+
+- The real exploit count (22,579 of the 118,773 CVEs of 2026) is under the task's rough guess (about 25,000 of 125,000); the feed has not changed, so the number is the data's, reported as it is.
+- `cases.json` was left alone, as the maintainer confirmed the sentence describes the mechanism, not a new case.
+- `docs/api-contract.md` was not touched (it already described the `exploit` fact).
+
 ## Unreleased: task 67, product data from the one who reported the CVE, 2026-12-25
 
 NVD gives a CVE its product names (CPE, in `configurations`) late or never;

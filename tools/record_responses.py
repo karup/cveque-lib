@@ -365,6 +365,11 @@ def main():
                 "the affected field changed (round 2), so the product "
                 "data and the environment data it feeds changed, and the "
                 "environment answer and its ETag changed with them. "
+                "Task 68 re-recorded it again: the facts gained the "
+                "exploit key (true when CISA or an NVD reference says an "
+                "exploit is public, else null), so the recorded score, "
+                "lookup and cve-detail answers that carry facts gained "
+                "the one key; no other answer changed. "
                 "built_at is fixed in the past so meta.stale is always "
                 "true.",
         "snapshot": SNAPSHOT,

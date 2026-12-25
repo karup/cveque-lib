@@ -106,6 +106,7 @@ def test_get_overview_shape(data_dir):
     assert entry["cvss"] == 9.8
     assert entry["epss"] == 0.9
     assert entry["kev_added"] == "2026-12-14"
+    assert entry["exploit"] is None  # no exploit fact in the snapshot
     assert body["dots"] == []
 
 

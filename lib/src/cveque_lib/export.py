@@ -100,6 +100,7 @@ FLAG_EST_IMPACT = 1 << 5
 FLAG_REJECTED = 1 << 6
 FLAG_NO_SCORE = 1 << 7
 FLAG_AWAITING = 1 << 8
+FLAG_EXPLOIT = 1 << 9  # task 68: the exploit fact is true (512)
 
 EPSS100000_MISSING = 0xFFFFFFFF  # epss100000: no EPSS score
 PERCENTILE_MISSING = 0xFFFF      # percentile10000: no percentile
@@ -423,6 +424,8 @@ def _facts_of(facts):
         flags |= FLAG_IMPACT_TOTAL
     if facts.get("network") is True:
         flags |= FLAG_NETWORK
+    if facts.get("exploit") is True:
+        flags |= FLAG_EXPLOIT
     estimated = facts.get("estimated") or []
     if "automatable" in estimated:
         flags |= FLAG_EST_AUTOMATABLE

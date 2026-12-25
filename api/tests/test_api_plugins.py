@@ -468,6 +468,7 @@ def test_cve_detail_extra_holds_every_known_value(plugin_client):
     # worked out from the vector or null
     assert set(body["facts"]) == {
         "kev", "automatable", "impact", "estimated", "network", "weakness",
+        "exploit",
     }
 
 

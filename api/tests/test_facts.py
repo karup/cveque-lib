@@ -145,6 +145,7 @@ def test_stored_values_are_used_and_not_estimated():
     assert got == {
         "kev": True, "automatable": False, "impact": "partial",
         "estimated": [], "network": True, "weakness": "CWE-89",
+        "exploit": None,
     }
 
 
@@ -260,12 +261,13 @@ def test_score_facts_shape_and_values(client):
     by_cve = {r["cve"]: r for r in response.json()["results"]}
     assert set(by_cve["CVE-2024-0001"]["facts"]) == {
         "kev", "automatable", "impact", "estimated", "network", "weakness",
+        "exploit",
     }
     # automatable total, worked out from the vector, not in the KEV catalogue
     assert by_cve["CVE-2024-0001"]["facts"] == {
         "kev": False, "automatable": True, "impact": "total",
         "estimated": ["automatable", "impact"], "network": True,
-        "weakness": None,
+        "weakness": None, "exploit": None,
     }
     # not automatable, partial, from a harder vector
     assert by_cve["CVE-2024-0002"]["facts"]["automatable"] is False
@@ -277,12 +279,57 @@ def test_score_facts_shape_and_values(client):
     assert by_cve["CVE-2024-0004"]["facts"] == {
         "kev": False, "automatable": False, "impact": "total",
         "estimated": ["automatable", "impact"], "network": None,
-        "weakness": None,
+        "weakness": None, "exploit": None,
     }
     # in the KEV catalogue
     assert by_cve["CVE-2024-0005"]["facts"]["kev"] is True
     # unknown: no facts
     assert by_cve["CVE-2099-00001"]["facts"] is None
+
+
+def test_score_facts_exploit_true_when_stored(tmp_path):
+    # a stored exploit value reaches the facts as true, through the API;
+    # the snapshot has one CVE and one public source answering the fact
+    db = tmp_path / "threat-20261222T000000Z.db"
+    conn = store.connect_new(db)
+    store.insert_cves(conn, [{
+        "id": "CVE-2024-0001", "feed_year": 2024, "status": "ok",
+        "published": "2024-01-01T00:00:00Z",
+        "modified": "2024-02-01T00:00:00Z", "vendor": None,
+        "product": None, "description": "about it",
+        "metrics": _metrics(VECTOR_AUTO), "kev_added": None,
+    }])
+    manifest = json.dumps({
+        "id": "nvd_extra", "name": "NVD extra", "description": "",
+        "url": None, "licence": "", "version": 2,
+        "metrics": [{"id": "exploit_public", "label": "Exploit public",
+                     "type": "flag", "help": "", "fact": "exploit"}],
+        "records": [],
+    })
+    store.set_source_row(conn, "nvd_extra", manifest, 2, "ok",
+                         "2026-12-22T00:00:00Z", 1, None)
+    nums = store.register_source_metrics(
+        conn, "nvd_extra", {"exploit_public": None}
+    )
+    conn.execute(
+        "INSERT INTO source_values (cve, metric, value) VALUES (?,?,?)",
+        ("CVE-2024-0001", nums["exploit_public"], 1),
+    )
+    store.set_meta_many(conn, {
+        "built_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "epss_date": "2026-12-21", "kev_version": "2026.12.18",
+        "cve_count": "1", "schema_version": store.SCHEMA_VERSION,
+        "partial": "false",
+    })
+    conn.close()
+    (tmp_path / "current.txt").write_text(db.name, encoding="utf-8")
+    with TestClient(api.create_app(make_settings(tmp_path))) as client:
+        response = client.post(
+            "/api/v1/score",
+            json={"cves": ["CVE-2024-0001"], "facts": True},
+        )
+    assert response.status_code == 200
+    assert response.json()["results"][0]["facts"]["exploit"] is True
 
 
 def test_score_facts_must_be_a_boolean(client):

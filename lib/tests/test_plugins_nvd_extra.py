@@ -161,6 +161,48 @@ def test_exploit_and_patch_link_flags():
     assert plugin.nvd_values({"references": [None, 5, {"tags": "no"}]}) == {}
 
 
+# ---------------------------------------------------------------- exploit public
+
+
+def test_exploit_public_the_four_combinations():
+    plugin = NvdExtraPlugin()
+    # CISA says poc, no exploit link: public
+    cve = ssvc_cve(ssvc_entry("2025-01-01T00:00:00Z", exploitation="poc"))
+    assert plugin.nvd_values(cve)["exploit_public"] is True
+    # CISA says active, no exploit link: public
+    cve = ssvc_cve(ssvc_entry("2025-01-01T00:00:00Z", exploitation="active"))
+    assert plugin.nvd_values(cve)["exploit_public"] is True
+    # CISA says none, but a reference is tagged Exploit: public
+    cve = {
+        "metrics": {"ssvcV203": [ssvc_entry("2025-01-01T00:00:00Z",
+                                            exploitation="none")]},
+        "references": [{"tags": ["Exploit"]}],
+    }
+    assert plugin.nvd_values(cve)["exploit_public"] is True
+    # CISA says none and no exploit link: no value, never false
+    cve = ssvc_cve(ssvc_entry("2025-01-01T00:00:00Z", exploitation="none"))
+    assert "exploit_public" not in plugin.nvd_values(cve)
+
+
+def test_exploit_public_both_sources_and_no_value_otherwise():
+    plugin = NvdExtraPlugin()
+    # both CISA active and an exploit link: still one true
+    cve = {
+        "metrics": {"ssvcV203": [ssvc_entry("2025-01-01T00:00:00Z",
+                                            exploitation="active")]},
+        "references": [{"tags": ["Exploit"]}],
+    }
+    assert plugin.nvd_values(cve)["exploit_public"] is True
+    # an exploit link alone (no SSVC at all): public
+    cve = {"references": [{"tags": ["exploit"]}]}
+    assert plugin.nvd_values(cve)["exploit_public"] is True
+    # no SSVC, no link: no value
+    assert "exploit_public" not in plugin.nvd_values({"id": "CVE-2024-00001"})
+    # an unknown exploitation word and no link: no value
+    cve = ssvc_cve(ssvc_entry("2025-01-01T00:00:00Z", exploitation="maybe"))
+    assert "exploit_public" not in plugin.nvd_values(cve)
+
+
 # ---------------------------------------------------------------- network vector
 
 

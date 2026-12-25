@@ -227,6 +227,7 @@ means "no percentile".
 | 64 | rejected | the CVE status is rejected |
 | 128 | no score | no CVSS score was selected |
 | 256 | awaiting analysis | the CVE status is "awaiting analysis" |
+| 512 | exploit | the fact "is an exploit public" is true |
 
 The four facts come from the CISA decision table: a stored plugin value
 wins, and `automatable` and `impact` are estimated from the CVSS vector
@@ -237,6 +238,13 @@ AT:P for version 4), AV:N with AC:L and Au:N for CVSS 2; `impact` is
 CISA defaults stand in: not automatable, total impact. A rejected CVE gets
 no facts at all: its flags hold `rejected` (and `no_score` when it has no
 CVSS), nothing else.
+
+The `exploit` bit (512) is the exploit fact, true when CISA or an NVD
+reference says an exploit is public. It is never false and never estimated:
+a CVE with no known exploit has the bit clear and the fact null, because
+nobody can say there is none. It is not part of the decision table and
+changes no priority, no order. The format number stays 2, so an old reader
+ignores the bit.
 
 The `awaiting analysis` bit is not a fact: it carries the status of the
 row, the one the contract allows beyond `ok` and `rejected`. The snapshot
@@ -713,9 +721,10 @@ the product and version the API contract uses.
    `epss100000 / 100000` (or null when it is `0xFFFFFFFF`). The rules are
    under "The priority rules".
 9. **The facts.** The CISA facts (KEV, automatable, impact, network,
-   weakness) are the flag bits of `scores.bin` and the `weakness.bin`
-   file (the CWE number per CVE, 0 for none). A page that shows the
-   facts reads them from there.
+   weakness, exploit) are the flag bits of `scores.bin` and the
+   `weakness.bin` file (the CWE number per CVE, 0 for none). The exploit
+   fact is bit 512: true when an exploit is public, clear otherwise (it is
+   never false). A page that shows the facts reads them from there.
 10. **The KEV dates.** The KEV `added` and `due` dates are not in
     `scores.bin`; they are in `kev.json` (one entry per KEV CVE, the
     content of the `kev` of a Result), in the `c/` parts (the `kev` entry
@@ -800,6 +809,12 @@ entry of an overview's `first` carries `product`: the id of a product the
 snapshot's product data names for that CVE (`vendor:product`, as
 `POST /lookup` and `GET /products` name it), or null when it names none,
 so the page can look the readable name up instead of guessing from it.
+Every entry also carries `exploit`, between `kev_added` and `description`:
+the exploit fact, true when CISA or an NVD reference says an exploit is
+public, else null (never false); it changes no priority. An overview
+stored before this key existed (its first entries carry no `exploit` key)
+is computed again, in the API and in the export, as the one stored before
+the `product` key is.
 `places` (in `GET /environment` and in the environment file) maps an
 entity id to the kinds and jobs of `GET /overview` that can stand in that
 entity's box when it has no product yet: for every entity, its line in

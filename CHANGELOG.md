@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Task 68: the fact "an exploit is public". A CVE's `facts` gain
+  `exploit`: true when CISA's SSVC assessment says the exploitation is
+  `poc` or `active`, or when an NVD reference is tagged `Exploit`, else
+  null, never false, because nobody can say there is none. The new
+  `nvd_extra.exploit_public` flag metric carries it and `exploit` joins
+  `FACTS`; it is never estimated, not part of the decision table and
+  changes no priority, no order. Every entry of an overview's `first`
+  carries it between `kev_added` and `description`, and an overview stored
+  before it is computed again; `scores.bin` carries it as flag bit 512 (the
+  format stays 2, an old reader ignores the bit). `nvd_extra` goes to
+  version 2, so the next refresh works every year out again.
 - Task 67: a CVE whose configurations hold no cpeMatch takes its product
   rows from the reporter's `affected` field of the same NVD feed, so the
   Linux kernel CVEs of December 2026, which NVD gave no CPE to, now name

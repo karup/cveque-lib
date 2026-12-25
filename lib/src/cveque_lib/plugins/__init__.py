@@ -32,13 +32,15 @@ TYPES = ("number", "percent", "date", "flag", "category", "text")
 # The facts a CVE gets in GET /score and GET /cves/{id} (the table of
 # GET /environment). A metric may answer one of them: it declares ``fact``
 # and the facts module asks "which metrics answer this question?", so the
-# facts never name a plugin. The type must fit the fact.
-FACTS = ("automatable", "impact", "network", "weakness")
+# facts never name a plugin. The type must fit the fact. ``exploit`` is a
+# flag that is true or null, never false: nobody can say there is none.
+FACTS = ("automatable", "impact", "network", "weakness", "exploit")
 FACT_TYPES = {
     "automatable": "flag",
     "impact": "category",
     "network": "flag",
     "weakness": "text",
+    "exploit": "flag",
 }
 
 MAX_METRICS = 20
@@ -75,7 +77,8 @@ class Metric:
     "linear" or "log", only for number (default linear). ``values`` is only
     for category: ((value, label), ...) ordered from low to high. ``fact``
     is the fact of the decision table this metric answers ("automatable",
-    "impact", "network" or "weakness"), or None; the type must fit it.
+    "impact", "network", "weakness" or "exploit"), or None; the type must
+    fit it.
     """
 
     id: str

@@ -2,7 +2,9 @@
 
 The table of GET /environment asks four questions of every CVE: is it in the
 KEV catalogue, can the attack be automated, how bad is the impact, and is the
-attack on the network (plus the weakness). This module answers them.
+attack on the network (plus the weakness). This module answers them. It also
+answers ``exploit`` (is an exploit public), which is carried along but is not
+part of the decision table and changes no priority, no order.
 
 Three of the answers come from a stored plugin value: a metric declares the
 fact it answers (``Metric.fact``) and this module asks "which metrics answer
@@ -12,8 +14,9 @@ with a value wins; a manifest written before the ``fact`` field existed
 keeps answering through the legacy table in ``plugins/loader.py``, so an old
 snapshot gives the same facts until its next refresh. ``automatable`` and
 ``impact`` are worked out from the CVSS vector when no candidate has a
-value, and that is named in ``estimated``. Rejected and unknown CVEs get no
-facts at all (None). Nothing here raises for odd input.
+value, and that is named in ``estimated``. ``exploit`` is never estimated
+and never false: true when a candidate answered it, else null. Rejected and
+unknown CVEs get no facts at all (None). Nothing here raises for odd input.
 """
 
 import json
@@ -223,6 +226,11 @@ def build_facts(status, stored, kev, cvss):
     raw_weakness = stored.get("weakness")
     weakness = raw_weakness if isinstance(raw_weakness, str) and raw_weakness else None
 
+    # exploit is never estimated and never false: true when a candidate
+    # answered it, else null, because nobody can say there is none. It is
+    # not part of the decision table and changes no priority, no order.
+    exploit = True if stored.get("exploit") else None
+
     return {
         "kev": bool(kev),
         "automatable": automatable,
@@ -230,6 +238,7 @@ def build_facts(status, stored, kev, cvss):
         "estimated": estimated,
         "network": network,
         "weakness": weakness,
+        "exploit": exploit,
     }
 
 
