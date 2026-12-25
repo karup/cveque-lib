@@ -347,7 +347,11 @@ Shortened answer:
   cannot find them, so the page shows how many there are. A large share of
   them are recent CVEs, which NVD has not analysed yet.
 - `results` carries every CVE named by any system exactly once, with the
-  same content `POST /score` gives, highest priority first.
+  same content `POST /score` gives, highest priority first. Inside P2 the
+  CVEs CISA itself calls automatable with total impact come first (both
+  said by CISA, never an estimate from the CVSS vector), each half as
+  before; `affected` and `maybe` are ordered the same way, and the order
+  is the same whether or not the request asked for `facts`.
 
 Rejected CVEs are left out everywhere. A CVE the data cannot decide is
 never dropped, it becomes a `maybe`. More than 10,000 different CVEs in one

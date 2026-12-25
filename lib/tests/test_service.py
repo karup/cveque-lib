@@ -1120,3 +1120,335 @@ def test_joined_search_is_one_hit_with_the_other_names(conn):
         hits = store.search_products(conn, query, limit=5, joined=_JOINED)
         assert [(h["id"], h["cves"], h["also"]) for h in hits] == [
             ("sudo_project:sudo", 2, ["todd_miller:sudo"])]
+
+
+# ------------------------------------------------- the order inside P2
+
+
+def _lead_source(conn, source_id="extra"):
+    """A source whose manifest declares the automatable and impact facts,
+    so its stored values answer those two questions."""
+    manifest = json.dumps({
+        "id": source_id, "name": source_id, "description": "",
+        "url": None, "licence": "", "version": 1,
+        "metrics": [
+            {"id": "automatable", "label": "Automatable", "type": "flag",
+             "help": "", "fact": "automatable"},
+            {"id": "impact", "label": "Impact", "type": "category",
+             "help": "", "fact": "impact"},
+        ],
+        "records": [],
+    })
+    store.set_source_row(conn, source_id, manifest, 1, "ok",
+                         "2026-12-22T00:00:00Z", 0, None)
+
+
+def _store_lead_values(conn, source_id, cve_id, values):
+    """{metric id: value} stored for one CVE, through the store's own
+    tables."""
+    nums = store.register_source_metrics(conn, source_id, values)
+    conn.executemany(
+        "INSERT INTO source_values (cve, metric, value) VALUES (?,?,?)",
+        [(cve_id, nums[name], value) for name, value in values.items()],
+    )
+    conn.commit()
+
+
+def _scored_cve(conn, cve_id, score, *, estimating=False):
+    """One CVE of apache:log4j at a CVSS score. `estimating` gives it a
+    vector that would estimate automatable with total impact from the
+    vector alone."""
+    vector = (
+        "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H" if estimating
+        else "CVSS:3.1/AV:L/AC:H/PR:H/UI:R/S:U/C:L/I:L/A:N"
+    )
+    add_cve(conn, cve_id, metrics={
+        "cvssMetricV31": [{
+            "source": "nvd@nist.gov", "type": "Primary",
+            "cvssData": {"version": "3.1", "vectorString": vector,
+                         "baseScore": score},
+        }],
+    })
+
+
+def _order_row(conn, numbers, cve_id, *, version="1.0", platform=0):
+    """One affects row of apache:log4j for the CVE; `platform` makes it a
+    maybe."""
+    num = store.product_number(conn, numbers, "apache", "log4j")
+    store.insert_affects(conn, [
+        (num, cve_id, version, "", "", 0, "", 0, platform)
+    ])
+
+
+def _order_systems():
+    return operations.lookup_systems([
+        {"ref": "t", "products": ["apache:log4j"], "version": "1.0"}
+    ])
+
+
+def test_lookup_p2_leads_come_first(tmp_path):
+    # all three are P2 (the scores meet the threshold, the EPSS values are
+    # below it): the lead stands before the two that do not lead, each
+    # half by EPSS high to low
+    conn = store.connect_new(tmp_path / "build.db")
+    try:
+        _lead_source(conn)
+        numbers = {}
+        epss_rows = []
+        for cve_id, score, epss in (
+            ("CVE-2024-0001", 9.0, 0.05),  # leads, the lowest EPSS
+            ("CVE-2024-0002", 8.0, 0.15),  # nothing stored, the highest
+            ("CVE-2024-0003", 7.0, 0.10),  # nothing stored
+        ):
+            _scored_cve(conn, cve_id, score)
+            _order_row(conn, numbers, cve_id)
+            epss_rows.append((cve_id, epss, epss))
+        _store_lead_values(conn, "extra", "CVE-2024-0001",
+                           {"automatable": 1, "impact": "total"})
+        store.replace_epss(conn, epss_rows)
+        conn.commit()
+        answer = service.lookup(
+            conn, _order_systems(), cvss_threshold=6.0, epss_threshold=0.2,
+            cvss_version=3,
+        )
+        want = ["CVE-2024-0001", "CVE-2024-0002", "CVE-2024-0003"]
+        assert [r["cve"] for r in answer["results"]] == want
+        sysans = answer["systems"][0]
+        assert [e["cve"] for e in sysans["affected"]] == want
+        assert all(r["priority"] == "P2" for r in answer["results"])
+    finally:
+        conn.close()
+
+
+def test_lookup_estimated_facts_never_lead(tmp_path):
+    # a CVE whose two facts come from the CVSS vector does not lead, even
+    # when the vector says automatable with total impact
+    conn = store.connect_new(tmp_path / "build.db")
+    try:
+        _lead_source(conn)
+        numbers = {}
+        _scored_cve(conn, "CVE-2024-0001", 9.0, estimating=True)
+        _scored_cve(conn, "CVE-2024-0002", 8.0)
+        _order_row(conn, numbers, "CVE-2024-0001")
+        _order_row(conn, numbers, "CVE-2024-0002")
+        store.replace_epss(conn, [
+            ("CVE-2024-0001", 0.05, 0.05),
+            ("CVE-2024-0002", 0.15, 0.15),
+        ])
+        conn.commit()
+        answer = service.lookup(
+            conn, _order_systems(), cvss_threshold=6.0, epss_threshold=0.2,
+            cvss_version=3, facts=True,
+        )
+        # the estimated one looks like a lead in its facts and stays
+        # behind, by EPSS
+        assert [r["cve"] for r in answer["results"]] == [
+            "CVE-2024-0002", "CVE-2024-0001",
+        ]
+        facts = answer["results"][1]["facts"]
+        assert facts["automatable"] is True
+        assert facts["impact"] == "total"
+        assert set(facts["estimated"]) == {"automatable", "impact"}
+    finally:
+        conn.close()
+
+
+def test_lookup_other_priorities_keep_the_epss_order_with_both_facts(
+    tmp_path,
+):
+    # P1+, P1, P3 and P4 keep the EPSS order even when every CVE carries
+    # the two lead facts; only P2 reorders (the P2 pair shows it)
+    conn = store.connect_new(tmp_path / "build.db")
+    try:
+        _lead_source(conn)
+        numbers = {}
+        epss_rows = []
+        kev_rows = []
+        specs = (
+            # cve, score, epss, in KEV, lead facts stored
+            ("CVE-2024-0001", 9.0, 0.9, True, True),    # P1+
+            ("CVE-2024-0002", 9.0, 0.3, True, True),    # P1+, leads
+            ("CVE-2024-0003", 9.0, 0.9, False, True),   # P1
+            ("CVE-2024-0004", 8.0, 0.3, False, True),   # P1, leads
+            ("CVE-2024-0005", 9.0, 0.15, False, False),  # P2, nothing stored
+            ("CVE-2024-0006", 7.0, 0.05, False, True),  # P2, leads
+            ("CVE-2024-0007", 5.0, 0.9, False, True),   # P3
+            ("CVE-2024-0008", 4.0, 0.3, False, True),   # P3, leads
+            ("CVE-2024-0009", 5.0, 0.15, False, True),  # P4
+            ("CVE-2024-0010", 3.0, 0.05, False, True),  # P4, leads
+        )
+        for cve_id, score, epss, kev, lead in specs:
+            _scored_cve(conn, cve_id, score)
+            _order_row(conn, numbers, cve_id)
+            if lead:
+                _store_lead_values(conn, "extra", cve_id,
+                                   {"automatable": 1, "impact": "total"})
+            epss_rows.append((cve_id, epss, epss))
+            if kev:
+                kev_rows.append({"id": cve_id, "added": "2024-01-01",
+                                 "due": "2024-01-15", "ransomware": 0,
+                                 "name": "thing"})
+        store.replace_epss(conn, epss_rows)
+        store.replace_kev(conn, kev_rows)
+        conn.commit()
+        answer = service.lookup(
+            conn, _order_systems(), cvss_threshold=6.0, epss_threshold=0.2,
+            cvss_version=3,
+        )
+        want = [
+            "CVE-2024-0001", "CVE-2024-0002",  # P1+ by EPSS, lead second
+            "CVE-2024-0003", "CVE-2024-0004",  # P1 by EPSS
+            "CVE-2024-0006", "CVE-2024-0005",  # P2: the lead first
+            "CVE-2024-0007", "CVE-2024-0008",  # P3 by EPSS
+            "CVE-2024-0009", "CVE-2024-0010",  # P4 by EPSS
+        ]
+        got = [r["cve"] for r in answer["results"]]
+        assert got == want
+        by_cve = {r["cve"]: r["priority"] for r in answer["results"]}
+        assert [by_cve[c] for c in want] == [
+            "P1+", "P1+", "P1", "P1", "P2", "P2", "P3", "P3", "P4", "P4",
+        ]
+    finally:
+        conn.close()
+
+
+def test_lookup_a_p1_made_a_p2_by_the_thresholds_leads(tmp_path):
+    # at the default thresholds both are P1 and keep the EPSS order even
+    # with the lead facts; raising the EPSS threshold above them makes
+    # them P2, and there the lead rule applies
+    conn = store.connect_new(tmp_path / "build.db")
+    try:
+        _lead_source(conn)
+        numbers = {}
+        _scored_cve(conn, "CVE-2024-0001", 9.0)  # leads, EPSS 0.3
+        _scored_cve(conn, "CVE-2024-0002", 9.8)  # nothing stored, EPSS 0.4
+        _order_row(conn, numbers, "CVE-2024-0001")
+        _order_row(conn, numbers, "CVE-2024-0002")
+        _store_lead_values(conn, "extra", "CVE-2024-0001",
+                           {"automatable": 1, "impact": "total"})
+        store.replace_epss(conn, [
+            ("CVE-2024-0001", 0.3, 0.6),
+            ("CVE-2024-0002", 0.4, 0.7),
+        ])
+        conn.commit()
+        plain = service.lookup(
+            conn, _order_systems(), cvss_threshold=6.0, epss_threshold=0.2,
+            cvss_version=3,
+        )
+        assert [r["priority"] for r in plain["results"]] == ["P1", "P1"]
+        assert [r["cve"] for r in plain["results"]] == [
+            "CVE-2024-0002", "CVE-2024-0001",  # P1 keeps the EPSS order
+        ]
+        raised = service.lookup(
+            conn, _order_systems(), cvss_threshold=6.0, epss_threshold=0.5,
+            cvss_version=3,
+        )
+        assert [r["priority"] for r in raised["results"]] == ["P2", "P2"]
+        assert [r["cve"] for r in raised["results"]] == [
+            "CVE-2024-0001", "CVE-2024-0002",  # now P2: the lead first
+        ]
+    finally:
+        conn.close()
+
+
+def test_lookup_the_order_is_the_same_with_and_without_facts(tmp_path):
+    # the P2 lead order is the same whether the request asked for facts
+    # or not, without facts no Result carries a facts key, and affected,
+    # maybe and results agree
+    conn = store.connect_new(tmp_path / "build.db")
+    try:
+        _lead_source(conn)
+        numbers = {}
+        _scored_cve(conn, "CVE-2024-0001", 9.0)   # leads, EPSS 0.05
+        _scored_cve(conn, "CVE-2024-0002", 8.0, estimating=True)  # 0.15
+        _scored_cve(conn, "CVE-2024-0003", 7.0)   # 0.1
+        _scored_cve(conn, "CVE-2024-0004", 9.0)   # a maybe, EPSS 0.3
+        _order_row(conn, numbers, "CVE-2024-0001")
+        _order_row(conn, numbers, "CVE-2024-0002")
+        _order_row(conn, numbers, "CVE-2024-0003")
+        _order_row(conn, numbers, "CVE-2024-0004", platform=1)
+        _store_lead_values(conn, "extra", "CVE-2024-0001",
+                           {"automatable": 1, "impact": "total"})
+        store.replace_epss(conn, [
+            ("CVE-2024-0001", 0.05, 0.05),
+            ("CVE-2024-0002", 0.15, 0.15),
+            ("CVE-2024-0003", 0.1, 0.1),
+            ("CVE-2024-0004", 0.3, 0.6),
+        ])
+        conn.commit()
+        systems = _order_systems()
+        with_facts = service.lookup(
+            conn, systems, cvss_threshold=6.0, epss_threshold=0.2,
+            cvss_version=3, facts=True,
+        )
+        without = service.lookup(
+            conn, systems, cvss_threshold=6.0, epss_threshold=0.2,
+            cvss_version=3,
+        )
+        # P1 first, then the P2s: the lead before the estimated and the
+        # plain one, by EPSS
+        want = ["CVE-2024-0004", "CVE-2024-0001", "CVE-2024-0002",
+                "CVE-2024-0003"]
+        assert [r["cve"] for r in with_facts["results"]] == want
+        assert [r["cve"] for r in without["results"]] == want
+        # the facts key is only in the answer that asked for it
+        assert all("facts" in r for r in with_facts["results"])
+        assert all("facts" not in r for r in without["results"])
+        # affected, maybe and results agree in both answers
+        for answer in (with_facts, without):
+            sysans = answer["systems"][0]
+            order = [r["cve"] for r in answer["results"]]
+            aff = [e["cve"] for e in sysans["affected"]]
+            may = [e["cve"] for e in sysans["maybe"]]
+            assert aff == [c for c in order if c in set(aff)]
+            assert may == [c for c in order if c in set(may)]
+            assert aff == ["CVE-2024-0001", "CVE-2024-0002",
+                           "CVE-2024-0003"]
+            assert may == ["CVE-2024-0004"]
+    finally:
+        conn.close()
+
+
+def test_lookup_without_the_plugin_tables_keeps_the_old_order(tmp_path):
+    # a snapshot without the plugin tables has no fact candidates: the
+    # order is the old one, EPSS high to low, even where stored values
+    # would lead
+    conn = store.connect_new(tmp_path / "build.db")
+    try:
+        _lead_source(conn)
+        numbers = {}
+        _scored_cve(conn, "CVE-2024-0001", 9.0)
+        _scored_cve(conn, "CVE-2024-0002", 8.0)
+        _order_row(conn, numbers, "CVE-2024-0001")
+        _order_row(conn, numbers, "CVE-2024-0002")
+        _store_lead_values(conn, "extra", "CVE-2024-0001",
+                           {"automatable": 1, "impact": "total"})
+        store.replace_epss(conn, [
+            ("CVE-2024-0001", 0.05, 0.05),
+            ("CVE-2024-0002", 0.15, 0.15),
+        ])
+        conn.commit()
+        systems = _order_systems()
+        with_tables = service.lookup(
+            conn, systems, cvss_threshold=6.0, epss_threshold=0.2,
+            cvss_version=3,
+        )
+        assert [r["cve"] for r in with_tables["results"]] == [
+            "CVE-2024-0001", "CVE-2024-0002",  # the lead first
+        ]
+        conn.execute("DROP TABLE sources")
+        conn.execute("DROP TABLE source_metrics")
+        conn.execute("DROP TABLE source_values")
+        conn.commit()
+        without = service.lookup(
+            conn, systems, cvss_threshold=6.0, epss_threshold=0.2,
+            cvss_version=3,
+        )
+        assert [r["cve"] for r in without["results"]] == [
+            "CVE-2024-0002", "CVE-2024-0001",  # the old order
+        ]
+        assert [e["cve"] for e in without["systems"][0]["affected"]] == [
+            "CVE-2024-0002", "CVE-2024-0001",
+        ]
+    finally:
+        conn.close()

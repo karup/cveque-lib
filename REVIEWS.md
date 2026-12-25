@@ -3,6 +3,70 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: task 77, the order inside P2, 2026-12-25
+
+Inside P2 of a `POST /lookup` answer the CVEs that lead come first: the
+ones CISA itself calls automatable with total impact and said both
+itself, so neither name is in `estimated`; an estimate from the CVSS
+vector never leads. Each half keeps the old order (EPSS high to low,
+missing EPSS last, then id). No priority changes and no order of any
+other priority changes. The rule is one pure function (`facts.leads`);
+when the request did not ask for facts the lookup reads the two facts
+the order needs in one batch (`facts.lead_map`), so the order is the
+same whether it did or not and no answer gains a `facts` key it did not
+ask for. Self-review by the developer who wrote the code, from the three
+seats; every finding was checked against the code, a test or a run.
+
+### Product (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| Low | The rule could drift from the contract in two places (the answer order and the file ranking) | The contract (POST /lookup) and docs/data-files.md ("Ranking a list from the files") already held the rule; the code now matches both, so the API order is the order the export's bits describe. No document changed |
+| Low | An estimate could lead | It cannot: `leads` needs both names out of `estimated`, and `lead_map` needs both values stored; a vector-only CVE is always estimated, so it stays behind. Pinned by tests (the combinations, the estimated one, the odd input) |
+| Low | Another priority could reorder | They do not: the lead bit sits behind the priority in the sort key, so P1+, P1, P3 and P4 keep the EPSS order even with both facts. Pinned by a test, and the ten-product real-data comparison shows every non-P2 sequence identical |
+| Low | The leads are few on real data | 566 leads over the ten products, all inside P2 (kernel 6.12.100: 104 of 2,055 P2; firefox 243; thunderbird 184; chrome 30; the rest 3 or fewer). The rule is the contract's; the count is the data's |
+| Low | `POST /score` order | Unchanged: it answers in request order, as before; the existing tests pin it |
+| Low | The export and the overview | Untouched: the export keeps its format and version (the bits were already there) and the overview holds only P1+ and P1 |
+
+### Security (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| Low | No new network path was allowed | Checked: `lead_map` reads the snapshot's own stored values through the store's chunked batch lookup; the suite runs offline; the real-data runs opened the snapshot read-only (mode=ro) and wrote nothing into `data/` |
+| Low | A lookup could turn into one query per CVE | Checked: one chunked query for all the named CVEs, only the two metric numbers; a test counts the statements and pins them equal for 10 and for 200 ids. Measured on the kernel lookup: 10 to 15 ms over 7,037 CVEs |
+| Low | Odd input could raise | `leads` answers False for None and for anything odd (non-dict, missing keys, a non-list `estimated`, a truthy non-true `automatable`); `lead_map` skips rejected and unknown CVEs; pinned by tests |
+| Low | A CVE list could be logged | Checked: nothing new logs; the lead map lives in memory for the sort only, as the answer's own lists already do |
+
+### Code (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| Low | The rule could live twice (the facts path and the batch path) | It lives once: `facts.leads`; `lead_map` builds the minimal facts (both values stored, nothing estimated) and reads the rule through it. A test pins `lead_map` against `facts_map` for every shape of stored value |
+| Low | The THREAT_PLUGINS order could decide differently on the two paths | Both read the winners through the same `winners` over the same candidates; a test pins both orders |
+| Low | The sort key could grow per comparison | The lead bit is looked up once per lookup into one dict; the key stays a plain tuple with the id as its last tie-break, so it remains a total order |
+| Low | The three sorts could disagree | `results`, `affected` and `maybe` all sort through one `order_key`; a test pins that the three agree, with and without facts |
+| Low | The recorded fixture could have to change | It did not: the fixture snapshot has no plugin tables, so no recorded answer can reorder; the replay test passes and the fixture is byte-identical |
+
+### Checks
+
+- The suite, four pytest processes at the same time, split by file: 317 + 325 + 315 + 356 = 1,313 passed, 0 failed, 0 errors (the baseline before the task was 1,300; the 13 new tests are the seven in `test_facts_questions.py` and the six in `test_service.py`).
+- The boundary tests and the recorded responses, the invariants AGENTS.md names, pass inside those parts; `git status` shows only the files of this task changed and `api/tests/fixtures/recorded_responses.json` untouched.
+- Timing on the real snapshot (`data/`, read-only), lookup of `linux:linux_kernel` 6.12.100 (7,037 results), median of 5 runs, before (a HEAD copy in a temp folder) / after: without facts 3.421 s / 3.072 s, with facts 3.093 s / 3.110 s. The run-to-run spread is about ±0.3 s, so the differences are noise; the work the task adds, measured alone, is 10 to 15 ms without facts (the batch read) and 1 to 3 ms with facts (the leads dict), under 0.5% of the lookup. Nothing is 15% slower.
+- Real data, ten products (linux:linux_kernel 6.12.100, google:chrome 1.0.154.59, openssl:openssl 1.0.0, mozilla:firefox 4.0, mozilla:thunderbird 1.5, adobe:acrobat_reader 9.1, apache:http_server 2.0.28, samba:samba 3.0.25, cisco:ios 12.4, sudo_project:sudo 1.8.10): the same CVEs, the same priorities, the same EPSS and the same facts per CVE before and after; the before answer is exactly the old order (results, affected and maybe); the after order is the same with and without facts; only the P2 blocks reorder, leads first, each half in the old order. 566 leads, all inside P2; 11,468 CVEs moved within their P2 blocks.
+- `check-known`, `check-products` and `check-updates` were not run: task 77 does not name them and they read snapshots outside this repo's `data/`.
+
+### Maintainer review
+
+Read line by line against the contract: the full facts and the batch read take CISA's answers through the same
+`winners` and the same `leads`, a KEV entry never leads by itself, and the bit sits behind the priority. The suite was
+run again in four other groups: 1,313 passed. No finding.
+
+### Departures
+
+- The task's work order puts the case without facts after the sort key; the two are one wiring in `lookup` (the key takes the leads dict either way), so they were written and verified together.
+- "CHANGELOG.md one line": the file wraps every entry; the task 77 entry is one bullet in that style, under "Changed".
+- The first timing pass (3 runs, colder cache) read before 3.729 s / 4.087 s and after 3.834 s / 4.242 s (+2.8% / +3.8%); the warmed 5-run pass above is the one reported, and the isolated cost confirms the added work is milliseconds.
+
 ## Unreleased: task 68, the fact "an exploit is public", 2026-12-25
 
 A CVE's facts gain `exploit`: true when CISA's SSVC assessment says the

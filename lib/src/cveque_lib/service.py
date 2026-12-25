@@ -341,19 +341,29 @@ class TooManyRows(Exception):
     """One request would judge more product rows than is reasonable."""
 
 
-def _result_key(result):
-    """P1+ first, then the highest EPSS, then the id."""
+def _result_key(result, leads_by_cve=None):
+    """P1+ first, then the highest EPSS, then the id. Inside P2 the CVEs
+    that lead (`facts_module.leads`) come first, each half as before.
+    `leads_by_cve` is {cve: bool}, from the facts of the answer or from
+    `facts_module.lead_map`; it moves a CVE up inside P2 only."""
     epss = result.get("epss")
     score = epss.get("score") if isinstance(epss, dict) else None
     try:
         priority = PRIORITY_ORDER.index(result.get("priority"))
     except ValueError:
         priority = len(PRIORITY_ORDER)
+    cve = result.get("cve") or ""
+    lead = bool(
+        result.get("priority") == "P2"
+        and leads_by_cve
+        and leads_by_cve.get(cve)
+    )
     return (
         priority,
+        0 if lead else 1,
         score is None,
         -(score if isinstance(score, (int, float)) else 0.0),
-        result.get("cve") or "",
+        cve,
     )
 
 
@@ -1377,10 +1387,14 @@ def lookup(conn, systems, *, cvss_threshold, epss_threshold, cvss_version,
     Rejected CVEs are left out everywhere; a CVE the data cannot decide is
     a maybe, never dropped. facts adds the CISA table facts to each Result;
     `plugins` is the THREAT_PLUGINS specs in order (the facts' decision
-    order). `version_forms` is {product id: the product's `versions` field}
-    for the products that declare a version form; a version that fits none
-    of a named product's forms makes that product's CVEs a maybe, never a
-    "no", and the system reports `version_form` "unknown". A version a
+    order). The order of `results`, `affected` and `maybe` is the same
+    whether or not `facts` was asked for: inside P2 the CVEs CISA itself
+    calls automatable with total impact (`facts_module.leads`) come first,
+    each half as before. `version_forms` is {product id: the product's
+    `versions` field} for the products that declare a version form; a
+    version that fits none of a named product's forms makes that
+    product's CVEs a maybe, never a "no", and the system reports
+    `version_form` "unknown". A version a
     form completes (an `add` text put in front of it) is judged, and the
     update advised, as the completed text, which the system reports as
     `version_used` (null when it is the same as given). `joined` is the
@@ -1496,8 +1510,9 @@ def lookup(conn, systems, *, cvss_threshold, epss_threshold, cvss_version,
         counts.sort(key=lambda pair: (-pair[1], pair[0]))
         raise TooManyResults(len(named), counts)
 
+    named_ids = sorted(named)
     results = score_ids(
-        conn, sorted(named),
+        conn, named_ids,
         cvss_threshold=cvss_threshold,
         epss_threshold=epss_threshold,
         cvss_version=cvss_version,
@@ -1505,7 +1520,24 @@ def lookup(conn, systems, *, cvss_threshold, epss_threshold, cvss_version,
         facts=facts,
         plugins=plugins,
     )
-    results.sort(key=_result_key)
+    # The order inside P2 needs the leads whether the answer carries facts
+    # or not, so the order is the same either way: from the facts when it
+    # does, from one batch read of the two facts the order needs when it
+    # does not (never one query per CVE), and no answer gains a facts key.
+    if facts:
+        leads_by_cve = {
+            result["cve"]: facts_module.leads(result.get("facts"))
+            for result in results
+        }
+    else:
+        leads_by_cve = facts_module.lead_map(
+            conn, named_ids, results, plugins
+        )
+
+    def order_key(result):
+        return _result_key(result, leads_by_cve)
+
+    results.sort(key=order_key)
     by_cve = {result["cve"]: result for result in results}
 
     answers = []
@@ -1540,8 +1572,8 @@ def lookup(conn, systems, *, cvss_threshold, epss_threshold, cvss_version,
                 )
             else:
                 not_affected += 1
-        affected.sort(key=lambda entry: _result_key(by_cve[entry["cve"]]))
-        maybe.sort(key=lambda entry: _result_key(by_cve[entry["cve"]]))
+        affected.sort(key=lambda entry: order_key(by_cve[entry["cve"]]))
+        maybe.sort(key=lambda entry: order_key(by_cve[entry["cve"]]))
         # the version form of this system: a named product that declares a
         # version form the system's version fits none of makes the answer
         # "unknown", with that product's example and where to look; a

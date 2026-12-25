@@ -34,6 +34,10 @@ DEFAULT_IMPACT = "total"
 # nothing to answer with.
 _NO_FACTS = ("rejected", "not found")
 
+# The two facts that decide the order inside P2 (see `leads`): no other
+# fact moves a CVE up or down inside a priority.
+_LEAD_FACTS = ("automatable", "impact")
+
 
 def parse_vector(vector):
     """The metrics of a CVSS vector as {KEY: value}, both upper case, or None
@@ -242,6 +246,24 @@ def build_facts(status, stored, kev, cvss):
     }
 
 
+def leads(facts):
+    """Whether this CVE leads inside P2 of a lookup answer, per the
+    contract: CISA itself calls the attack automatable and the impact
+    total, and said both itself, so neither name is in ``estimated``; an
+    estimate from the CVSS vector never leads. False for None and for
+    anything odd. A CVE that leads moves up inside P2 only, each half as
+    before (EPSS high to low, missing EPSS last, then id); it changes no
+    priority and no order of any other priority."""
+    if not isinstance(facts, dict):
+        return False
+    estimated = facts.get("estimated")
+    if not isinstance(estimated, list):
+        return False
+    if "automatable" in estimated or "impact" in estimated:
+        return False
+    return facts.get("automatable") is True and facts.get("impact") == "total"
+
+
 def facts_map(conn, ids, results, plugins=None):
     """{cve: facts} for these results; one query for all of them, never one
     each. `plugins` is the THREAT_PLUGINS specs in order (see
@@ -264,4 +286,46 @@ def facts_map(conn, ids, results, plugins=None):
             result.get("status"), winners(candidates, values),
             result.get("kev") is not None, result.get("cvss"),
         )
+    return out
+
+
+def lead_map(conn, ids, results, plugins=None):
+    """{cve: bool} `leads` for these results, without building the full
+    facts: one chunked query for all of them, never one each, reading only
+    the two facts the order needs (`_LEAD_FACTS`). A lookup uses it when
+    the request did not ask for facts, so the order is the same whether it
+    did or not and no answer gains a ``facts`` key. A CVE with no facts at
+    all (rejected or unknown) does not lead."""
+    ids = list(ids)
+    out = {result.get("cve"): False for result in results}
+    candidates = fact_candidates(conn, plugins)
+    asked = {
+        fact: candidates[fact]
+        for fact in _LEAD_FACTS
+        if fact in candidates
+    }
+    if not asked:
+        return out
+    full_ids = [full for fact in _LEAD_FACTS for full in asked[fact]]
+    numbers = store.resolve_metric_nums(conn, full_ids)
+    raw = store.lookup_extra_values(conn, ids, numbers.values())
+    num_to_full = {num: full for full, num in numbers.items()}
+    for result in results:
+        cve_id = result.get("cve")
+        if result.get("status") in _NO_FACTS:
+            continue  # no facts at all, so it cannot lead
+        values = {
+            num_to_full[num]: value
+            for num, value in raw.get(cve_id, {}).items()
+            if num in num_to_full
+        }
+        stored = winners(asked, values)
+        if "automatable" in stored and "impact" in stored:
+            # CISA said both, so nothing is estimated; the order reads the
+            # rule through `leads`, the same read the full facts get
+            out[cve_id] = leads({
+                "automatable": bool(stored["automatable"]),
+                "impact": stored["impact"],
+                "estimated": [],
+            })
     return out

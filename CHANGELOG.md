@@ -355,6 +355,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Task 77: inside P2 of a lookup answer the CVEs that lead come first:
+  the ones CISA itself calls automatable with total impact and said both
+  itself (neither name in `estimated`; an estimate from the CVSS vector
+  never leads), each half as before (EPSS high to low, missing EPSS last,
+  then id). The order is the same whether or not the request asked for
+  `facts` (when it did not, the two facts the order needs are read in one
+  batch), it changes no priority, and `POST /score` still answers in
+  request order.
 - Task 59: a download that is redirected to an address without https is
   refused before its content is read, at every step of the chain (and in
   the plugins that download through the same function); the refusal is

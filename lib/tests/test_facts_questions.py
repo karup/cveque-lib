@@ -505,3 +505,217 @@ def test_manifest_spec_is_the_one_reader():
     assert store.manifest_spec("not json") is None
     assert store.manifest_spec(None) is None
     assert store.manifest_spec("") is None
+
+
+# ------------------------------------------------- the order inside P2
+
+
+def test_leads_every_combination_of_the_two_facts_and_estimated():
+    # the rule: automatable true and impact total and CISA said both, so
+    # neither name is in estimated; every combination agrees with it
+    for automatable in (True, False):
+        for impact in ("total", "partial"):
+            for estimated in ([], ["automatable"], ["impact"],
+                              ["automatable", "impact"]):
+                got = facts.leads({
+                    "automatable": automatable, "impact": impact,
+                    "estimated": estimated,
+                })
+                want = automatable and impact == "total" and not estimated
+                assert got is want, (automatable, impact, estimated, got)
+
+
+def test_leads_none_and_odd_input_are_false():
+    # None (a rejected or unknown CVE gets no facts) and anything odd
+    assert facts.leads(None) is False
+    for odd in (5, "total", [], (), True, 0.0, set()):
+        assert facts.leads(odd) is False
+    # a missing key is not a yes
+    assert facts.leads({}) is False
+    assert facts.leads({"automatable": True}) is False
+    assert facts.leads({"impact": "total"}) is False
+    assert facts.leads({"automatable": True, "impact": "total"}) is False
+    # an estimated that is not a list is odd, and so is a truthy
+    # automatable that is not true
+    assert facts.leads({"automatable": True, "impact": "total",
+                        "estimated": "automatable"}) is False
+    assert facts.leads({"automatable": True, "impact": "total",
+                        "estimated": {"automatable": True}}) is False
+    assert facts.leads({"automatable": 1, "impact": "total",
+                        "estimated": []}) is False
+    # impact must be exactly "total"
+    assert facts.leads({"automatable": True, "impact": "Total",
+                        "estimated": []}) is False
+    assert facts.leads({"automatable": True, "impact": None,
+                        "estimated": []}) is False
+
+
+def test_leads_only_the_two_names_count():
+    # an estimate of any other name does not stop a lead: the rule names
+    # only automatable and impact
+    assert facts.leads({"automatable": True, "impact": "total",
+                        "estimated": ["network"]}) is True
+    assert facts.leads({"automatable": True, "impact": "total",
+                        "estimated": ["weakness", "exploit"]}) is True
+
+
+def test_lead_map_agrees_with_the_full_facts(tmp_path):
+    # the batch read the lookup uses without facts answers exactly what
+    # the full facts answer, for every shape of stored value
+    conn = build_conn(tmp_path)
+    try:
+        add_source(conn, "extra", manifest_json(
+            "extra", {"automatable": "automatable", "impact": "impact"},
+        ))
+        store_values(conn, "extra", "CVE-2024-0001",
+                     {"automatable": 1, "impact": "total"})
+        store_values(conn, "extra", "CVE-2024-0002",
+                     {"automatable": 0, "impact": "total"})
+        store_values(conn, "extra", "CVE-2024-0003",
+                     {"automatable": 1, "impact": "partial"})
+        store_values(conn, "extra", "CVE-2024-0004", {"impact": "total"})
+        store_values(conn, "extra", "CVE-2024-0005", {"automatable": 1})
+        conn.commit()
+        ids = [f"CVE-2024-000{i}" for i in range(1, 6)] + [
+            "CVE-2024-0006", "CVE-2024-0007",
+        ]
+        results = [
+            {"cve": cve_id, "status": "ok", "kev": None, "cvss": None}
+            for cve_id in ids
+        ]
+        # CVE-2024-0006 has no stored values but a vector that would
+        # estimate a lead
+        results[5]["cvss"] = {
+            "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+            "version": "3.1",
+        }
+        leads_by_cve = facts.lead_map(conn, ids, results)
+        fmap = facts.facts_map(conn, ids, results)
+        assert leads_by_cve == {
+            cve_id: facts.leads(fmap[cve_id]) for cve_id in ids
+        }
+        # and the shapes: both stored true/total leads, a stored false,
+        # a partial, one stored only and a stored nothing do not
+        assert leads_by_cve["CVE-2024-0001"] is True
+        assert leads_by_cve["CVE-2024-0002"] is False
+        assert leads_by_cve["CVE-2024-0003"] is False
+        assert leads_by_cve["CVE-2024-0004"] is False
+        assert leads_by_cve["CVE-2024-0005"] is False
+        # a CVE with no stored values at all does not lead, even when its
+        # vector would estimate a lead
+        assert leads_by_cve["CVE-2024-0006"] is False
+        # a rejected CVE has no facts, so it cannot lead
+        results.append({"cve": "CVE-2024-0008", "status": "rejected",
+                        "kev": None, "cvss": None})
+        leads_by_cve = facts.lead_map(
+            conn, ids + ["CVE-2024-0008"], results,
+        )
+        assert leads_by_cve["CVE-2024-0008"] is False
+    finally:
+        conn.close()
+
+
+def test_lead_map_without_the_plugin_tables(tmp_path):
+    # a snapshot without the plugin tables has no candidates: nobody
+    # leads, the old order stays
+    conn = build_conn(tmp_path)
+    try:
+        add_source(conn, "extra", manifest_json(
+            "extra", {"automatable": "automatable", "impact": "impact"},
+        ))
+        store_values(conn, "extra", "CVE-2024-0001",
+                     {"automatable": 1, "impact": "total"})
+        conn.commit()
+        conn.execute("DROP TABLE sources")
+        conn.execute("DROP TABLE source_metrics")
+        conn.execute("DROP TABLE source_values")
+        conn.commit()
+        results = [{"cve": "CVE-2024-0001", "status": "ok", "kev": None,
+                    "cvss": None}]
+        assert facts.lead_map(conn, ["CVE-2024-0001"], results) == {
+            "CVE-2024-0001": False,
+        }
+        assert facts.lead_map(conn, [], []) == {}
+    finally:
+        conn.close()
+
+
+def test_lead_map_follows_the_threat_plugins_order(tmp_path):
+    # the batch read decides between several candidates the same way the
+    # full facts do: the THREAT_PLUGINS order picks the winner, so the
+    # order is the same with and without facts whatever the plugins say
+    conn = build_conn(tmp_path)
+    try:
+        add_source(conn, "aaa", manifest_json(
+            "aaa", {"automatable": "automatable", "impact": "impact"},
+        ))
+        add_source(conn, "zzz", manifest_json(
+            "zzz", {"automatable": "automatable", "impact": "impact"},
+        ))
+        store_values(conn, "aaa", "CVE-2024-0001",
+                     {"automatable": 0, "impact": "partial"})
+        store_values(conn, "zzz", "CVE-2024-0001",
+                     {"automatable": 1, "impact": "total"})
+        conn.commit()
+        results = [{"cve": "CVE-2024-0001", "status": "ok", "kev": None,
+                    "cvss": None}]
+        # zzz first: its values win and the CVE leads
+        assert facts.lead_map(conn, ["CVE-2024-0001"], results,
+                              plugins=("zzz", "aaa")) == {
+            "CVE-2024-0001": True,
+        }
+        # aaa first: its values win and the CVE does not lead
+        assert facts.lead_map(conn, ["CVE-2024-0001"], results,
+                              plugins=("aaa", "zzz")) == {
+            "CVE-2024-0001": False,
+        }
+        # and the full facts read the same winners both ways
+        fmap = facts.facts_map(conn, ["CVE-2024-0001"], results,
+                               plugins=("zzz", "aaa"))
+        assert facts.leads(fmap["CVE-2024-0001"]) is True
+        fmap = facts.facts_map(conn, ["CVE-2024-0001"], results,
+                               plugins=("aaa", "zzz"))
+        assert facts.leads(fmap["CVE-2024-0001"]) is False
+    finally:
+        conn.close()
+
+
+def test_lead_map_reads_one_batch_not_one_per_cve(tmp_path):
+    # the whole read is chunked by the store and asked of the tables in a
+    # few statements: no query per CVE
+    conn = build_conn(tmp_path)
+    try:
+        add_source(conn, "extra", manifest_json(
+            "extra", {"automatable": "automatable", "impact": "impact"},
+        ))
+        ids = [f"CVE-2024-{i:05d}" for i in range(1, 201)]
+        store_values(conn, "extra", ids[0], {"automatable": 1,
+                                             "impact": "total"})
+        conn.commit()
+        statements = []
+        conn.set_trace_callback(
+            lambda sql: statements.append(sql.split()[0].upper())
+        )
+        try:
+            results = [{"cve": cve_id, "status": "ok", "kev": None,
+                        "cvss": None} for cve_id in ids]
+            got = facts.lead_map(conn, ids, results)
+        finally:
+            conn.set_trace_callback(None)
+        assert got[ids[0]] is True
+        assert all(not value for key, value in got.items() if key != ids[0])
+        # the statements are the table checks, the manifest read, the
+        # metric numbers and the one chunked value read: never one per CVE
+        assert statements.count("SELECT") <= 8, statements
+        # and the same few statements however many CVEs the list holds
+        small = []
+        conn.set_trace_callback(
+            lambda sql: small.append(sql.split()[0].upper())
+        )
+        try:
+            facts.lead_map(conn, ids[:10], results[:10])
+        finally:
+            conn.set_trace_callback(None)
+        assert len(small) == len(statements), (small, statements)
+    finally:
+        conn.close()
