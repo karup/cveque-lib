@@ -613,7 +613,10 @@ text (or none). The whole algorithm:
    system's version) too: the answer is the worse of the two judgements
    (the fewer repairs, with its maybes), and a CVE is repaired by it only
    when both say `no`. Without a real version above it the candidate stays
-   the "just after" judgement alone. Judge the affected CVEs at each
+   the "just after" judgement alone. Read the version texts and the
+   candidates in plain text order first: of two spellings of one version
+   (`4.24.11M`, `4.24.11m`), and of two that cannot be compared, the first
+   in that order stands, so every reader gives the same answer. Judge the affected CVEs at each
    candidate and count the repairs; the best is the candidate with the most
    repairs, with equal repairs the fewest maybes, then the lowest version. A
    candidate whose second or a later number is 1000 or more at a place where

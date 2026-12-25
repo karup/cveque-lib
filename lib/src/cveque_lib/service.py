@@ -558,8 +558,10 @@ def _repair_candidates(rows_by_cve, version):
                 inclusive.add(end)
             else:
                 exclusive.add(end)
-    return sorted(exclusive, key=_VERSION_SORT), sorted(
-        inclusive, key=_VERSION_SORT
+    # in plain text order first: a set has no order of its own, and two
+    # spellings of one version are equal to the version order
+    return sorted(sorted(exclusive), key=_VERSION_SORT), sorted(
+        sorted(inclusive), key=_VERSION_SORT
     )
 
 
@@ -772,7 +774,10 @@ def named_version_texts(rows):
     """The version texts these affects rows name anywhere (the `version`,
     `start` and `end` fields), without the texts that name no version ("*"
     and "", "-"). The lookup and the update check read the next real version
-    of a "later than" candidate through it."""
+    of a "later than" candidate through it. The list is in plain text order:
+    of two spellings of one version ("4.24.11M", "4.24.11m"), and of two
+    versions that cannot be compared, the reader then takes the same one in
+    every run, which a set does not promise."""
     texts = set()
     for row in rows:
         for field in ("version", "start", "end"):
@@ -783,7 +788,7 @@ def named_version_texts(rows):
                 and text != versions._NO_VERSION
             ):
                 texts.add(text)
-    return texts
+    return sorted(texts)
 
 
 def _next_real_version(texts, above, version):
@@ -1297,7 +1302,9 @@ def _repair_from_rows(rows_by_cve, of, version, all_rows=None,
     # OpenSSL 1.0.1u still has the CVEs that end there and repairs all that
     # end before it, more than "later than" any end of that line keeps when
     # the next real version is 1.0.2
-    exclusive = sorted(set(exclusive) | set(inclusive), key=_VERSION_SORT)
+    exclusive = sorted(
+        sorted(set(exclusive) | set(inclusive)), key=_VERSION_SORT
+    )
     exp_repairs = _group_repairs(rows_by_cve, exclusive, False, of)
     inc_repairs = _group_repairs(rows_by_cve, inclusive, True, of)
 

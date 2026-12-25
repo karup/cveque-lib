@@ -355,6 +355,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The update advice is the same in every run: the version texts were read
+  from a set, so where the data spells one version in two ways, or names two
+  that cannot be compared, the answer could change from one start to the
+  next (Cisco Finesse 11.6(1): 3 or 0 to check by hand after the update).
+  They are read in plain text order now.
 - Task 77: inside P2 of a lookup answer the CVEs that lead come first:
   the ones CISA itself calls automatable with total impact and said both
   itself (neither name in `estimated`; an estimate from the CVSS vector

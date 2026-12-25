@@ -720,3 +720,27 @@ def test_the_answer_agrees_with_the_slow_simple_one():
         assert (near is None) == (slow_near is None), where
         if near is not None:
             assert near == slow_near, where
+
+
+# --- the same answer in every run -----------------------------------------
+
+
+def test_two_spellings_of_one_version_are_read_in_text_order():
+    # "4.24.11M" and "4.24.11m" are one version to the version order; which
+    # one an answer names must not depend on the order of a set or of the rows
+    rows = [
+        _arow("CVE-A", end="4.24.11m", end_incl=1),
+        _arow("CVE-B", end="4.24.11M", end_incl=1),
+        _arow("CVE-C", version="4.24.10"),
+    ]
+    for given in (rows, rows[::-1]):
+        by_cve = {row["cve"]: [row] for row in given}
+        assert service.named_version_texts(given) == [
+            "4.24.10", "4.24.11M", "4.24.11m",
+        ]
+        _excl, incl = service._repair_candidates(by_cve, "4.24.9")
+        assert incl == ["4.24.11M", "4.24.11m"]
+        update, _near, _rep = service._repair_from_rows(
+            by_cve, 3, "4.24.9",
+        )
+        assert update["version"] == "4.24.11M"

@@ -166,7 +166,7 @@ that lies above the system's version: an exclusive end is that version; an inclu
 and the version just after it (`later_than` true). A "later than" candidate is judged at the next real version the data names above it too, in the
 same numbering: the answer is the worse of the two judgements (the fewer repairs, with its maybes), and a CVE is
 repaired by it only when both say "no". The best is the one with the most `repairs`; with equal repairs the fewest
-`maybe`, then the lowest version. A candidate numbered like another product (one of its numbers from the second on is
+`maybe`, then the lowest version; of two spellings of one version the first in plain text order. A candidate numbered like another product (one of its numbers from the second on is
 1000 or more at a place where the system's version has a number below 100; the first number is skipped, so a date-form
 patch level like Android's 2024-10-05 is not another product's numbering) is taken only when no other candidate repairs
 at least one CVE. Updating to it repairs `repairs` of the `of` affected CVEs and leaves `maybe` undecided; `repairs` +

@@ -3,6 +3,18 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: the same update advice in every run, 2026-12-25
+
+Found by the page's comparison with new reference answers, fixed by the maintainer in the library, which owns the rule.
+
+| Area | Severity | Finding | Result |
+|---|---|---|---|
+| Product | High | The update advice of some systems changed from one start of the library to the next: Cisco Finesse 11.6(1) said 3 or 0 CVEs to check by hand after the same update, Arista EOS named `4.24.11M` or `4.24.11m`. A 0 there is a wrong reassurance | Fixed: `named_version_texts` and the candidates are read in plain text order, no longer in the order of a set; contract and `docs/data-files.md` say the rule. 942 systems give the same answers with four hash seeds |
+| Security | None | No new input, request or stored value | Checked: only the order of texts already read changes |
+| Code | Low | No test could see it, because one run agrees with itself | Fixed: a test gives the rows in both orders and holds the texts, the candidates and the answer |
+
+The suite: 1,314 passed.
+
 ## Unreleased: task 77, the order inside P2, 2026-12-25
 
 Inside P2 of a `POST /lookup` answer the CVEs that lead come first: the
