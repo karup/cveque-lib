@@ -385,7 +385,7 @@ A row is one `affects` entry, with the columns a lookup judges with:
 | --- | --- | --- |
 | `cve` | string | the CVE the row is about |
 | `version` | string | the exact version text, or `""`/`"*"` for every version, or `"-"` for none; only used when the row has no range |
-| `version_update` | string | the update the version belongs to, `""` when there is none |
+| `version_update` | string | the update the version belongs to, `""` when there is none, or `"package"` for a package release (below) |
 | `start` | string | the range's lower limit text, `""` when there is none |
 | `start_incl` | bool | whether the lower limit belongs to the range |
 | `end` | string | the range's upper limit text, `""` when there is none |
@@ -396,6 +396,20 @@ Rows of one product are ordered by CVE; rows of the same CVE are in no
 guaranteed order, so a lookup must merge them, never pick the first.
 Rejected CVEs keep their rows here; a lookup leaves them out through the
 `rejected` flag of `scores.bin`.
+
+The rows come from NVD's CPE matches. A CVE whose configurations hold no
+cpeMatch takes them from the reporter's `affected` field of the same feed
+instead, so it is still named; a rejected CVE gets none of those.
+
+`version_update` is `""` for most rows and carries one more value,
+`"package"`. A reporter `affected` entry that would be a single unsure row,
+when the CPE it came from names a version (the release in
+`cpe:/o:redhat:enterprise_linux:9`, say), becomes a row whose `version` is
+that release and whose `version_update` is `"package"`. The word marks the
+version as the package release the reporter named, not a software update,
+and it keeps the row a maybe: a version of the same release is a maybe
+(reason `update`), a version of a different release is outside (`no`). The
+word `"package"` is never read as a version number.
 
 ## Version comparison
 

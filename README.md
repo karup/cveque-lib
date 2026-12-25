@@ -285,6 +285,12 @@ file, the binary layouts and the rules, complete on its own.
 reads: offline, in one request, and honest about what the data cannot say.
 `GET /api/v1/products?q=ngin` finds the product id (`f5:nginx`) first.
 
+A CVE's product rows come from NVD's CPE matches. A CVE whose configurations
+hold no cpeMatch takes them from the reporter's `affected` field of the same
+feed instead, so a CVE NVD has not given a CPE to (all 1,907 Linux kernel
+CVEs of December 2026) is still found; NVD's CPE data always wins and the two
+are never mixed in one CVE.
+
 ```
 curl -s -X POST http://127.0.0.1:8765/api/v1/lookup -H "Content-Type: application/json" -d "{\"systems\": [{\"ref\": \"web\", \"products\": [\"f5:nginx\"], \"version\": \"1.25.3\"}]}"
 ```
@@ -403,7 +409,9 @@ the weakness from `facts`.
 ## Data sources
 
 - NVD CVE feeds 2.0, 2002 to the current year:
-  <https://nvd.nist.gov/feeds/json/cve/2.0/>
+  <https://nvd.nist.gov/feeds/json/cve/2.0/>. Each feed also carries the
+  reporter's `affected` field, which a refresh reads for a CVE NVD gives no
+  CPE to.
 - EPSS: <https://epss.empiricalsecurity.com/>
 - CISA Known Exploited Vulnerabilities catalogue:
   <https://www.cisa.gov/known-exploited-vulnerabilities-catalog>

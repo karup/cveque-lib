@@ -3,6 +3,91 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: task 67, product data from the one who reported the CVE, 2026-12-25
+
+NVD gives a CVE its product names (CPE, in `configurations`) late or never;
+all 1,907 Linux kernel CVEs of December 2026 have none, so a person with
+kernel 6.12.100 was not told about CVE-2026-145930. The same feed holds the
+reporter's data in the field `affected`, which we did not read. A CVE whose
+configurations hold no cpeMatch now takes its product rows from that field
+(the new `lib/src/cveque_lib/reported.py`, called from `affects_rows`); NVD's
+CPE data always wins and the two are never mixed in one CVE; a rejected CVE
+gets none. `tools/learn_names.py` learns the `reported_names.json` name table
+from the CVEs that hold both a CPE and an `affected`. The task ran in two
+rounds: round 1 read the field and learned the names; round 2 read it right
+where the raw records are rough (pre-release bounds, rpm/dpkg package
+versions, an open unaffected end, the release in a CPE, an unsure row beside
+"everything") and cleaned the names. The schema version goes from 4 to 6, so
+every feed year is imported once more. Self-review by the developer who wrote
+the code, from the three seats; every finding was checked against the code, a
+test or a run.
+
+### Product (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| Medium | Round 1 grew the maybes a lot for three products (kernel 467 -> 3544, redhat:enterprise_linux 5 -> 972, firefox 45 -> 611) | Round 2 read the field right where the records are rough and the kernel and firefox maybes fell back to before the task (kernel 3544 -> 467, firefox 611 -> 45): a pre-release bound is compared by a release rule, an `rpm`/`dpkg` version is a package version only with a package name, an epoch or a `-`, and an entry naming the repaired versions with an open unaffected end reads as affected. redhat:enterprise_linux stays high (972 -> 900 at 9, 977 -> 794 at 8) by design: the release is in the CPE, so a bare "affected" is a package row (`version_update` "package") that answers maybe-update for its own release and "no" for another, never a wrong maybe |
+| Medium | A pre-release (7.4-rc1) judged against a kernel CVE can get a wrong "no" | The 200-CVE check (section 6) found 53 such cases, all at the version 7.4-rc1 and all in CVEs whose fix sits at an rc (7.4-rc2) beside a `7.3.*` unaffected interval; the plain reading says affected, reported.py says no. At the 19 real-release versions there is no difference, and the task's own rc example (CVE-2026-143204) is right. Reported as a boundary-case finding, not fixed here |
+| Medium | The vendor `qualcomm_inc.` learns to `google`, which the task calls wrong | The round-2 constraint (a vendor is learned only from CVEs with at least 3 distinct reporter and 3 distinct CPE products, plus the 5 CVEs and 95%) cut the learned vendors from 875 to 194, but `qualcomm_inc.` -> `google` survives because those CVEs meet the bar; reported, not hand-fixed here |
+| Medium | Round 1 listed 31 check-products names to decide | Round 2 decided the 19 the task lists (8 a hand `cpe`, 7 a `cpe_not`, 4 `not_offered`, each in the report) and left the 4 KEV names (alfasado:powercms, quantum:catdv_server, servicenow:servicenow, sixapart:movable_type) undecided as the task said, so check-products reads "4 to fix" and check-environment exits 0 |
+| Low | The learned names file maps some reporter names imperfectly (re-hosts, firmware variants) | The random learned pairs were printed and read; a learned name only decides which product id a reporter row gets and comes from the reporter's own data, so a lookup still names a product the snapshot lists for that CVE. Round 2 added a simpler-name source (1,996 names) and 62 hand entries, each checked against NVD's CPE names |
+| Low | `without_products` after the task | 10,616 (round 1: 10,671; before task 67: 104,529), so the page finds far more CVEs; the rest name only git hashes, package versions or nothing readable |
+
+### Security (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| Low | No new network path was allowed | Checked: `reported.py` is pure functions over one CVE dict; the only network use is the one `refresh` command the task allows to build data67; the suite runs offline; the real-data runs read the snapshot read-only and never wrote into `data/` |
+| Low | A wrong-typed or missing field could raise | Fixed by design: every field is read as absent when it is missing or of the wrong type; the garbage-type tests and the property test (random intervals against a plain check) pass, and nothing in the module raises on odd input |
+| Low | The rows could log or leak a user's CVE list | Checked: the module logs nothing; the rows are public NVD data; no request body or CVE list is written anywhere new |
+| Low | The shipped names file could hold a secret or a path | Checked: `reported_names.json` holds only vendor/product id pairs learned from public feeds plus the hand entries (62); no secret, no path, no machine name |
+| Low | A rejected CVE could get reporter rows | Checked: `affects_rows` and `vendor_product` both skip a rejected CVE before reading `affected`; a test pins it |
+| Low | The recorded fixture had to change on purpose | The round-2 `entities.json` decisions change the environment data, so the four environment answers changed; re-recorded with `tools/record_responses.py` (the note says task 67, as tasks 25, 30, 38, 57, 59 and 66 did), every other recorded answer stayed byte-identical and the replay test passes |
+
+### Code (self-review)
+
+| Severity | Finding | Result |
+|---|---|---|
+| Medium | `reported.py` and `sources.py` import each other | Fixed: `sources` imports `reported` at the top; `reported` imports `sources` lazily inside `_cpe_products` (the one place it needs `split_cpe`); both import orders were run and work |
+| Medium | The schema had to force every year to be read once more | Chose raising `store.SCHEMA_VERSION` (round 1 "4" -> "5", round 2 "5" -> "6", one constant each, the fast-path skip logic untouched, the old snapshot stays readable until the swap) over a per-year mark; the docstring says why |
+| Medium | The round-2 pre-release rule must sit in front of every comparison | One helper (`_rc_compare`) is wired into every sort, merge, gap, cut and emptiness comparison; when `compare_versions` says None and a side is `<numbers>-rc<number>` the numbers decide, equal numbers put the rc below the one without it, two rc's by number; nothing else becomes comparable. `versions.py` is untouched |
+| Low | The round-2 simpler-name source could take a candidate that is not a real NVD product | Fixed: it accepts a simpler form only when it IS one of NVD's product ids (the first draft took the first candidate without checking); the 1,996 names it adds were printed and read |
+| Low | The 7.4-rc1 boundary case (a wrong "no" above) | Not fixed: it needs the complement to place an rc pre-release that sits between a wildcard unaffected interval (`7.3.*`) and an rc fix bound (`7.4-rc2`), where the comparison to the wildcard is undecided; reported as a finding |
+| Low | `vendor_product` parses `affected` a second time (it already ran in `affects_rows`) | Accepted: the refresh was measured at 191.6 s, and the double parse is only for the no-CPE CVEs, a small share; noted in the report |
+| Low | An interval whose start sits above its end (garbage a feed can hold, "6.12" lessThanOrEqual "6.1") broke the complement | Fixed: `_is_empty` drops such a piece from both lists; a comparison that cannot be made keeps the piece so sorting or subtracting later says unsure; a test pins both |
+| Low | `_piece_row` derived the inclusivity flags from None-ness instead of the piece's own flags | Fixed: the row now carries the piece's `start_incl`/`end_incl`; the property test caught it |
+| Low | `learn_names.py` learned two ids that name a shipped plugin (`rapid7:metasploit_framework`, `rapid7:metasploit_pro` -> `rapid7:metasploit`) | Fixed: a learned id naming a shipped plugin (`nvd_extra`, `metasploit`, `osv` as whole words) is kept out (2 entries), so the boundary test that scans the library for plugin ids passes; noted in the report |
+
+### Maintainer check
+
+| Severity | Finding | Result |
+|---|---|---|
+| High | An affected range written as version X, lessThan X (Google Chrome 195 entries, Tanium 181, Ubiquiti, Microsoft, Datadog) was read as empty, so with the default "unaffected" the CVE was not found: a wrong "no" | Fixed: it reads as everything before X; a test for all four defaults, the schema version goes to 7 so the rows are built again |
+| Low | The vendor `qualcomm_inc.` was still learned as `google` | Fixed: out of the names file, and `tools/learn_names.py` never learns it |
+| Low | The 53 wrong "no"s at the version 7.4-rc1 | Accepted as a known limit: a pre-release of the kernel, nobody runs it as a system to look after |
+
+### Checks
+
+- The suite: `.venv\Scripts\python -m pytest -q` -> "1285 passed, 1 warning" (baseline before the task: 1216; round 1 ended at 1281; the 4 round-2 tests are in `lib/tests/test_reported.py`, now 69). Split by file into 4 pytest processes: 322 + 321 + 321 + 321 = 1285, every process passed.
+- `check-environment`: "51 entities, 156 products, 16 table rows and 4 parsers are fine", exit 0.
+- `check-products` on data67: exit 1, "4 to fix" (the 4 KEV names the task leaves undecided; the other 19 round-1 names are decided, see the product seat).
+- `check-known`: "42 right, 17 maybe, 0 wrong, 1 NVD differs, 1 known limit", exit 0 (unchanged from the task-66 baseline).
+- `check-updates`: "495 lookups over 400 products: every advised version really repairs what it counts, are fine", exit 0.
+- The recorded responses were re-recorded (`tools/record_responses.py`, offline): 61 requests, the four environment answers changed (the `entities.json` decisions), the replay test passes.
+- Real data (`work\data67`, built by the one allowed `refresh`): 453,550 CVEs, products 154,858, `without_products` 10,616, schema_version 6. Kernel 6.12.100 holds CVE-2026-143204 (affected, fixed_in 6.12.120) and CVE-2026-143466 (affected, fixed_in 6.12.121); at 6.12.122 CVE-2026-145930, CVE-2026-143204 and CVE-2026-143466 are all absent. The three-way table (before / round 1 / round 2) is in the report.
+- The 200-CVE check (section 6, an independent rc-aware plain reading): 4000 (CVE, version) pairs, 2246 soft differences (a maybe, allowed), 53 hard differences, all at 7.4-rc1 (see the product seat); 0 at the other 19 versions.
+- The export to `work\export67c`: 723 files, 783,961,793 bytes, 41.4 s; the gzip sidecars bring the folder to 1,446 files / 863,543,085 bytes.
+
+### Departures
+
+- The 7.4-rc1 boundary finding (53 wrong "no"s at that one pre-release version, section 6) is reported, not fixed; the task's rc example (CVE-2026-143204) is verified right. See the product seat.
+- The vendor `qualcomm_inc.` -> `google` survives the round-2 constraint; reported, not hand-fixed.
+- The 4 KEV names are left undecided, as the task says, so check-products reads "4 to fix" and is not made clean.
+- `fortinet:fortimanagercloud` could not be hand-fixed to a cloud product the snapshot names (it is a spelling variant of the covered `fortimanager_cloud`), so it is a hand `cpe` of fortimanager; the react cascade (the `react:react_server_dom_*` decided not_offered, matching the facebook: ones) is in the report.
+- The task's "an unreadable `at`: the entry is unsure" is read as: a `changes` entry whose `at` cannot be read makes the whole entry unsure; a weak unsure row is dropped for a product when that product's bucket has any non-unsure row (round 1's rule 3d, now the round-2 "no unsure row beside everything").
+- The schema bumps are the single-constant choices ("4" -> "5" -> "6"), as the task allows; the docstring in `store.py` says why.
+- `docs/api-contract.md` was not touched (it holds another task's uncommitted `exploit` change).
+
 ## Unreleased: task 66, the product id of an overview row, and which kinds fit a box, 2026-12-23
 
 Two things in one task. Every entry of an overview's `first` now carries

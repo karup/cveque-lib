@@ -9,6 +9,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Task 67: a CVE whose configurations hold no cpeMatch takes its product
+  rows from the reporter's `affected` field of the same NVD feed, so the
+  Linux kernel CVEs of December 2026, which NVD gave no CPE to, now name
+  `linux:linux_kernel` and a lookup finds them. NVD's CPE data always wins
+  and the two are never mixed in one CVE; a rejected CVE gets none. The new
+  `lib/src/cveque_lib/reported.py` reads the field into the same row dicts
+  (exact, range, every version, or an unsure `"-"`), and
+  `tools/learn_names.py` learns the `reported_names.json` name table from
+  the CVEs that hold both a CPE and an `affected`. Round 2 read the field
+  right where the raw records are rough, and dropped most of the unsure
+  rows: a pre-release bound (`7.4-rc1`) is now compared by a release rule,
+  so the kernel CVEs written with rc bounds are no longer unsure
+  (CVE-2026-143204 gives its five ranges and an empty `[7.4,7.4-rc1)`);
+  an `rpm`/`dpkg` version counts as a package version only with a package
+  name, an epoch or a `-`; an entry that names the repaired versions with
+  an open unaffected end reads as affected, not one unsure row; a bare
+  "affected" whose CPE names the release becomes a row of that release
+  (`version_update` "package", judged "no" for another release and "maybe"
+  with reason "update" for this one); and the unsure row is dropped beside
+  an "every version" row. The names too: a vendor is learned only from CVEs
+  with at least 3 distinct reporter and 3 distinct CPE products, a second
+  source tries simpler forms of the product name, and hand entries map the
+  reporter's own names (iOS, the NetScaler ADC and Gateway, the Forti cloud
+  products, the Cisco ASA, the SQL Server line, MediaWiki). The schema
+  version goes from 4 to 7, so every feed year is imported once more.
 - Task 66: every entry of an overview's `first` carries the `product`
   id, right after the name: one product the snapshot's product data
   names for that CVE (`vendor:product`, as `POST /lookup` and

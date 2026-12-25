@@ -1,5 +1,5 @@
 {
- "note": "Recorded before the library/API split and re-recorded for task 25 (GET /environment gained layouts and its ETag changed with it), task 30 (the environment data gained tags, entities and products, so the ETag changed again), the near-field round (POST /lookup gained the near field, so every system answer changed, and GET /environment and the exported environment file gained the does table, so its ETag changed again), and task 38 (the lookup answers gained version_used and every Windows release and Java gained a version form in the environment data, so every system answer and the environment ETag changed again). Task 57 re-recorded it again: the update and near answers gained the own and own_urgent fields, the walk, the next real version of a later-than candidate and the another-product's-numbering rule, so the recorded lookup answers that carry an update gained the two fields. Task 59 re-recorded it again: every answer gained the cross-origin-resource-policy and cross-origin-opener-policy headers, so every recorded answer's headers gained the two. Task 66 re-recorded it again: GET /environment gained the places key (the served map of entity id to the kinds and jobs that fit its box), so the environment answer and its ETag changed, and the 304 revalidation with it. built_at is fixed in the past so meta.stale is always true.",
+ "note": "Recorded before the library/API split and re-recorded for task 25 (GET /environment gained layouts and its ETag changed with it), task 30 (the environment data gained tags, entities and products, so the ETag changed again), the near-field round (POST /lookup gained the near field, so every system answer changed, and GET /environment and the exported environment file gained the does table, so its ETag changed again), and task 38 (the lookup answers gained version_used and every Windows release and Java gained a version form in the environment data, so every system answer and the environment ETag changed again). Task 57 re-recorded it again: the update and near answers gained the own and own_urgent fields, the walk, the next real version of a later-than candidate and the another-product's-numbering rule, so the recorded lookup answers that carry an update gained the two fields. Task 59 re-recorded it again: every answer gained the cross-origin-resource-policy and cross-origin-opener-policy headers, so every recorded answer's headers gained the two. Task 66 re-recorded it again: GET /environment gained the places key (the served map of entity id to the kinds and jobs that fit its box), so the environment answer and its ETag changed, and the 304 revalidation with it. Task 67 re-recorded it again: the reporter's reading of the affected field changed (round 2), so the product data and the environment data it feeds changed, and the environment answer and its ETag changed with them. built_at is fixed in the past so meta.stale is always true.",
  "snapshot": {
   "cves": [
    {
@@ -11480,8 +11480,8 @@
    "name": "environment",
    "status": 200,
    "headers": {
-    "etag": "\"2b0c984b1140e2953184695ea606c8a35e8b0fdecc19025619e306363bbe0d2c\"",
-    "content-length": "62515",
+    "etag": "\"d08489602abf72b1df268c56e822275931e1e44ffb1705753847d73672caa14d\"",
+    "content-length": "63415",
     "content-type": "application/json",
     "vary": "Accept-Encoding",
     "x-content-type-options": "nosniff",
@@ -13312,6 +13312,12 @@
        "docker:docker",
        "mobyproject:moby",
        "docker:docker_desktop"
+      ],
+      "cpe_not": [
+       {
+        "cpe": "docker:docker_sandboxes",
+        "reason": "Docker Sandboxes (sbx) is a separate Docker product, not the Docker engine"
+       }
       ]
      },
      {
@@ -13502,7 +13508,8 @@
       "name": "HAProxy",
       "role": "rproxy",
       "cpe": [
-       "haproxy:haproxy"
+       "haproxy:haproxy",
+       "haproxy:haproxy_enterprise"
       ]
      },
      {
@@ -14249,6 +14256,12 @@
        "linux",
        "rhel",
        "red-hat"
+      ],
+      "cpe_not": [
+       {
+        "cpe": "redhat:rhel_els",
+        "reason": "Extended Life Cycle Support, a RHEL support tier, not a RHEL release"
+       }
       ]
      },
      {
@@ -14486,7 +14499,8 @@
       "name": "React",
       "role": "library",
       "cpe": [
-       "facebook:react"
+       "facebook:react",
+       "react:react"
       ],
       "tags": [
        "javascript",
@@ -14839,7 +14853,8 @@
        "sonicwall:sma_7210_firmware",
        "sonicwall:sma_500v",
        "sonicwall:sma_8000v_firmware",
-       "sonicwall:sma_8200v_firmware"
+       "sonicwall:sma_8200v_firmware",
+       "sonicwall:sma1000"
       ],
       "tags": [
        "sonicwall",
@@ -14947,7 +14962,8 @@
       "cpe": [
        "fortinet:fortimanager",
        "fortinet:fortimanager_cloud",
-       "fortinet:fortimanager_firmware"
+       "fortinet:fortimanager_firmware",
+       "fortinet:fortimanagercloud"
       ],
       "tags": [
        "fortinet",
@@ -14998,7 +15014,8 @@
       "name": "Express",
       "role": "library",
       "cpe": [
-       "openjsf:express"
+       "openjsf:express",
+       "expressjs:express"
       ],
       "tags": [
        "javascript",
@@ -15013,6 +15030,10 @@
        {
         "cpe": "express:express",
         "reason": "another package that shares the name"
+       },
+       {
+        "cpe": "ui:express",
+        "reason": "a Ubiquiti UniFi product, not the Express web framework"
        }
       ]
      },
@@ -15039,7 +15060,9 @@
       "name": "pip",
       "role": "build",
       "cpe": [
-       "pypa:pip"
+       "pypa:pip",
+       "python_packaging_authority:pip",
+       "pip_maintainers:pip"
       ],
       "tags": [
        "python",
@@ -15115,6 +15138,22 @@
        },
        {
         "cpe": "zohocorp:manageengine_access_manager_plus",
+        "reason": "a different ManageEngine product"
+       },
+       {
+        "cpe": "zohocorp:manageengine_key_manager_plus",
+        "reason": "a different ManageEngine product"
+       },
+       {
+        "cpe": "zohocorp:manageengine_analytics_plus",
+        "reason": "a different ManageEngine product"
+       },
+       {
+        "cpe": "zohocorp:manageengine_datasecurity_plus",
+        "reason": "a different ManageEngine product"
+       },
+       {
+        "cpe": "zohocorp:manageengine_opmanager_plus",
         "reason": "a different ManageEngine product"
        }
       ]
@@ -15252,7 +15291,8 @@
       "role": "shop",
       "cpe": [
        "papercut:papercut_mf",
-       "papercut:papercut_ng"
+       "papercut:papercut_ng",
+       "papercut:papercut_ng_mf"
       ],
       "tags": [
        "print management",
@@ -16725,8 +16765,8 @@
    "name": "environment_head",
    "status": 200,
    "headers": {
-    "etag": "\"2b0c984b1140e2953184695ea606c8a35e8b0fdecc19025619e306363bbe0d2c\"",
-    "content-length": "62515",
+    "etag": "\"d08489602abf72b1df268c56e822275931e1e44ffb1705753847d73672caa14d\"",
+    "content-length": "63415",
     "content-type": "application/json",
     "vary": "Accept-Encoding",
     "x-content-type-options": "nosniff",
@@ -16743,7 +16783,7 @@
    "name": "environment_304",
    "status": 304,
    "headers": {
-    "etag": "\"2b0c984b1140e2953184695ea606c8a35e8b0fdecc19025619e306363bbe0d2c\"",
+    "etag": "\"d08489602abf72b1df268c56e822275931e1e44ffb1705753847d73672caa14d\"",
     "x-content-type-options": "nosniff",
     "referrer-policy": "no-referrer",
     "x-frame-options": "DENY",
@@ -16758,8 +16798,8 @@
    "name": "environment_bad_etag",
    "status": 200,
    "headers": {
-    "etag": "\"2b0c984b1140e2953184695ea606c8a35e8b0fdecc19025619e306363bbe0d2c\"",
-    "content-length": "62515",
+    "etag": "\"d08489602abf72b1df268c56e822275931e1e44ffb1705753847d73672caa14d\"",
+    "content-length": "63415",
     "content-type": "application/json",
     "vary": "Accept-Encoding",
     "x-content-type-options": "nosniff",
@@ -18590,6 +18630,12 @@
        "docker:docker",
        "mobyproject:moby",
        "docker:docker_desktop"
+      ],
+      "cpe_not": [
+       {
+        "cpe": "docker:docker_sandboxes",
+        "reason": "Docker Sandboxes (sbx) is a separate Docker product, not the Docker engine"
+       }
       ]
      },
      {
@@ -18780,7 +18826,8 @@
       "name": "HAProxy",
       "role": "rproxy",
       "cpe": [
-       "haproxy:haproxy"
+       "haproxy:haproxy",
+       "haproxy:haproxy_enterprise"
       ]
      },
      {
@@ -19527,6 +19574,12 @@
        "linux",
        "rhel",
        "red-hat"
+      ],
+      "cpe_not": [
+       {
+        "cpe": "redhat:rhel_els",
+        "reason": "Extended Life Cycle Support, a RHEL support tier, not a RHEL release"
+       }
       ]
      },
      {
@@ -19764,7 +19817,8 @@
       "name": "React",
       "role": "library",
       "cpe": [
-       "facebook:react"
+       "facebook:react",
+       "react:react"
       ],
       "tags": [
        "javascript",
@@ -20117,7 +20171,8 @@
        "sonicwall:sma_7210_firmware",
        "sonicwall:sma_500v",
        "sonicwall:sma_8000v_firmware",
-       "sonicwall:sma_8200v_firmware"
+       "sonicwall:sma_8200v_firmware",
+       "sonicwall:sma1000"
       ],
       "tags": [
        "sonicwall",
@@ -20225,7 +20280,8 @@
       "cpe": [
        "fortinet:fortimanager",
        "fortinet:fortimanager_cloud",
-       "fortinet:fortimanager_firmware"
+       "fortinet:fortimanager_firmware",
+       "fortinet:fortimanagercloud"
       ],
       "tags": [
        "fortinet",
@@ -20276,7 +20332,8 @@
       "name": "Express",
       "role": "library",
       "cpe": [
-       "openjsf:express"
+       "openjsf:express",
+       "expressjs:express"
       ],
       "tags": [
        "javascript",
@@ -20291,6 +20348,10 @@
        {
         "cpe": "express:express",
         "reason": "another package that shares the name"
+       },
+       {
+        "cpe": "ui:express",
+        "reason": "a Ubiquiti UniFi product, not the Express web framework"
        }
       ]
      },
@@ -20317,7 +20378,9 @@
       "name": "pip",
       "role": "build",
       "cpe": [
-       "pypa:pip"
+       "pypa:pip",
+       "python_packaging_authority:pip",
+       "pip_maintainers:pip"
       ],
       "tags": [
        "python",
@@ -20393,6 +20456,22 @@
        },
        {
         "cpe": "zohocorp:manageengine_access_manager_plus",
+        "reason": "a different ManageEngine product"
+       },
+       {
+        "cpe": "zohocorp:manageengine_key_manager_plus",
+        "reason": "a different ManageEngine product"
+       },
+       {
+        "cpe": "zohocorp:manageengine_analytics_plus",
+        "reason": "a different ManageEngine product"
+       },
+       {
+        "cpe": "zohocorp:manageengine_datasecurity_plus",
+        "reason": "a different ManageEngine product"
+       },
+       {
+        "cpe": "zohocorp:manageengine_opmanager_plus",
         "reason": "a different ManageEngine product"
        }
       ]
@@ -20530,7 +20609,8 @@
       "role": "shop",
       "cpe": [
        "papercut:papercut_mf",
-       "papercut:papercut_ng"
+       "papercut:papercut_ng",
+       "papercut:papercut_ng_mf"
       ],
       "tags": [
        "print management",

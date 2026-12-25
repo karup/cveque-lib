@@ -40,13 +40,16 @@ where = ["src"]
 
 # The environment data ships with the package: the decision table, the
 # entities and the parsers are read at start and served by the API. The
-# search cases ship too: the export writes them into cases.json.
+# search cases ship too: the export writes them into cases.json. The
+# reported names (task 67) ship too: the refresh reads them when it turns
+# the reporter's `affected` field into product rows.
 [tool.setuptools.package-data]
 cveque_lib = [
     "environment/*.json",
     "environment/parsers/*.json",
     "environment/README.md",
     "search_cases.json",
+    "reported_names.json",
 ]
 
 [tool.pytest.ini_options]

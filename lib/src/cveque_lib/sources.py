@@ -21,6 +21,8 @@ from typing import NamedTuple
 import ijson
 import requests
 
+from . import reported
+
 DOWNLOAD_TIMEOUT = 60  # seconds
 DOWNLOAD_RETRIES = 3
 MAX_DOWNLOAD_BYTES = 500 * 1024 * 1024  # 500 MB cap on downloaded bytes
@@ -608,6 +610,24 @@ def _collect_node(node, platform, rows, broken):
         _collect_node(child, platform, rows, broken)
 
 
+def _any_cpe_match(configurations) -> bool:
+    """True when any configuration node, or a node below it, holds a
+    cpeMatch list with an entry in it. Such a CVE has NVD's CPE data, and
+    the reporter's `affected` field is then never read (task 67: NVD's
+    data always wins, the two are never mixed in one CVE)."""
+    for configuration in configurations:
+        stack = [configuration]
+        while stack:
+            node = stack.pop()
+            if not isinstance(node, dict):
+                continue
+            matches = node.get("cpeMatch")
+            if isinstance(matches, list) and matches:
+                return True
+            stack.extend(_node_children(node))
+    return False
+
+
 def affects_rows(cve: dict):
     """(product rows, unreadable CPEs) for one NVD 2.0 CVE object.
 
@@ -615,13 +635,21 @@ def affects_rows(cve: dict):
     columns of the affects table, minus the product number and the CVE id,
     which the store adds. `negate: true` anywhere in the CVE makes every
     row of it a platform condition, as the task asks.
-    """
+
+    A CVE whose configurations hold no cpeMatch at all takes its rows from
+    the reporter's `affected` field instead (task 67, the `reported`
+    module); a rejected CVE gets none of those."""
     configurations = _configurations(cve)
     platform = any(_has_negate(item) for item in configurations)
     rows = []
     broken = [0]
     for configuration in configurations:
         _collect_node(configuration, platform, rows, broken)
+    if (
+        not _any_cpe_match(configurations)
+        and map_vuln_status(cve.get("vulnStatus")) != "rejected"
+    ):
+        rows.extend(reported.reported_rows(cve))
     return rows, broken[0]
 
 
@@ -648,7 +676,11 @@ def vendor_product(cve: dict):
        description; if none, the first whose vendor does;
     c. else the first vulnerable match collected;
     d. else the first criteria of any kind.
-    """
+
+    A CVE whose configurations hold no cpeMatch at all has no CPE name:
+    the first product of the reporter's `affected` rows is given instead
+    (task 67), and a rejected CVE, which gets no rows, none of those;
+    else null as before."""
     description = english_description(cve) or ""
     vulnerable_matches = []
     first_any = None
@@ -670,7 +702,17 @@ def vendor_product(cve: dict):
             return vendor, product
     if vulnerable_matches:
         return vulnerable_matches[0]
-    return first_any if first_any is not None else (None, None)
+    if first_any is not None:
+        return first_any
+    configurations = _configurations(cve)
+    if (
+        not _any_cpe_match(configurations)
+        and map_vuln_status(cve.get("vulnStatus")) != "rejected"
+    ):
+        rows = reported.reported_rows(cve)
+        if rows:
+            return rows[0]["vendor"], rows[0]["product"]
+    return None, None
 
 
 def english_description(cve: dict):

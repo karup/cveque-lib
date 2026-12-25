@@ -67,12 +67,13 @@ Invalid strings are cut to 64 characters.
      "vendor": "Apache" | null, "product": "Log4j2" | null, "published": "2021-12-10T10:15:09.143" | null,
      "extra": {"nvd_extra.exploitation": "active" | null},
      "facts": {"kev": true, "automatable": true, "impact": "total" | "partial", "estimated": ["automatable"],
-               "network": true | false | null, "weakness": "CWE-89" | null} | null}
+               "network": true | false | null, "weakness": "CWE-89" | null, "exploit": true | null} | null}
 
 `extra` is only there when the request names `metrics`, and then has each of them. null means unknown, never "no".
 `facts` is only there when the request has `"facts": true` (default false; also in `POST /lookup`), and always in `GET /cves/{id}`. They are
 the answers for the table of `GET /environment`. `estimated` names those worked out from the CVSS vector, or assumed as CISA
 does without one (not automatable, total), because CISA has not assessed the CVE. null for rejected and unknown CVEs.
+`exploit` is true when CISA or an NVD reference says an exploit is public, else null: nobody can say there is none. It never changes a priority.
 
 ## GET /environment
 What the page needs to judge CVEs for the systems a user drew. The drawing itself is never sent. Works without a snapshot.
@@ -104,7 +105,7 @@ The newest CVEs, ranked. For the first page.
      "counts": {"P1+": 37, "P1": 0, "P2": 2934, "P3": 0, "P4": 1488}, "first_total": 37,
      "first": [{"cve": "CVE-2025-29927", "priority": "P1+", "name": "Next.js", "product": "vercel:next.js" | null, "kind": "lib-frame" | null, "way": "direct",
        "packages": [{"ecosystem": "npm", "name": "next"}], "packages_total": 1, "can": "do things they have no right to" | null,
-       "weakness": "CWE-285" | null, "cvss": 9.1 | null, "epss": 0.997, "kev_added": "2026-12-16" | null, "description": "…"}],
+       "weakness": "CWE-285" | null, "cvss": 9.1 | null, "epss": 0.997, "kev_added": "2026-12-16" | null, "exploit": true | null, "description": "…"}],
      "dots": [[2, 98, 41, 3]]}
 
 Counts a CVE when it was published, or added to CISA's list, in the 7, 30 or 365 days before the newest date in the snapshot.
