@@ -147,6 +147,8 @@ A `v` before a digit is removed; an empty version means null. Response:
      "results": [Result]}
 
 `systems` is in request order. `affected` and `maybe` start with the highest priority, then the highest EPSS, then by id.
+Inside P2, the CVEs CISA itself calls automatable with total impact come first (`facts.automatable` true, `facts.impact` `total`, neither
+in `estimated`), each half by EPSS and id. The order is the same whether or not `facts` was asked for. It changes no priority.
 `results` has every CVE named in `systems` once, with the content `/score` gives.
 `maybe` means the data cannot decide: `platform`, only together with other software; `update`, only a certain update or
 release candidate; `version`, no version was given, the versions cannot be compared, or one version is only the beginning

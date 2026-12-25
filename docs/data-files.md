@@ -269,10 +269,13 @@ is there for exactly that.
 
 ## Ranking a list from the files
 
-The API ranks a scored list by priority, then the highest EPSS, then the
-id. From the files the same order is:
+The API ranks a scored list by priority, inside P2 the CVEs that CISA calls
+automatable with total impact first, then the highest EPSS, then the id.
+From the files the same order is:
 
     sort by (priority code ascending,
+             in P2 only: automatable bit set, impact-total bit set and
+                 neither estimated bit set, first,
              epss100000 == 0xFFFFFFFF last,
              epss100000 descending,
              id ascending)
