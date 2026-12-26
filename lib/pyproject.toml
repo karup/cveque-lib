@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "CVE prioritization library: snapshot store, refresh, scoring, facts and the decision table"
 license = "BSD-3-Clause"
 requires-python = ">=3.11"
-authors = [{ name = "cve_prioritizer contributors" }]
+authors = [{ name = "CVEQue contributors" }]
 keywords = ["CVE", "CVSS", "EPSS", "KEV", "vulnerability"]
 classifiers = [
     "Development Status :: 4 - Beta",
