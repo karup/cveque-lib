@@ -112,7 +112,7 @@ def _cache_name(url: str) -> str:
     return re.sub(r"[^A-Za-z0-9._-]", "_", name) or "download"
 
 
-def download(url: str, cache_dir, *, session=None, use_cache: bool = True,
+def download(url: str, cache_dir, *, session=None,
              name: str | None = None, max_bytes: int | None = None,
              etag: bool = False, keep_on_error: bool = False,
              check=None) -> Path:
@@ -151,8 +151,6 @@ def download(url: str, cache_dir, *, session=None, use_cache: bool = True,
         dest = cache_dir / re.sub(r"[^A-Za-z0-9._-]", "_", str(name))
     sidecar = cache_dir / (dest.name + ".etag")
     limit = MAX_DOWNLOAD_BYTES if max_bytes is None else max_bytes
-    if use_cache and dest.exists():
-        return dest
 
     http = session if session is not None else requests
     last_error = None
@@ -240,7 +238,7 @@ def fetch_nvd_meta_sha256(year: int, cache_dir, *, session=None):
     Returns None when the file has no sha256 line.
     """
     path = download(
-        NVD_META_URL.format(year=year), cache_dir, session=session, use_cache=False
+        NVD_META_URL.format(year=year), cache_dir, session=session
     )
     text = path.read_text(encoding="utf-8", errors="replace")
     for line in text.splitlines():
@@ -293,7 +291,6 @@ def ensure_nvd_feed_gz(year: int, meta_sha, cache_dir, *, session=None):
 
     gz_path = download(
         NVD_FEED_URL.format(year=year), cache_dir, session=session,
-        use_cache=False,
         check=check_feed_hash if meta_sha is not None else None,
     )
     if meta_sha is not None:

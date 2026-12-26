@@ -36,10 +36,8 @@ ALLOWED = {
     "api/pyproject.toml": "the GitHub URLs stay (rule 2)",
     ".github/workflows/test.yml": "repository folder paths on CI (rule 2); "
                                   "the lead renames the folder later",
-    "start.py": "the site candidates and the old-package migration name "
-                "the old names (rules 3 and 6)",
-    "api/tests/test_start.py": "the migration tests name the old packages "
-                               "(rule 6)",
+    "api/tests/test_start.py": "the workflow install-path test names the "
+                               "repository folder (rule 2)",
     "api/tests/test_names.py": "the test itself names what it looks for",
 }
 

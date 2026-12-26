@@ -113,11 +113,6 @@ def test_download_streams_to_cache_and_renames(tmp_path):
     assert path.read_bytes() == b"abcdef"
     assert path.parent == tmp_path
     assert not list(tmp_path.glob("*.part"))
-    # second call uses the cache, no new request
-    session2_calls = len(session.calls)
-    again = sources.download("https://example.test/file.gz", tmp_path, session=session)
-    assert again == path
-    assert len(session.calls) == session2_calls
 
 
 def test_download_rejects_non_https(tmp_path):
@@ -267,7 +262,7 @@ def test_keep_on_error_does_not_keep_over_a_refused_redirect(tmp_path):
     session = FakeSession({"https://example.test/file": chain})
     with pytest.raises(sources.SourceError):
         sources.download("https://example.test/file", tmp_path, session=session,
-                         use_cache=False, keep_on_error=True)
+                         keep_on_error=True)
     assert (tmp_path / "file").read_bytes() == b"good"  # the old file stays
 
 
@@ -894,20 +889,6 @@ def test_download_check_runs_on_the_temp_file_before_the_replace(tmp_path):
     assert not list(tmp_path.glob("*.part"))
 
 
-def test_download_check_not_run_on_a_cached_hit(tmp_path):
-    (tmp_path / "f").write_bytes(b"cached")
-    session = FakeSession({})
-
-    def check(path):  # pragma: no cover - must never run
-        raise AssertionError("the check must not run on a cached hit")
-
-    path = sources.download(
-        "https://example.test/f", tmp_path, session=session, check=check
-    )
-    assert path.read_bytes() == b"cached"
-    assert session.calls == []
-
-
 def test_download_failed_check_keeps_the_old_file_and_the_old_etag(tmp_path):
     (tmp_path / "f").write_bytes(b"old good bytes")
     (tmp_path / "f.etag").write_text('"old-etag"')
@@ -919,7 +900,7 @@ def test_download_failed_check_keeps_the_old_file_and_the_old_etag(tmp_path):
     with pytest.raises(sources.SourceError):
         sources.download(
             "https://example.test/f", tmp_path, session=session,
-            use_cache=False, check=check, etag=True, keep_on_error=True,
+            check=check, etag=True, keep_on_error=True,
         )
     # the old file and the old ETag stay, the failure is not retried and
     # keep_on_error does not keep over it, and no temp file is left

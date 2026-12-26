@@ -1,5 +1,5 @@
 {
- "note": "The search cases of task 30: each word with the first entry the library search must give. 'first' is the id of the expected first hit; 'any' lists ids that must all be among the first 8 (for a word several products legitimately match); 'first' null with a 'why' means the word has no honest answer. The library test checks every case against search.search, so the file and the code cannot drift apart.",
+ "note": "The search cases: each word with the first entry a search of the environment must give. 'first' is the id of the expected first hit; 'any' lists ids that must all be among the first 8 (for a word several products legitimately match); 'first' null with a 'why' means the word has no honest answer. The export writes them into cases.json, so the page can prove its search with them.",
  "cases": [
   {
    "word": "postgres",

@@ -54,7 +54,7 @@ DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _CONTROL_RE = re.compile("[\x00-\x1f\x7f-\x9f]")
 
 # The only characters UTF-8 cannot encode are lone surrogates; replace them
-# with U+FFFD, the same rule service._utf8_safe follows.
+# with U+FFFD, the same rule service.utf8_safe follows.
 _SURROGATE_RE = re.compile("[\ud800-\udfff]")
 
 _SCOPES = ("rows", "nvd_values", "record_rows")
@@ -357,7 +357,7 @@ class PluginContext:
         old ETag and raises.
         """
         return sources.download(
-            url, self._folder, session=self._session, use_cache=False,
+            url, self._folder, session=self._session,
             name=name, max_bytes=max_bytes, etag=etag,
             keep_on_error=keep_on_error, check=check,
         )

@@ -159,53 +159,22 @@ def _product_of(listed, cve_vendor, cve_product, name):
     return best[1]
 
 
-def _weakness_map(conn, ids, plugins):
-    """{cve: weakness text} for these ids, from the fact "weakness": the
-    first candidate with a value wins, whatever plugin answered it."""
+def _first_values(conn, ids, plugins, fact):
+    """{cve: value} of one fact for these ids: the first candidate with a
+    value wins, whatever plugin answered it, as in the facts module. One
+    batch query for all the ids."""
     ids = list(ids)
     if not ids:
         return {}
-    candidates = facts.fact_candidates(conn, plugins)
-    full_ids = list(candidates.get("weakness", ()))
+    full_ids = list(facts.fact_candidates(conn, plugins).get(fact, ()))
     numbers = store.resolve_metric_nums(conn, full_ids)
     raw = store.lookup_extra_values(conn, ids, numbers.values())
     out = {}
     for cve_id, values in raw.items():
         for full in full_ids:  # the decision order
-            number = numbers.get(full)
-            if number is not None and values.get(number) is not None:
-                out[cve_id] = values[number]
-                break
-    return out
-
-
-def _exploit_map(conn, ids, plugins):
-    """{cve: True} for these ids whose exploit fact is true: the first
-    candidate with a value wins, whatever plugin answered it, and the fact
-    is true only when that value is true (it is never false, so a stored
-    false or no value at all leaves the CVE out of the map). One batch
-    query for all the ids, never one each; this reads the same way the
-    facts module works (winners, then build_facts), so the entry and the
-    facts of GET /score always agree."""
-    ids = list(ids)
-    if not ids:
-        return {}
-    candidates = facts.fact_candidates(conn, plugins)
-    full_ids = list(candidates.get("exploit", ()))
-    numbers = store.resolve_metric_nums(conn, full_ids)
-    raw = store.lookup_extra_values(conn, ids, numbers.values())
-    out = {}
-    for cve_id, values in raw.items():
-        for full in full_ids:  # the decision order
-            number = numbers.get(full)
-            if number is None:
-                continue
-            value = values.get(number)
+            value = values.get(numbers.get(full))
             if value is not None:
-                # the first candidate with a value wins; the fact is true
-                # only when that value is true
-                if value:
-                    out[cve_id] = True
+                out[cve_id] = value
                 break
     return out
 
@@ -266,7 +235,7 @@ def _first_entry(row, index, score, epss, cvss, places, does,
         "cvss": score,
         "epss": round(epss, 4),
         "kev_added": row["kev_added"],
-        "exploit": exploits.get(cve_id),
+        "exploit": True if exploits.get(cve_id) else None,
         "description": utf8_safe(description)[:DESCRIPTION_MAX],
     }
 
@@ -327,10 +296,10 @@ def compute_period(conn, period, *, places, does, plugins=None,
     first_total = len(top)
     shown_top = top[:FIRST_MAX]
     first_ids = [item[2]["id"] for item in shown_top]
-    weaknesses = _weakness_map(conn, first_ids, plugins)
+    weaknesses = _first_values(conn, first_ids, plugins, "weakness")
     # the exploit fact for these CVEs: one batch query for all the ids,
     # never one per CVE (the facts are loaded once, as the weaknesses are)
-    exploits = _exploit_map(conn, first_ids, plugins)
+    exploits = _first_values(conn, first_ids, plugins, "exploit")
     packages = store.records(conn, "packages", first_ids) if first_ids else {}
     # the products the snapshot names for these CVEs: one batch query for
     # all the ids, never one per CVE

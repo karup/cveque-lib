@@ -15,7 +15,6 @@ contract code and a message that never quotes what the user sent.
 """
 
 import math
-import re
 
 from .errors import LibraryError
 
@@ -30,14 +29,6 @@ MAX_VERSION_LEN = 64
 
 # The GET /overview periods, from the contract.
 OVERVIEW_PERIODS = ("week", "month", "year")
-
-# The only characters UTF-8 cannot encode are lone surrogates; replace them
-# with U+FFFD so the answer stays encodable.
-_SURROGATE_RE = re.compile("[\ud800-\udfff]")
-
-
-def _utf8_safe(text):
-    return _SURROGATE_RE.sub("\ufffd", text)
 
 
 # ---------------------------------------------------------------- the fields

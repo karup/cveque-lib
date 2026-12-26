@@ -29,7 +29,7 @@ COMPARISON_COUNT = 1000
 JUDGEMENT_COUNT = 1000
 UPDATE_COUNT = 300
 
-# The search cases ship beside the code (task 30): each word with the
+# The search cases ship beside the code: each word with the
 # first entry the library search must give, or null with a why.
 _SEARCH_CASES = Path(__file__).resolve().parent / "search_cases.json"
 
@@ -84,7 +84,7 @@ _RULE_COMPARISONS = [
 
 
 def _search_cases():
-    """The search cases of task 30, as they ship: the word and the first
+    """The search cases, as they ship: the word and the first
     entry the library search must give (null with a why when the word has
     no honest answer)."""
     data = json.loads(_SEARCH_CASES.read_text(encoding="utf-8"))

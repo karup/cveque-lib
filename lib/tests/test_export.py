@@ -1299,6 +1299,25 @@ def test_the_odd_ones_come_first(exported):
         assert json.dumps(case["row"], sort_keys=True) in structural_rows
 
 
+def test_the_search_cases_file_is_valid():
+    """The shipped search cases the export copies into cases.json: every
+    case is a word with a first entry, an any list, or no honest answer
+    with a why."""
+    data = json.loads(
+        export_cases._SEARCH_CASES.read_text(encoding="utf-8")
+    )
+    cases = data["cases"]
+    assert cases, "the search cases are empty"
+    for case in cases:
+        assert isinstance(case["word"], str) and case["word"]
+        if "any" in case:
+            assert case["any"]
+        else:
+            assert case["first"] is None or isinstance(case["first"], str)
+            if case["first"] is None:
+                assert case.get("why")
+
+
 # ------------------------------------------- a lookup from the files alone
 
 # The plain Python below answers a lookup from the exported files only,

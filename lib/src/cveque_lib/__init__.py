@@ -405,22 +405,7 @@ class Library:
         root, the current folder or a parent of it, the home folder or a
         link) is refused with a LibraryError before anything is written
         (task 59)."""
-        if not isinstance(folder, (str, Path)) or not str(folder).strip():
-            raise LibraryError(
-                "validation", "the export folder must be a path"
-            )
-        path = self._db_file()
-        if path is None:
-            raise LibraryError("no_data", "no snapshot data available")
-        conn = store.open_read(path)
-        try:
-            return export_module.run(
-                conn, folder,
-                plugins=self.settings.plugins,
-                log=log,
-            )
-        finally:
-            conn.close()
+        return self._export(export_module.run, folder, log)
 
     def export_in_place(self, folder, *, log=None):
         """Write the export into `folder`, in place, for a folder that is
@@ -432,6 +417,9 @@ class Library:
         place and raises. Same defaults and same public data as
         `export`, and the same refusal of a folder that is not ours to
         write in (task 59)."""
+        return self._export(export_module.run_in_place, folder, log)
+
+    def _export(self, write, folder, log):
         if not isinstance(folder, (str, Path)) or not str(folder).strip():
             raise LibraryError(
                 "validation", "the export folder must be a path"
@@ -441,7 +429,7 @@ class Library:
             raise LibraryError("no_data", "no snapshot data available")
         conn = store.open_read(path)
         try:
-            return export_module.run_in_place(
+            return write(
                 conn, folder,
                 plugins=self.settings.plugins,
                 log=log,

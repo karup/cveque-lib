@@ -266,11 +266,16 @@ def get_meta(conn: sqlite3.Connection) -> dict:
 # ---------------------------------------------------------------- read side
 
 
+def _chunks(items):
+    """The items in slices of at most LOOKUP_CHUNK, for IN (...) queries."""
+    items = list(items)
+    for i in range(0, len(items), LOOKUP_CHUNK):
+        yield items[i : i + LOOKUP_CHUNK]
+
+
 def _chunked_lookup(conn: sqlite3.Connection, ids, table: str, columns: str, where: str):
-    ids = list(ids)
     out = {}
-    for i in range(0, len(ids), LOOKUP_CHUNK):
-        chunk = ids[i : i + LOOKUP_CHUNK]
+    for chunk in _chunks(ids):
         placeholders = ",".join("?" for _ in chunk)
         sql = f"SELECT {columns} FROM {table} WHERE {where} ({placeholders})"
         for row in conn.execute(sql, chunk):
@@ -341,6 +346,15 @@ def integrity_ok(conn: sqlite3.Connection) -> bool:
     return row is not None and row[0] == "ok"
 
 
+def has_table(conn: sqlite3.Connection, name: str) -> bool:
+    """True when the snapshot has a table of this name."""
+    row = conn.execute(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
+        (name,),
+    ).fetchone()
+    return row is not None
+
+
 # ---------------------------------------------------------------- plugin side
 #
 # Write side: no function here commits. The refresh's plugin phase runs
@@ -350,10 +364,7 @@ def integrity_ok(conn: sqlite3.Connection) -> bool:
 
 def plugin_tables_present(conn: sqlite3.Connection) -> bool:
     """True when this snapshot has the plugin tables (old ones do not)."""
-    row = conn.execute(
-        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'sources'"
-    ).fetchone()
-    return row is not None
+    return has_table(conn, "sources")
 
 
 _SOURCE_COLUMNS = "id, manifest, version, status, updated_at, cves, error"
@@ -553,11 +564,7 @@ _RECORD_SQL = (
 def records_present(conn: sqlite3.Connection) -> bool:
     """True when this snapshot has the source_records table (old ones do
     not); the read side works without it, with fewer records."""
-    row = conn.execute(
-        "SELECT name FROM sqlite_master "
-        "WHERE type = 'table' AND name = 'source_records'"
-    ).fetchone()
-    return row is not None
+    return has_table(conn, "source_records")
 
 
 def insert_records(conn: sqlite3.Connection, rows) -> None:
@@ -612,10 +619,8 @@ def records(conn: sqlite3.Connection, kind: str, ids) -> dict:
     source; {} when the table is absent. Chunked like the other lookups."""
     if not records_present(conn):
         return {}
-    ids = list(ids)
     out = {}
-    for i in range(0, len(ids), LOOKUP_CHUNK):
-        chunk = ids[i:i + LOOKUP_CHUNK]
+    for chunk in _chunks(ids):
         placeholders = ",".join("?" for _ in chunk)
         sql = (
             f"SELECT cve, key, value FROM source_records WHERE kind = ? "
@@ -638,7 +643,6 @@ def records_for_cves(conn: sqlite3.Connection, ids, *, only_sources=None) -> dic
         only_sources = sorted(only_sources)
         if not only_sources:
             return {}
-    ids = list(ids)
     out = {}
     source_sql = ""
     if only_sources is not None:
@@ -646,8 +650,7 @@ def records_for_cves(conn: sqlite3.Connection, ids, *, only_sources=None) -> dic
             " AND source IN ("
             + ",".join("?" for _ in only_sources) + ")"
         )
-    for i in range(0, len(ids), LOOKUP_CHUNK):
-        chunk = ids[i:i + LOOKUP_CHUNK]
+    for chunk in _chunks(ids):
         placeholders = ",".join("?" for _ in chunk)
         sql = (
             f"SELECT cve, kind, key, value FROM source_records "
@@ -670,11 +673,7 @@ def records_for_cves(conn: sqlite3.Connection, ids, *, only_sources=None) -> dic
 
 def overview_present(conn: sqlite3.Connection) -> bool:
     """True when this snapshot has the overview table (old ones do not)."""
-    row = conn.execute(
-        "SELECT name FROM sqlite_master "
-        "WHERE type = 'table' AND name = 'overview'"
-    ).fetchone()
-    return row is not None
+    return has_table(conn, "overview")
 
 
 def store_overview(conn: sqlite3.Connection, period: str, data: dict) -> None:
@@ -790,10 +789,8 @@ def lookup_extra_values(conn: sqlite3.Connection, ids, numbers) -> dict:
     out = {}
     if not numbers or not plugin_tables_present(conn):
         return out
-    ids = list(ids)
     num_placeholders = ",".join("?" for _ in numbers)
-    for i in range(0, len(ids), LOOKUP_CHUNK):
-        chunk = ids[i : i + LOOKUP_CHUNK]
+    for chunk in _chunks(ids):
         placeholders = ",".join("?" for _ in chunk)
         sql = (
             "SELECT cve, metric, value FROM source_values "
@@ -861,10 +858,7 @@ def product_tables_present(conn: sqlite3.Connection) -> bool:
     moved on), and until then the API answers as if it had no product data
     instead of raising.
     """
-    row = conn.execute(
-        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'products'"
-    ).fetchone()
-    if row is None:
+    if not has_table(conn, "products"):
         return False
     columns = {item[1] for item in conn.execute("PRAGMA table_info(products)")}
     return _PRODUCT_COLUMNS <= columns
@@ -982,8 +976,7 @@ def lookup_product_numbers(conn: sqlite3.Connection, ids) -> dict:
     found = {}
     if not encodable or not product_tables_present(conn):
         return found
-    for i in range(0, len(encodable), LOOKUP_CHUNK):
-        chunk = encodable[i : i + LOOKUP_CHUNK]
+    for chunk in _chunks(encodable):
         placeholders = ",".join("?" for _ in chunk)
         sql = f"SELECT id, num FROM products WHERE id IN ({placeholders})"
         for row in conn.execute(sql, chunk):
@@ -1002,8 +995,7 @@ def products_of_cves(conn: sqlite3.Connection, ids) -> dict:
     out = {}
     if not ids or not product_tables_present(conn):
         return out
-    for i in range(0, len(ids), LOOKUP_CHUNK):
-        chunk = ids[i:i + LOOKUP_CHUNK]
+    for chunk in _chunks(ids):
         placeholders = ",".join("?" for _ in chunk)
         sql = (
             "SELECT DISTINCT a.cve, p.id, p.vendor, p.product "
@@ -1103,8 +1095,7 @@ def product_row_counts(conn: sqlite3.Connection, nums) -> dict:
     found = {}
     if not nums or not product_tables_present(conn):
         return found
-    for i in range(0, len(nums), LOOKUP_CHUNK):
-        chunk = nums[i : i + LOOKUP_CHUNK]
+    for chunk in _chunks(nums):
         placeholders = ",".join("?" for _ in chunk)
         sql = f"SELECT num, nrows FROM products WHERE num IN ({placeholders})"
         for row in conn.execute(sql, chunk):
@@ -1122,8 +1113,7 @@ def lookup_statuses(conn: sqlite3.Connection, ids) -> dict:
     found = {}
     if not ids:
         return found
-    for i in range(0, len(ids), LOOKUP_CHUNK):
-        chunk = ids[i : i + LOOKUP_CHUNK]
+    for chunk in _chunks(ids):
         placeholders = ",".join("?" for _ in chunk)
         sql = f"SELECT id, status FROM cves WHERE id IN ({placeholders})"
         for row in conn.execute(sql, chunk):
@@ -1143,8 +1133,7 @@ def iter_affects(conn: sqlite3.Connection, nums):
     if not nums or not product_tables_present(conn):
         return
     columns = ",".join(_AFFECTS_COLUMNS)
-    for i in range(0, len(nums), LOOKUP_CHUNK):
-        chunk = nums[i : i + LOOKUP_CHUNK]
+    for chunk in _chunks(nums):
         placeholders = ",".join("?" for _ in chunk)
         sql = f"SELECT {columns} FROM affects WHERE product IN ({placeholders})"
         cursor = conn.execute(sql, chunk)
@@ -1174,8 +1163,7 @@ def affects_by_cve(conn: sqlite3.Connection, nums, cve_ids):
         return out
     columns = ",".join(_JUDGE_COLUMNS)
     num_ph = ",".join("?" for _ in nums)
-    for i in range(0, len(cve_ids), LOOKUP_CHUNK):
-        chunk = cve_ids[i : i + LOOKUP_CHUNK]
+    for chunk in _chunks(cve_ids):
         cve_ph = ",".join("?" for _ in chunk)
         sql = (
             f"SELECT cve, {columns} FROM affects "

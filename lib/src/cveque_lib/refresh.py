@@ -520,7 +520,7 @@ def refresh(data_dir, *, years=None, session=None, log=None) -> dict:
                 )
 
             epss_path = sources.download(
-                sources.EPSS_URL, cache_dir, session=session, use_cache=False,
+                sources.EPSS_URL, cache_dir, session=session,
                 check=sources.check_epss,
             )
             epss_date, epss_rows, epss_skipped = sources.iter_epss(epss_path)
@@ -531,7 +531,7 @@ def refresh(data_dir, *, years=None, session=None, log=None) -> dict:
             summary["epss"] = len(epss_rows)
 
             kev_path = sources.download(
-                sources.KEV_URL, cache_dir, session=session, use_cache=False,
+                sources.KEV_URL, cache_dir, session=session,
                 check=sources.check_kev,
             )
             kev_version, kev_rows = sources.parse_kev(kev_path)

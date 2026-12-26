@@ -839,26 +839,23 @@ def test_download_name_keeps_colliding_urls_apart(tmp_path):
     })
     cache = tmp_path / "cache"
     first = sources.download("https://example.com/npm/all.zip", cache,
-                             session=session, use_cache=False,
-                             name="npm-all.zip")
+                             session=session, name="npm-all.zip")
     second = sources.download("https://example.com/pypi/all.zip", cache,
-                              session=session, use_cache=False,
-                              name="pypi-all.zip")
+                              session=session, name="pypi-all.zip")
     assert first.name == "npm-all.zip"
     assert second.name == "pypi-all.zip"
     assert first.read_bytes() == b"npm"
     assert second.read_bytes() == b"pypi"
     # without the option both URLs land on the same "all.zip"
     plain = sources.download("https://example.com/npm/all.zip",
-                             tmp_path / "other", session=session,
-                             use_cache=False)
+                             tmp_path / "other", session=session)
     assert plain.name == "all.zip"
 
 
 def test_download_name_is_flattened_to_one_file(tmp_path):
     session = FakeSession({URL: b"data"})
     path = sources.download(URL, tmp_path / "cache", session=session,
-                            use_cache=False, name="../evil.zip")
+                            name="../evil.zip")
     assert path.name == ".._evil.zip"
     assert path.parent == tmp_path / "cache"
 
@@ -866,10 +863,8 @@ def test_download_name_is_flattened_to_one_file(tmp_path):
 def test_download_max_bytes(tmp_path):
     session = FakeSession({URL: b"x" * 50})
     with pytest.raises(sources.SourceError, match="exceeds"):
-        sources.download(URL, tmp_path, session=session, use_cache=False,
-                         max_bytes=10)
-    path = sources.download(URL, tmp_path, session=session, use_cache=False,
-                            max_bytes=50)
+        sources.download(URL, tmp_path, session=session, max_bytes=10)
+    path = sources.download(URL, tmp_path, session=session, max_bytes=50)
     assert path.read_bytes() == b"x" * 50
 
 
@@ -878,15 +873,13 @@ def test_download_etag_stores_and_reuses(tmp_path):
         EtagResponse(b"first", etag='"v1"'),
         EtagResponse(status_code=304),
     ]})
-    path = sources.download(URL, tmp_path, session=session, use_cache=False,
-                            etag=True)
+    path = sources.download(URL, tmp_path, session=session, etag=True)
     assert path.read_bytes() == b"first"
     sidecar = tmp_path / "all.zip.etag"
     assert sidecar.read_text(encoding="utf-8") == '"v1"'
 
     # the second download sends the ETag; a 304 keeps the cached file
-    again = sources.download(URL, tmp_path, session=session, use_cache=False,
-                             etag=True)
+    again = sources.download(URL, tmp_path, session=session, etag=True)
     assert session.calls[1] == {"If-None-Match": '"v1"'}
     assert again == path
     assert again.read_bytes() == b"first"
@@ -898,10 +891,8 @@ def test_download_etag_changed_content(tmp_path):
         EtagResponse(b"first", etag='"v1"'),
         EtagResponse(b"second", etag='"v2"'),
     ]})
-    sources.download(URL, tmp_path, session=session, use_cache=False,
-                     etag=True)
-    path = sources.download(URL, tmp_path, session=session, use_cache=False,
-                            etag=True)
+    sources.download(URL, tmp_path, session=session, etag=True)
+    path = sources.download(URL, tmp_path, session=session, etag=True)
     assert session.calls[1] == {"If-None-Match": '"v1"'}
     assert path.read_bytes() == b"second"
     assert (tmp_path / "all.zip.etag").read_text(encoding="utf-8") == '"v2"'
@@ -912,17 +903,15 @@ def test_download_etag_dropped_when_the_server_sends_none(tmp_path):
         EtagResponse(b"first", etag='"v1"'),
         EtagResponse(b"second"),  # no ETag any more
     ]})
-    sources.download(URL, tmp_path, session=session, use_cache=False,
-                     etag=True)
-    sources.download(URL, tmp_path, session=session, use_cache=False,
-                     etag=True)
+    sources.download(URL, tmp_path, session=session, etag=True)
+    sources.download(URL, tmp_path, session=session, etag=True)
     assert session.calls[1] == {"If-None-Match": '"v1"'}
     assert not (tmp_path / "all.zip.etag").exists()
 
 
 def test_download_etag_off_by_default(tmp_path):
     session = EtagSession({URL: [EtagResponse(b"data", etag='"v1"')]})
-    sources.download(URL, tmp_path, session=session, use_cache=False)
+    sources.download(URL, tmp_path, session=session)
     assert session.calls[0] == {}
     assert not (tmp_path / "all.zip.etag").exists()
 
@@ -934,46 +923,44 @@ def test_download_etag_no_conditional_request_without_a_file(tmp_path):
         EtagResponse(b"first", etag='"v1"'),
         EtagResponse(b"second", etag='"v2"'),
     ]})
-    sources.download(URL, tmp_path, session=session, use_cache=False,
-                     etag=True)
+    sources.download(URL, tmp_path, session=session, etag=True)
     (tmp_path / "all.zip").unlink()
-    sources.download(URL, tmp_path, session=session, use_cache=False,
-                     etag=True)
+    sources.download(URL, tmp_path, session=session, etag=True)
     assert session.calls[1] == {}
     assert (tmp_path / "all.zip").read_bytes() == b"second"
 
 
 def test_download_keep_on_error_returns_the_last_good_file(tmp_path):
     session = FakeSession({URL: b"good"})
-    path = sources.download(URL, tmp_path, session=session, use_cache=False)
+    path = sources.download(URL, tmp_path, session=session)
     session.routes[URL] = ConnectionError("boom")
-    again = sources.download(URL, tmp_path, session=session, use_cache=False,
+    again = sources.download(URL, tmp_path, session=session,
                              keep_on_error=True)
     assert again == path
     assert again.read_bytes() == b"good"
     # without the option the same failure raises
     with pytest.raises(sources.SourceError):
-        sources.download(URL, tmp_path, session=session, use_cache=False)
+        sources.download(URL, tmp_path, session=session)
 
 
 def test_download_keep_on_error_without_a_file_raises(tmp_path):
     session = FakeSession({URL: ConnectionError("boom")})
     with pytest.raises(sources.SourceError):
-        sources.download(URL, tmp_path, session=session, use_cache=False,
+        sources.download(URL, tmp_path, session=session,
                          keep_on_error=True)
 
 
 def test_download_keep_on_error_also_on_404(tmp_path):
     session = FakeSession({URL: b"good"})
-    path = sources.download(URL, tmp_path, session=session, use_cache=False)
+    path = sources.download(URL, tmp_path, session=session)
     session.routes[URL] = FakeResponse(b"", status_code=404)
-    again = sources.download(URL, tmp_path, session=session, use_cache=False,
+    again = sources.download(URL, tmp_path, session=session,
                              keep_on_error=True)
     assert again == path
     # and without a cached file the 404 goes through
     with pytest.raises(sources.NotFoundError):
         sources.download(URL, tmp_path / "empty", session=session,
-                         use_cache=False, keep_on_error=True)
+                         keep_on_error=True)
 
 
 def test_context_download_passes_the_general_options(tmp_path):

@@ -13,13 +13,11 @@ on) and serves them at /data/.
 
 The site: --site, else THREAT_SITE_DIR, else ../cveque-view/site or
 ../cve_prioritizer_view/site when it has an index.html, else API only,
-and it says so. An existing .venv with the old package names is
-migrated: the two old distributions are uninstalled and the new names
-installed, without deleting .venv. Binds to
-127.0.0.1 only; --host with anything else: the server warns, through its
-one function, that there is no login and everyone who can reach the
-address can use it. Errors are one sentence each: Python too old, no
-network, disk full, folder not writable, a failed pip.
+and it says so. Binds to 127.0.0.1 only; --host with anything else: the
+server warns, through its one function, that there is no login and
+everyone who can reach the address can use it. Errors are one sentence
+each: Python too old, no network, disk full, folder not writable, a
+failed pip.
 """
 
 import argparse
@@ -57,7 +55,6 @@ NETWORK_TIMEOUT = 3
 ANSWER_TIMEOUT = 60
 STOP_GRACE = 1.0  # the child got the same Ctrl+C; this is the second chance
 DATA_DIR = REPO / "data"
-OLD_DIST_NAMES = ("cve-prioritizer-lib", "cve-prioritizer-serve")
 
 
 # ---------------------------------------------------------------- the errors
@@ -203,63 +200,17 @@ def install_packages(log=print):
     return None
 
 
-# ---------------------------------------------------------------- the rename
-# The two packages were renamed (the library cveque_lib, the API
-# cveque_api). An existing .venv can still hold the old distributions;
-# start.py notices, uninstalls the two old ones and installs the new
-# names, without deleting .venv: the core, the dependencies and the
-# download cache all stay. The old editable installs also left an
-# egg-info in the source folders the venv's path entries point at; it
-# goes with the names, or the old names would be "installed" forever.
-
 def _log_line(line):
     print(line, flush=True)
 
 
-STALE_EGG_INFO = (
-    REPO / "lib" / "src" / "cve_prioritizer_lib.egg-info",
-    REPO / "api" / "src" / "cve_prioritizer_serve.egg-info",
-)
-
-
-def old_packages_installed():
-    """True when the venv still holds the two old distributions (the
-    names before the rename), installed, broken, or as stale egg-info."""
-    py = venv_python()
-    if not py.is_file():
-        return False
-    code = (
-        "import importlib.metadata as m\n"
-        "names = {(d.metadata['Name'] or '').lower().replace('_', '-')\n"
-        "         for d in m.distributions()}\n"
-        f"raise SystemExit(0 if names & {set(OLD_DIST_NAMES)!r} else 1)\n"
-    )
-    result = subprocess.run([str(py), "-B", "-c", code], capture_output=True)
-    return result.returncode == 0
-
-
-def uninstall_old_packages(log=_log_line):
-    """The two old distributions out of the .venv, and the stale egg-info
-    they left in the source folders; nothing else of the venv goes."""
-    log("uninstalling the old package names (the rename)")
-    subprocess.run(
-        [str(venv_python()), "-m", "pip", "uninstall", "-y", *OLD_DIST_NAMES],
-    )
-    for stale in STALE_EGG_INFO:
-        if stale.is_dir():
-            shutil.rmtree(stale, ignore_errors=True)
-
-
 def prepare_venv(log=_log_line):
-    """The .venv ready for the new names: created when missing, the old
-    names uninstalled when they are still there (the rename), the
-    packages installed when they are not. Returns the one-sentence
-    problem (no network, a failed pip), or None."""
+    """The .venv ready: created when missing, the packages installed when
+    they are not. Returns the one-sentence problem (no network, a failed
+    pip), or None."""
     if not venv_ready():
         log("creating .venv (the first time only)")
         create_venv()
-    elif old_packages_installed():
-        uninstall_old_packages(log)
     if not packages_installed():
         if not network_ok():
             return ("No network: the first start must download the packages; "
@@ -485,11 +436,9 @@ def run_check(args, network_probe=None):
     print(f"folder writable: {'ok' if writable else 'no'}")
     print(f".venv: {'present' if venv_ready() else 'missing, start.py will create it'}")
     if venv_ready():
-        old = old_packages_installed()
         installed = packages_installed()
         print("packages: " + (
-            "the old names are installed; start.py will replace them" if old
-            else "core, library and API installed" if installed
+            "core, library and API installed" if installed
             else "missing, start.py will install them"))
     else:
         print("packages: missing, start.py will install them")

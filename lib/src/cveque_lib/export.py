@@ -627,13 +627,15 @@ def _write_cve_files(conn, tmp_dir, files, plugins, log):
 
             # the KEV list entry of this CVE: exactly the content of the
             # kev of a Result
+            kev_base = None
             if kev_row is not None:
-                kev_entries[cve_id] = {
+                kev_base = {
                     "added": kev_row["added"],
                     "due": kev_row["due"],
                     "ransomware": bool(kev_row["ransomware"]),
                     "name": service.utf8_safe(kev_row["name"] or ""),
                 }
+                kev_entries[cve_id] = kev_base
 
             # the c/ entry of this CVE; the cvss has the contract's shape
             cvss_out = None if cvss is None else {
@@ -648,11 +650,8 @@ def _write_cve_files(conn, tmp_dir, files, plugins, log):
                 "description": service.utf8_safe(description or ""),
                 "cvss": cvss_out,
                 "reason": reason,
-                "kev": None if kev_row is None else {
-                    "added": kev_row["added"],
-                    "due": kev_row["due"],
-                    "ransomware": bool(kev_row["ransomware"]),
-                    "name": service.utf8_safe(kev_row["name"] or ""),
+                "kev": None if kev_base is None else {
+                    **kev_base,
                     "vendor_project": kev_row["vendor_project"],
                     "product": kev_row["product"],
                 },

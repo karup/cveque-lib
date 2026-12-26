@@ -317,16 +317,11 @@ def _run_phase(conn, *, cache_dir, prev_path, years_built,
             log(f"source {plugin.id}: good data under "
                 f"{plugin.refresh_hours} h old, kept")
             continue
-        if uses_rows(plugin):
-            counts[plugin.id] = _run_rows_plugin(
-                conn, plugin, spec_by_id[plugin.id], cache_dir=cache_dir,
-                session=session, log=log, built_at=built_at,
-            )
-        else:
-            counts[plugin.id] = _run_records_plugin(
-                conn, plugin, spec_by_id[plugin.id], cache_dir=cache_dir,
-                session=session, log=log, built_at=built_at,
-            )
+        work = _rows_plugin_work if uses_rows(plugin) else _records_plugin_work
+        counts[plugin.id] = _run_under_savepoint(
+            work, conn, plugin, spec_by_id[plugin.id], cache_dir=cache_dir,
+            session=session, log=log, built_at=built_at,
+        )
 
     # 4. nvd_values() plugins; several share one pass over a yearly file
     nvd_plugins = [
@@ -437,13 +432,15 @@ def _kept_count(conn, plugin) -> int:
 # ---------------------------------------------------------------- rows() plugins
 
 
-def _run_rows_plugin(conn, plugin, spec, *, cache_dir, session, log,
-                     built_at) -> int:
+def _run_under_savepoint(work, conn, plugin, spec, *, cache_dir, session, log,
+                         built_at) -> int:
+    """Run one plugin's work so that a failure leaves nothing of it behind:
+    the plugin is marked as failed and the refresh goes on."""
     plugin_id = plugin.id
     savepoint = f"sp_{plugin_id}"
     conn.execute(f'SAVEPOINT "{savepoint}"')
     try:
-        counts = _rows_plugin_work(
+        counts = work(
             conn, plugin, spec, cache_dir=cache_dir, session=session, log=log,
             built_at=built_at,
         )
@@ -526,31 +523,6 @@ def _rows_plugin_work(conn, plugin, spec, *, cache_dir, session, log,
 
 
 # ---------------------------------------------------------------- record_rows() plugins
-
-
-def _run_records_plugin(conn, plugin, spec, *, cache_dir, session, log,
-                        built_at) -> int:
-    plugin_id = plugin.id
-    savepoint = f"sp_{plugin_id}"
-    conn.execute(f'SAVEPOINT "{savepoint}"')
-    try:
-        counts = _records_plugin_work(
-            conn, plugin, spec, cache_dir=cache_dir, session=session, log=log,
-            built_at=built_at,
-        )
-        conn.execute(f'RELEASE "{savepoint}"')
-        return counts
-    except KeyboardInterrupt:
-        raise
-    except Exception as exc:  # noqa: BLE001 - one plugin never stops the refresh
-        with suppress(sqlite3.Error):
-            conn.execute(f'ROLLBACK TO "{savepoint}"')
-            conn.execute(f'RELEASE "{savepoint}"')
-        _log_traceback(log, plugin_id, exc)
-        return _mark_failure(
-            conn, plugin_id, _plugin_manifest(plugin, spec), plugin.version,
-            exc, log,
-        )
 
 
 def _records_plugin_work(conn, plugin, spec, *, cache_dir, session, log,

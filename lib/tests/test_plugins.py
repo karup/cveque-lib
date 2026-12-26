@@ -400,9 +400,10 @@ def test_load_shipped_plugins_without_network():
     from cveque_lib.plugins import loader
 
     lines = []
-    found = loader.load_plugins(
+    loaded, _failed = loader.resolve_specs(
         ("nvd_extra", "metasploit", "osv"), log=lines.append,
     )
+    found = [plugin for _spec, plugin in loaded]
     assert [p.id for p in found] == ["nvd_extra", "metasploit", "osv"]
     assert lines == []
     assert all(isinstance(p, Plugin) for p in found)
@@ -414,7 +415,8 @@ def test_load_shipped_plugins_without_network():
 def test_shipped_nvd_extra_metadata():
     from cveque_lib.plugins import loader
 
-    (plugin,) = loader.load_plugins(("nvd_extra",))
+    loaded, _failed = loader.resolve_specs(("nvd_extra",))
+    _spec, plugin = loaded[0]
     assert plugin.name == "CISA assessment and links"
     assert plugin.version == 2  # task 68: the exploit_public metric is new
     metric_ids = {m.id for m in plugin.metrics}
@@ -426,7 +428,8 @@ def test_shipped_nvd_extra_metadata():
 def test_shipped_osv_metadata():
     from cveque_lib.plugins import loader
 
-    (plugin,) = loader.load_plugins(("osv",))
+    loaded, _failed = loader.resolve_specs(("osv",))
+    _spec, plugin = loaded[0]
     assert plugin.name == "OSV package names"
     assert plugin.url == "https://osv.dev"
     assert plugin.version == 1
@@ -442,7 +445,10 @@ def test_load_unknown_plain_name_logs_and_continues(tmp_path):
     from cveque_lib.plugins import loader
 
     lines = []
-    assert loader.load_plugins(("no_such_plugin_xyz",), log=lines.append) == []
+    loaded, _failed = loader.resolve_specs(
+        ("no_such_plugin_xyz",), log=lines.append,
+    )
+    assert loaded == []
     assert len(lines) == 1 and "no_such_plugin_xyz" in lines[0]
 
 
@@ -451,7 +457,10 @@ def test_load_import_failure_logs_and_continues(tmp_path, mod):
 
     mod_name = mod("tpmod_broken", "raise RuntimeError('cannot import')\n")
     lines = []
-    assert loader.load_plugins((mod_name + ":Whatever",), log=lines.append) == []
+    loaded, _failed = loader.resolve_specs(
+        (mod_name + ":Whatever",), log=lines.append,
+    )
+    assert loaded == []
     assert len(lines) == 1 and "tpmod_broken" in lines[0]
 
 
@@ -468,7 +477,10 @@ def test_load_check_failure_logs_and_continues(tmp_path, mod):
     )
     mod_name = mod("tpmod_badcheck", code)
     lines = []
-    assert loader.load_plugins((mod_name + ":Bad",), log=lines.append) == []
+    loaded, _failed = loader.resolve_specs(
+        (mod_name + ":Bad",), log=lines.append,
+    )
+    assert loaded == []
     assert len(lines) == 1
 
 
@@ -484,7 +496,10 @@ def test_load_rejects_reserved_ids(tmp_path, mod):
                        f"    metrics = (plugins.Metric('aa', 'A', 'number'),)\n"
                        f"    def rows(self, ctx): return iter(())\n")
         lines = []
-        assert loader.load_plugins((mod_name + ":P",), log=lines.append) == []
+        loaded, _failed = loader.resolve_specs(
+            (mod_name + ":P",), log=lines.append,
+        )
+        assert loaded == []
         assert len(lines) == 1 and reserved in lines[0]
 
 
@@ -503,7 +518,10 @@ def test_load_duplicate_ids_keep_the_first(tmp_path, mod):
     lines = []
     module = importlib.import_module(mod_name)
     sys.modules[mod_name] = module  # the fixture pops it later
-    found = loader.load_plugins((mod_name + ":P", mod_name + ":P"), log=lines.append)
+    loaded, _failed = loader.resolve_specs(
+        (mod_name + ":P", mod_name + ":P"), log=lines.append,
+    )
+    found = [plugin for _spec, plugin in loaded]
     assert len(found) == 1 and found[0].id == "same"
     assert len(lines) == 1
 
@@ -520,7 +538,8 @@ def test_load_package_module_class_spec(tmp_path, mod):
         "    def rows(self, ctx): return iter(())\n"
     )
     mod_name = mod("tpmod_pkg", code)
-    found = loader.load_plugins((mod_name + ":Owner",))
+    loaded, _failed = loader.resolve_specs((mod_name + ":Owner",))
+    found = [plugin for _spec, plugin in loaded]
     assert len(found) == 1
     assert found[0].id == "owners" and found[0].name == "Asset owner"
 
@@ -528,7 +547,7 @@ def test_load_package_module_class_spec(tmp_path, mod):
 def test_load_empty_list_is_no_plugins():
     from cveque_lib.plugins import loader
 
-    assert loader.load_plugins(()) == []
+    assert loader.resolve_specs(()) == ([], [])
 
 
 # ---------------------------------------------------------------- THREAT_PLUGINS config

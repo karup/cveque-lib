@@ -125,11 +125,7 @@ def similar(n_vendor, n_product, c_vendor, c_product):
 
 
 def _has_table(conn, name):
-    row = conn.execute(
-        "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
-        (name,),
-    ).fetchone()
-    return row is not None
+    return store.has_table(conn, name)
 
 
 def _load_snapshot(conn):

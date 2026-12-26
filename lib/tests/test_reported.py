@@ -4,6 +4,7 @@ written in the test."""
 
 import json
 import random
+from functools import reduce
 from pathlib import Path
 
 import pytest
@@ -308,8 +309,8 @@ def test_the_linux_example_word_for_word():
 
 def test_the_linux_example_judged_version_by_version():
     rows = rows_of(LINUX_CVE)
-    best = lambda version: versions.best_of(  # noqa: E731
-        [versions.judge(row, version) for row in rows]
+    best = lambda version: reduce(  # noqa: E731
+        versions.better, [versions.judge(row, version) for row in rows]
     )
     assert best("6.12.121")[:2] == ("affected", None)
     assert best("6.12.121")[2] == "6.12.122"  # the fixed_in
@@ -956,8 +957,11 @@ def test_random_intervals_against_a_plain_check():
         rows = reported.reported_rows(cve, EMPTY_NAMES)
         for version in GRID:
             want = _plain_verdict(entry, version)
-            got = versions.best_of(
-                [versions.judge(row, version) for row in rows]
+            # the fold starts at "no": an entry that gives no rows at all
+            got = reduce(
+                versions.better,
+                [versions.judge(row, version) for row in rows],
+                versions.Judgement(versions.NO, None, None, None),
             )[0]
             assert got == want, (case, entry, version, got, want)
 
@@ -1005,8 +1009,8 @@ def test_absent_default_with_an_open_unaffected_reads_as_affected():
              "versions": [{"version": "2.0", "lessThanOrEqual": "*",
                            "status": "unaffected"}]}
     rows = rows_of(cve_with(entry))
-    best = lambda v: versions.best_of(  # noqa: E731
-        [versions.judge(row, v) for row in rows])
+    best = lambda v: reduce(  # noqa: E731
+        versions.better, [versions.judge(row, v) for row in rows])
     assert best("1.0")[0] == "affected"
     assert best("2.0")[0] == "no"
     assert best("3.0")[0] == "no"
@@ -1026,7 +1030,7 @@ def test_a_lone_unsure_row_with_a_cpe_version_becomes_a_package_row():
     assert row["version"] == "9"
     assert row["version_update"] == "package"
     assert row["start"] == "" and row["end"] == ""
-    best = lambda v: versions.best_of([versions.judge(row, v)])  # noqa: E731
+    best = lambda v: reduce(versions.better, [versions.judge(row, v)])  # noqa: E731
     assert best("8")[0] == "no"
     assert best("9")[:2] == ("maybe", "update")
     assert best("9.4")[:2] == ("maybe", "update")

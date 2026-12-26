@@ -69,7 +69,8 @@ def test_readme_example_plugin_loads_by_spec(tmp_path, monkeypatch):
 
     importlib.invalidate_caches()
     try:
-        found = loader.load_plugins(("owners:OwnerPlugin",))
+        loaded, _failed = loader.resolve_specs(("owners:OwnerPlugin",))
+        found = [plugin for _spec, plugin in loaded]
         assert len(found) == 1
         assert found[0].id == "owners"
     finally:

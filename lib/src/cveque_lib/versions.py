@@ -611,18 +611,3 @@ def better(a, b):
         # not depend on the order of the rows
         return Judgement(a.verdict, a.why, b.fixed_in, last)
     return Judgement(a.verdict, a.why, a.fixed_in, last)
-
-
-def best_of(judgements):
-    """The best answer over all rows of one CVE, as (verdict, why,
-    fixed_in, last_affected).
-
-    No rows at all means "no", which is what a CVE with nothing to say
-    about this version is.
-    """
-    best = None
-    for judgement in judgements:
-        best = judgement if best is None else better(best, judgement)
-    if best is None or best.verdict == NO:
-        return NO, None, None, None
-    return best.verdict, best.why, best.fixed_in, best.last_affected

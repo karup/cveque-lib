@@ -129,9 +129,3 @@ def resolve_specs(specs, *, log=None):
         seen_ids.add(plugin.id)
         loaded.append((spec, plugin))
     return loaded, failed
-
-
-def load_plugins(specs, *, log=None) -> list:
-    """The plugin instances of resolve_specs, in spec order."""
-    loaded, _failed = resolve_specs(specs, log=log)
-    return [plugin for _spec, plugin in loaded]

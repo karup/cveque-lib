@@ -252,7 +252,6 @@ def test_a_failing_pip_is_one_plain_sentence(start, monkeypatch):
         raise subprocess.CalledProcessError(1, cmd)
 
     monkeypatch.setattr(start, "venv_ready", lambda: True)
-    monkeypatch.setattr(start, "old_packages_installed", lambda: False)
     monkeypatch.setattr(start, "packages_installed", lambda: False)
     monkeypatch.setattr(start, "network_ok", lambda: True)
     monkeypatch.setattr(start, "CORE_DIR", start.REPO.parent / "not-there")
@@ -265,110 +264,24 @@ def test_a_failing_pip_is_one_plain_sentence(start, monkeypatch):
     assert "next door" in problem
 
 
-# ---------------------------------------------------------------- the rename
-
-def test_old_packages_detection(start, monkeypatch):
-    seen = {}
-
-    class FakeResult:
-        def __init__(self, returncode):
-            self.returncode = returncode
-
-    def fake_run(cmd, **kwargs):
-        seen["cmd"] = cmd
-        return FakeResult(seen.get("rc", 1))
-
-    monkeypatch.setattr(start, "venv_python", lambda: Path(sys.executable))
-    monkeypatch.setattr(start.subprocess, "run", fake_run)
-    seen["rc"] = 0
-    assert start.old_packages_installed() is True
-    seen["rc"] = 1
-    assert start.old_packages_installed() is False
-    code = seen["cmd"][-1]
-    assert "cve-prioritizer-lib" in code
-    assert "cve-prioritizer-serve" in code
-
-
-def test_old_packages_without_a_venv(start, monkeypatch):
-    monkeypatch.setattr(
-        start, "venv_python", lambda: start.REPO / "no-such-python.exe"
-    )
-    assert start.old_packages_installed() is False
-
-
-def test_uninstall_old_packages(start, monkeypatch, tmp_path):
-    seen = []
-
-    class FakeResult:
-        returncode = 0
-
-    def fake_run(cmd, **kwargs):
-        seen.append(cmd)
-        return FakeResult()
-
-    stale = tmp_path / "cve_prioritizer_lib.egg-info"
-    stale.mkdir()  # the old editable install's leftover metadata
-    monkeypatch.setattr(start, "venv_python", lambda: Path(sys.executable))
-    monkeypatch.setattr(start.subprocess, "run", fake_run)
-    monkeypatch.setattr(start, "STALE_EGG_INFO", (stale,))
-    start.uninstall_old_packages(log=lambda line: None)
-    assert len(seen) == 1
-    joined = " ".join(seen[0])
-    assert "uninstall" in joined
-    assert "cve-prioritizer-lib" in joined
-    assert "cve-prioritizer-serve" in joined
-    assert not stale.exists()  # the stale metadata goes with the names
-
-
-def test_prepare_venv_migrates_the_old_names(start, monkeypatch):
-    calls = []
-    monkeypatch.setattr(start, "venv_ready", lambda: True)
-    monkeypatch.setattr(start, "old_packages_installed", lambda: True)
-    monkeypatch.setattr(
-        start, "uninstall_old_packages",
-        lambda log=None: calls.append("uninstall"),
-    )
-    monkeypatch.setattr(start, "packages_installed", lambda: False)
-    monkeypatch.setattr(start, "network_ok", lambda: True)
-    monkeypatch.setattr(
-        start, "install_packages", lambda log=None: calls.append("install")
-    )
-    assert start.prepare_venv(log=lambda line: None) is None
-    assert calls == ["uninstall", "install"]
-
+# ---------------------------------------------------------------- the venv
 
 def test_prepare_venv_fresh_venv(start, monkeypatch):
     calls = []
     monkeypatch.setattr(start, "venv_ready", lambda: False)
     monkeypatch.setattr(start, "create_venv", lambda: calls.append("create"))
-    monkeypatch.setattr(
-        start, "old_packages_installed",
-        lambda: calls.append("old") or True,
-    )
-    monkeypatch.setattr(
-        start, "uninstall_old_packages",
-        lambda log=None: calls.append("uninstall"),
-    )
     monkeypatch.setattr(start, "packages_installed", lambda: False)
     monkeypatch.setattr(start, "network_ok", lambda: True)
     monkeypatch.setattr(
         start, "install_packages", lambda log=None: calls.append("install")
     )
     assert start.prepare_venv(log=lambda line: None) is None
-    assert calls == ["create", "install"]  # a fresh venv has no old names
+    assert calls == ["create", "install"]
 
 
 def test_prepare_venv_up_to_date(start, monkeypatch):
     calls = []
     monkeypatch.setattr(start, "venv_ready", lambda: True)
-    monkeypatch.setattr(
-        start, "old_packages_installed",
-        lambda: calls.append("old") or False,
-    )
-    monkeypatch.setattr(
-        start, "uninstall_old_packages",
-        lambda log=None: calls.append("uninstall"),
-    )
     monkeypatch.setattr(start, "packages_installed", lambda: True)
     monkeypatch.setattr(
         start, "network_ok", lambda: calls.append("network") or True
@@ -377,12 +290,11 @@ def test_prepare_venv_up_to_date(start, monkeypatch):
         start, "install_packages", lambda log=None: calls.append("install")
     )
     assert start.prepare_venv(log=lambda line: None) is None
-    assert calls == ["old"]  # checked, nothing old, nothing to do
+    assert calls == []  # ready already: nothing to do
 
 
 def test_prepare_venv_no_network(start, monkeypatch):
     monkeypatch.setattr(start, "venv_ready", lambda: True)
-    monkeypatch.setattr(start, "old_packages_installed", lambda: False)
     monkeypatch.setattr(start, "packages_installed", lambda: False)
     monkeypatch.setattr(start, "network_ok", lambda: False)
     problem = start.prepare_venv(log=lambda line: None)

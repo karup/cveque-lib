@@ -1,4 +1,7 @@
-"""Tests for versions.py: comparison, the verdict table, best_of. No network."""
+"""Tests for versions.py: comparison, the verdict table, the fold of
+better. No network."""
+
+from functools import reduce
 
 import pytest
 
@@ -289,7 +292,7 @@ def test_last_affected_is_only_from_an_including_end():
     ) == (versions.NO, None, None, None)
 
 
-def test_best_of_keeps_the_largest_last_affected():
+def test_fold_keeps_the_largest_last_affected():
     judgements = [
         versions.judge(
             row(start="1.0", start_incl=1, end="2.0", end_incl=1), "1.5"
@@ -299,12 +302,12 @@ def test_best_of_keeps_the_largest_last_affected():
         ),
     ]
     # both inside; the widest inclusive end is the one kept
-    assert versions.best_of(judgements) == (
+    assert reduce(versions.better, judgements) == (
         versions.AFFECTED, None, None, "2.0"
     )
 
 
-def test_best_of_keeps_fixed_in_and_last_affected_together():
+def test_fold_keeps_fixed_in_and_last_affected_together():
     judgements = [
         versions.judge(
             row(start="1.0", start_incl=1, end="3.0", end_incl=0), "1.5"
@@ -314,64 +317,71 @@ def test_best_of_keeps_fixed_in_and_last_affected_together():
         ),
     ]
     # one row gives the fix (3.0), the other the last affected (2.0)
-    assert versions.best_of(judgements) == (
+    assert reduce(versions.better, judgements) == (
         versions.AFFECTED, None, "3.0", "2.0"
     )
 
 
-# -------------------------------------------------------------------- best_of
+# ------------------------------------------------------------ the fold of better
 
 
-def test_best_of_affected_beats_maybe_and_no():
+def test_fold_affected_beats_maybe_and_no():
     judgements = [
         versions.judge(row(version="1.0"), "1.0"),
         versions.judge(row(version="2.0", platform=1), "1.0"),
         versions.judge(row(version="3.0"), "1.0"),
     ]
-    assert versions.best_of(judgements) == (versions.AFFECTED, None, None, None)
+    assert reduce(versions.better, judgements) == (versions.AFFECTED, None, None, None)
 
 
-def test_best_of_takes_the_first_reason_in_contract_order():
+def test_fold_takes_the_first_reason_in_contract_order():
     judgements = [
         versions.judge(row(version="-"), "1.0"),  # maybe/version
         versions.judge(row(version="*", version_update="sp1"), "1.0"),  # update
         versions.judge(row(version="*", platform=1), "1.0"),  # platform
     ]
-    assert versions.best_of(judgements) == (versions.MAYBE, versions.WHY_PLATFORM, None, None)
+    assert reduce(versions.better, judgements) == (
+        versions.MAYBE, versions.WHY_PLATFORM, None, None
+    )
 
 
-def test_best_of_prefers_maybe_over_no():
+def test_fold_prefers_maybe_over_no():
     judgements = [
         versions.judge(row(version="9.0"), "1.0"),
         versions.judge(row(version="*", platform=1), "1.0"),
     ]
-    assert versions.best_of(judgements) == (versions.MAYBE, versions.WHY_PLATFORM, None, None)
+    assert reduce(versions.better, judgements) == (
+        versions.MAYBE, versions.WHY_PLATFORM, None, None
+    )
 
 
-def test_best_of_no_when_every_row_is_no():
+def test_fold_no_when_every_row_is_no():
     judgements = [versions.judge(row(version="9.0"), "1.0")]
-    assert versions.best_of(judgements) == (versions.NO, None, None, None)
+    assert reduce(versions.better, judgements) == (versions.NO, None, None, None)
 
 
-def test_best_of_fixed_in_is_the_smallest_one_that_is_newer():
+def test_fold_fixed_in_is_the_smallest_one_that_is_newer():
     judgements = [
         versions.judge(row(end="1.26.3", end_incl=0, start="1.0", start_incl=1), "1.25.3"),
         versions.judge(row(end="1.27.4", end_incl=0, start="1.27.0", start_incl=1), "1.25.3"),
     ]
     # the second row is outside the range for 1.25.3, so only the first fixes
-    assert versions.best_of(judgements) == (versions.AFFECTED, None, "1.26.3", None)
+    assert reduce(versions.better, judgements) == (versions.AFFECTED, None, "1.26.3", None)
 
 
-def test_best_of_fixed_in_picks_the_smallest_of_several_matches():
+def test_fold_fixed_in_picks_the_smallest_of_several_matches():
     judgements = [
         versions.judge(row(end="2.0", end_incl=0, start="1.0", start_incl=1), "1.5"),
         versions.judge(row(end="1.6", end_incl=0, start="1.0", start_incl=1), "1.5"),
     ]
-    assert versions.best_of(judgements) == (versions.AFFECTED, None, "1.6", None)
+    assert reduce(versions.better, judgements) == (versions.AFFECTED, None, "1.6", None)
 
 
-def test_best_of_empty_is_no():
-    assert versions.best_of([]) == (versions.NO, None, None, None)
+def test_fold_of_no_rows_is_no():
+    # no rows at all: the callers fold from "no", the answer a CVE with
+    # nothing to say about the version gets
+    start = versions.Judgement(versions.NO, None, None, None)
+    assert reduce(versions.better, [], start) == (versions.NO, None, None, None)
 
 
 # ------------------------------------------------------------ version_form_fits
@@ -430,7 +440,7 @@ def test_better_keeps_the_only_fix_in_any_order():
     fixed = versions.Judgement(versions.AFFECTED, None, "8.1", None)
     reach = versions.Judgement(versions.AFFECTED, None, None, "8.0.5")
     for a, b in ((fixed, reach), (reach, fixed)):
-        assert versions.best_of([a, b]) == ("affected", None, "8.1", "8.0.5")
+        assert versions.better(a, b) == ("affected", None, "8.1", "8.0.5")
 
 
 def test_just_past_a_version_lies_above_an_equal_limit():
@@ -572,7 +582,7 @@ def test_judge_exact_row_update_matching_the_text_is_affected():
     ).verdict == versions.MAYBE
 
 
-def test_best_of_build_not_among_the_named_updates_is_a_maybe():
+def test_fold_build_not_among_the_named_updates_is_a_maybe():
     # the CVE names the builds 6100, 6101, 6106 and 6113 of the version 6.1;
     # the build typed (6114) is not among them, so every row is a maybe and
     # the best of them is a maybe, never a "no"
@@ -581,7 +591,7 @@ def test_best_of_build_not_among_the_named_updates_is_a_maybe():
         for b in (6100, 6101, 6106, 6113)
     ]
     assert all(j.verdict == versions.MAYBE for j in judgements)
-    assert versions.best_of(judgements)[0] == versions.MAYBE
+    assert reduce(versions.better, judgements)[0] == versions.MAYBE
     # the build the row names is the one named: affected
     assert versions.judge(
         row(version="6.1", version_update="6113"), "6113"

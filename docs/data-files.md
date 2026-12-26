@@ -576,7 +576,7 @@ The reason is set for a maybe only. The fix candidate comes along with
 The version "later than X" of an update is judged as a version just after
 X: a limit that compares equal to X lies below it.
 
-`best_of` folds all rows of one CVE with `better`. No rows at all means
+All rows of one CVE fold with `better`. No rows at all means
 `no`, which is what a CVE with nothing to say about the version is.
 
 ## The product lookup from the files
@@ -590,7 +590,7 @@ text (or none). The whole algorithm:
    of that product. A product id the snapshot does not know is reported
    back as unknown.
 3. Judge every row of every product with the version; merge the rows of
-   one CVE with `better`; `best_of` over the merged rows.
+   one CVE with `better`.
 4. Leave the CVEs with the `rejected` flag out everywhere.
 5. A CVE is named by the system when its verdict is `affected` or
    `maybe`; every other judged CVE counts as `not_affected`.
@@ -710,7 +710,7 @@ the product and version the API contract uses.
    is outside. `start` works the same at the lower end.
 5. **Merge the rows of one CVE.** A product can have several rows for one
    CVE (different ranges); merge them with `better` (above), never pick
-   the first. `best_of` over the merged rows gives the verdict.
+   the first; the merged judgement is the verdict.
 6. **Platforms and "maybe".** A row with `platform` true is a maybe
    (reason `platform`), a row with a `version_update` the version does
    not end with is a maybe (reason `update`), a row whose range cannot be
