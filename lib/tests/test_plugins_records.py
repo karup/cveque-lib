@@ -64,7 +64,6 @@ def run_phase(conn, tmp_path, *, prev_path=None,
     """run_plugin_phase with the defaults the tests keep changing."""
     return runner.run_plugin_phase(
         conn,
-        data_dir=tmp_path,
         cache_dir=tmp_path / "cache",
         prev_path=prev_path,
         years_built=list(years_built),

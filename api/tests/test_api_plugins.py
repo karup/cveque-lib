@@ -223,7 +223,7 @@ def test_sources_counts_computed_once_per_snapshot(plugin_data_dir, monkeypatch)
 
 
 def test_sources_skipped_counts_and_not_loaded(tmp_path):
-    # a CSV source carries its skipped counts; not_loaded is a top-level count
+    # a source carries its skipped counts; not_loaded is a top-level count
     db = tmp_path / "threat-20261222T000000Z.db"
     conn = store.connect_new(db)
     store.insert_cves(conn, [{
@@ -231,10 +231,10 @@ def test_sources_skipped_counts_and_not_loaded(tmp_path):
         "published": None, "modified": None, "vendor": None, "product": None,
         "description": None, "metrics": None, "kev_added": None,
     }])
-    cost_nums = store.register_source_metrics(conn, "csv_cost", ["cost"])
+    cost_nums = store.register_source_metrics(conn, "asset_cost", ["cost"])
     store.set_source_row(
-        conn, "csv_cost",
-        json.dumps({"id": "csv_cost", "name": "cost", "description": "",
+        conn, "asset_cost",
+        json.dumps({"id": "asset_cost", "name": "cost", "description": "",
                     "url": None, "licence": "", "version": 1,
                     "metrics": [{"id": "cost", "label": "Cost", "type": "number",
                                  "help": "", "scale": "linear", "values": []}]}),
@@ -248,7 +248,7 @@ def test_sources_skipped_counts_and_not_loaded(tmp_path):
     store.set_meta_many(conn, {
         "built_at": BUILT_AT, "cve_count": "1",
         "schema_version": store.SCHEMA_VERSION, "partial": "false",
-        "plugin_csv_cost_skipped": '{"values": 2, "ids": 1}',
+        "plugin_asset_cost_skipped": '{"values": 2, "ids": 1}',
         "plugins_not_loaded": "3",
     })
     conn.close()
@@ -260,7 +260,7 @@ def test_sources_skipped_counts_and_not_loaded(tmp_path):
     body = response.json()
     assert body["not_loaded"] == 3
     by_id = {s["id"]: s for s in body["sources"]}
-    assert by_id["csv_cost"]["skipped"] == {"values": 2, "ids": 1}
+    assert by_id["asset_cost"]["skipped"] == {"values": 2, "ids": 1}
     assert by_id["nvd"]["skipped"] is None  # built-in source
 
 
@@ -382,7 +382,7 @@ def test_score_metric_with_unpaired_surrogate_is_422(plugin_client):
 
 
 def test_score_extra_holds_values_from_two_sources(tmp_path):
-    # cost.csv and owner.csv for one CVE: both values in one Result
+    # two sources for one CVE: both values in one Result
     db = tmp_path / "threat-20261222T000000Z.db"
     conn = store.connect_new(db)
     store.insert_cves(conn, [{
@@ -390,19 +390,19 @@ def test_score_extra_holds_values_from_two_sources(tmp_path):
         "published": None, "modified": None, "vendor": None, "product": None,
         "description": None, "metrics": None, "kev_added": None,
     }])
-    cost_nums = store.register_source_metrics(conn, "csv_cost", ["cost"])
-    owner_nums = store.register_source_metrics(conn, "csv_owner", ["owner"])
+    cost_nums = store.register_source_metrics(conn, "asset_cost", ["cost"])
+    owner_nums = store.register_source_metrics(conn, "asset_owner", ["owner"])
     store.set_source_row(
-        conn, "csv_cost",
-        json.dumps({"id": "csv_cost", "name": "cost", "description": "",
+        conn, "asset_cost",
+        json.dumps({"id": "asset_cost", "name": "cost", "description": "",
                     "url": None, "licence": "", "version": 1,
                     "metrics": [{"id": "cost", "label": "Cost", "type": "number",
                                  "help": "", "scale": "linear", "values": []}]}),
         1, "ok", BUILT_AT, 1, None,
     )
     store.set_source_row(
-        conn, "csv_owner",
-        json.dumps({"id": "csv_owner", "name": "owner", "description": "",
+        conn, "asset_owner",
+        json.dumps({"id": "asset_owner", "name": "owner", "description": "",
                     "url": None, "licence": "", "version": 1,
                     "metrics": [{"id": "owner", "label": "Owner", "type": "text",
                                  "help": "", "scale": None, "values": []}]}),
@@ -424,12 +424,12 @@ def test_score_extra_holds_values_from_two_sources(tmp_path):
     response = client.post(
         "/api/v1/score",
         json={"cves": ["CVE-2021-44228"],
-              "metrics": ["csv_cost.cost", "csv_owner.owner"]},
+              "metrics": ["asset_cost.cost", "asset_owner.owner"]},
     )
     assert response.status_code == 200
     assert response.json()["results"][0]["extra"] == {
-        "csv_cost.cost": 5,
-        "csv_owner.owner": "Acme",
+        "asset_cost.cost": 5,
+        "asset_owner.owner": "Acme",
     }
 
 

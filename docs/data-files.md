@@ -27,11 +27,10 @@ Guarantees the export keeps:
   from the snapshot by kind and by metric id; nothing names a plugin.
 - Only public sources: a source's manifest carries `"public": true` for
   the plugins that ship with the server, and false (or nothing, for an
-  older manifest) for the CSV files in `custom/` and the plugins from
-  others. The export takes only the public sources, in every file it
-  writes: the sources file, the `extra` values and the `records` of the
-  c/ parts hold none of the others' names, labels or values. The local
-  API still shows every source.
+  older manifest) for the plugins from others. The export takes only the
+  public sources, in every file it writes: the sources file, the `extra`
+  values and the `records` of the c/ parts hold none of the others' names,
+  labels or values. The local API still shows every source.
 - The set is written to a temporary folder beside the target and swapped
   in; an old set is kept for one day, so open pages go on working.
 - Before a set goes out, 2,000 random rows are read back from the written
@@ -776,8 +775,8 @@ The records are every kind the snapshot holds, today `packages`, from
 the public sources: the export reads them by kind and never names a
 plugin. The pairs of one kind have no guaranteed order (the API's answer
 is the same); treat them as a set. The values and records of a source
-that is not public (a CSV file in `custom/`, a plugin from others) are
-in no file of the set (task 34).
+that is not public (a plugin from others) are in no file of the set
+(task 34).
 
 `cvss.score` is a number, `cvss.version` is `"2.0"`, `"3.0"`, `"3.1"` or
 `"4.0"`, `cvss.severity` the band (`"LOW"`, `"MEDIUM"`, `"HIGH"`,
@@ -797,8 +796,8 @@ the same bytes the API serves for `GET /overview/week`,
 `GET /sources` (`docs/api-contract.md` describes their shapes). The
 sources file is the one exception to "the same bytes": it holds only the
 public sources, so when the snapshot also holds a source that is not
-public (a CSV file, a plugin from others) the API lists it under
-`GET /sources` and the file does not list it (task 34).
+public (a plugin from others) the API lists it under `GET /sources` and
+the file does not list it (task 34).
 
 The top-level keys, for orientation:
 

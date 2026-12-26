@@ -552,12 +552,11 @@ def refresh(data_dir, *, years=None, session=None, log=None) -> dict:
                 },
             )
 
-            # plugins and CSV sources run here: after the bulk import and
-            # before the final checks; a single plugin's failure never stops
-            # the refresh (the runner marks it stale and goes on)
+            # plugins run here: after the bulk import and before the final
+            # checks; a single plugin's failure never stops the refresh (the
+            # runner marks it stale and goes on)
             summary["plugin_cves"] = plugins_runner.run_plugin_phase(
                 conn,
-                data_dir=data_dir,
                 cache_dir=cache_dir,
                 prev_path=None if fast else prev_path,
                 years_built=_year_list(years, started.year),

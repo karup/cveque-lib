@@ -268,12 +268,11 @@ priority, the version and the update rules. Every file over 1 KB gets a `.gz` si
 beside it (not listed in the index), so a server can send it
 pre-compressed. The files always hold the default thresholds, whatever
 the operator's `THREAT_*` settings are; only public data goes in, never
-anything a user asked. Sources you add yourself, the CSV files in
-`custom/` and the plugins from others, stay in the local API and never
-reach the exported files: only the plugins that ship with the server go
-into them. The set is built in a temporary folder beside the
-target and swapped in, and an old set is kept for one day so open pages go
-on working. A folder served while it changes (the server's `<data>/files/`)
+anything a user asked. Sources you add yourself and the plugins from
+others stay in the local API and never reach the exported files: only
+the plugins that ship with the server go into them. The set is built in
+a temporary folder beside the target and swapped in, and an old set is
+kept for one day so open pages go on working. A folder served while it changes (the server's `<data>/files/`)
 is written in place instead: the new files go in beside the old, the index
 is replaced last, and the files of the set before the change are kept for
 the pages that still hold them. `docs/data-files.md` describes every
@@ -451,36 +450,6 @@ with `"metrics": ["nvd_extra.exploitation", ...]` (at most 20, plugin
 metrics only) adds their values to each Result as `extra`;
 `GET /cves/{id}` carries every plugin value known for that CVE.
 
-### The CSV way
-
-Drop a UTF-8 CSV file (with or without BOM) into `<data dir>/custom/`.
-It becomes a source of its own at the next refresh; no setting is needed.
-The first column is `cve`; the file is separated by commas, semicolons or
-tabs, chosen from the header line. Each other column header is `label` or
-`label:type`, the type one of `text` (the default), `number`, `percent`,
-`date` or `flag` (yes/no, true/false, 1/0). A date is `YYYY-MM-DD`. In a
-semicolon-separated file a number or percent may use a decimal comma
-(`1,5` is 1.5); in a comma or tab file it may not. An empty cell is no
-value; the last line wins for a repeated CVE. Bad cells are left out and
-counted in `GET /sources` as `skipped`. Limits: 50 MB, 20 columns,
-500,000 rows, one cell 131,072 characters. A file over a limit, without
-a `cve` column, not UTF-8 or unreadable is shown as `stale` (older data
-kept) or `no_data` with a reason. Two files may cover the same CVEs:
-`cost.csv` and `owner.csv` for the same CVEs is the normal case, and both
-values come back. Two file names that map to one source id (`a b.csv`
-and `a_b.csv`) collide: the second file is skipped. A removed file
-removes its source. A file that is a link to a place outside `custom/`
-is refused; a hard link cannot be recognised.
-
-```csv
-cve,Owner,Priority:number
-CVE-2021-44228,Finance,1
-CVE-2024-3094,Operations,2
-```
-
-The source id is `csv_` + the file name in lower case with other
-characters as `_`; the name is the file name without `.csv`.
-
 ### A Python plugin
 
 A plugin is a class with an id, a name, metrics and exactly one of three
@@ -548,10 +517,9 @@ data, so the refresh log can contain them.
 
 A plugin has the same rights as the server itself, so name only code you
 trust: while the refresh runs, a plugin can read files and download
-https URLs. On a server that others can reach, everything in `custom/` is
-visible to them: the values of every CSV file come back through the API.
-Plugin code runs only in the refresh job; the API never imports or runs
-it.
+https URLs. On a server that others can reach, the values every plugin
+adds are visible to them: they come back through the API. Plugin code
+runs only in the refresh job; the API never imports or runs it.
 
 ## Privacy
 

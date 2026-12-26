@@ -510,9 +510,9 @@ def load_sources(conn: sqlite3.Connection) -> list:
 
 def manifest_is_public(manifest) -> bool:
     """True when a stored manifest declares its source public: the
-    plugins that ship do, the CSV files and the plugins from others do
-    not. A manifest without the property (an older snapshot wrote none)
-    or one that cannot be read is not public."""
+    plugins that ship do, the plugins from others do not. A manifest
+    without the property (an older snapshot wrote none) or one that
+    cannot be read is not public."""
     if not manifest:
         return False
     try:

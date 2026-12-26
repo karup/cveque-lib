@@ -22,7 +22,7 @@ SHIPPED = {
     "osv": (f"{__package__}.osv", "OsvPlugin"),
 }
 
-# Ids the built-in sources and the CSV loader own; a plugin may not take one.
+# Ids the built-in sources own; a plugin may not take one.
 RESERVED_IDS = frozenset({"nvd", "epss", "kev"})
 
 # Manifests written before a metric could declare the "fact" it answers:
@@ -96,9 +96,9 @@ def _resolve_spec(spec: str):
     except Exception as exc:  # noqa: BLE001 - reported as one log line
         raise PluginError(f"{spec}: cannot be instantiated: {exc}") from exc
     check_plugin(plugin)
-    if plugin.id in RESERVED_IDS or plugin.id.startswith("csv_"):
+    if plugin.id in RESERVED_IDS:
         raise PluginError(
-            f"plugin id {plugin.id!r} is reserved (nvd, epss, kev, csv_*)"
+            f"plugin id {plugin.id!r} is reserved (nvd, epss, kev)"
         )
     return plugin
 

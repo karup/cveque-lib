@@ -355,6 +355,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The user's own CSV files in `<data dir>/custom/` are no longer a data
+  source; the Python plugins stay exactly as they are. A snapshot that
+  still holds a `csv_...` source removes it at the next refresh; a
+  `custom/` folder that holds files is ignored, never read or deleted.
 - The update advice is the same in every run: the version texts were read
   from a set, so where the data spells one version in two ways, or names two
   that cannot be compared, the answer could change from one start to the

@@ -1,8 +1,8 @@
-"""Run plugins and CSV sources during a refresh.
+"""Run plugins during a refresh.
 
 Plugins run only here, never during a request. Everything happens in one
 transaction with a SAVEPOINT per unit of work (one per plugin, one per
-plugin-and-year for the nvd_values plugins, one per CSV file): a failure
+plugin-and-year for the nvd_values plugins): a failure
 rolls back to the values the previous build wrote, marks the source
 "stale" when it has values ("no_data" when it has none) and the refresh
 goes on. A damaged feed or an unexpected error inside a plugin marks that
@@ -17,7 +17,6 @@ import json
 import sqlite3
 import traceback
 from contextlib import suppress
-from pathlib import Path
 
 import ijson
 
@@ -26,7 +25,6 @@ from . import (
     ID_RE,
     PluginContext,
     clean_value,
-    csv_source,
     loader,
     uses_records,
     uses_rows,
@@ -118,7 +116,7 @@ def _find_source_by_spec(conn, spec):
 
 def _error_text(exc, source_id) -> str:
     """Short safe text for sources.error: never a path, URL query or CVE id."""
-    if isinstance(exc, (PluginRunError, csv_source.CsvError)):
+    if isinstance(exc, PluginRunError):
         return str(exc)[:200]
     return f"{type(exc).__name__} in {source_id}"
 
@@ -148,10 +146,10 @@ def _set_skipped(conn, source_id, bad_values, bad_ids) -> None:
 def _log_traceback(log, source_id, exc) -> None:
     """An unexpected plugin crash: its traceback goes to the refresh log so
     an administrator can see the file and the line, while the /sources error
-    text stays short. Expected "unusable data" messages (PluginRunError,
-    CsvError) are already logged and get no traceback. A traceback can hold
-    values from the plugin's data, which the README warns about."""
-    if isinstance(exc, (PluginRunError, csv_source.CsvError)):
+    text stays short. Expected "unusable data" messages (PluginRunError)
+    are already logged and get no traceback. A traceback can hold values
+    from the plugin's data, which the README warns about."""
+    if isinstance(exc, PluginRunError):
         return
     log(f"plugin {source_id} crashed:\n{traceback.format_exc()}")
 
@@ -205,8 +203,7 @@ def _mark_named_failure(conn, source_id, log) -> None:
 
 
 def _remove_source(conn, source_id, log) -> None:
-    """A plugin or CSV file no longer named: rows, records, line and meta
-    keys go."""
+    """A plugin no longer named: rows, records, line and meta keys go."""
     log(f"source {source_id}: no longer named, removed")
     conn.execute(
         "DELETE FROM source_values WHERE metric IN "
@@ -223,10 +220,10 @@ def _remove_source(conn, source_id, log) -> None:
             conn.execute("DELETE FROM meta WHERE key = ?", (key,))
 
 
-def run_plugin_phase(conn, *, data_dir, cache_dir, prev_path,
+def run_plugin_phase(conn, *, cache_dir, prev_path,
                      years_built, session, log, built_at) -> dict:
-    """Run every named plugin and every custom CSV file. Returns
-    {source id: cve count}. Never raises for a single plugin's failure.
+    """Run every named plugin. Returns {source id: cve count}. Never
+    raises for a single plugin's failure.
 
     prev_path is the previous build to keep older data from (None for a
     fast build, which is a copy and already holds it).
@@ -236,19 +233,6 @@ def run_plugin_phase(conn, *, data_dir, cache_dir, prev_path,
     plugins = [plugin for _spec, plugin in loaded]
     spec_by_id = {plugin.id: spec for spec, plugin in loaded}
 
-    custom_dir = Path(data_dir) / "custom"
-    csv_order = []
-    csv_by_id = {}
-    if custom_dir.is_dir():
-        for path in sorted(custom_dir.glob("*.csv")):
-            source_id = csv_source.source_id(path.name)
-            if source_id in csv_by_id:
-                log(f"csv {path.name}: id {source_id} already taken by an "
-                    "earlier file, skipped")
-                continue
-            csv_by_id[source_id] = path
-            csv_order.append(source_id)
-
     conn.isolation_level = None  # explicit transaction control for savepoints
     conn.execute("BEGIN")
     try:
@@ -257,7 +241,6 @@ def run_plugin_phase(conn, *, data_dir, cache_dir, prev_path,
             years_built=years_built, session=session, log=log,
             built_at=built_at, plugins=plugins, spec_by_id=spec_by_id,
             load_failed_specs=load_failed_specs,
-            csv_by_id=csv_by_id, csv_order=csv_order, custom_dir=custom_dir,
         )
         conn.execute("COMMIT")
         return counts
@@ -271,7 +254,7 @@ def run_plugin_phase(conn, *, data_dir, cache_dir, prev_path,
 
 def _run_phase(conn, *, cache_dir, prev_path, years_built,
                session, log, built_at, plugins, spec_by_id,
-               load_failed_specs, csv_by_id, csv_order, custom_dir):
+               load_failed_specs):
     # the number of configured plugins that could not be loaded; the specs
     # and the reasons go to the log (resolve_specs already logged them),
     # never into the API. Written on every refresh, so a fast build does not
@@ -281,7 +264,7 @@ def _run_phase(conn, *, cache_dir, prev_path, years_built,
         ("plugins_not_loaded", str(len(load_failed_specs))),
     )
 
-    expected = {plugin.id for plugin in plugins} | set(csv_by_id)
+    expected = {plugin.id for plugin in plugins}
 
     # 1. older data of the sources this refresh knows (a full build starts
     #    empty; a fast build is a copy and already holds it). Sources whose
@@ -292,7 +275,7 @@ def _run_phase(conn, *, cache_dir, prev_path, years_built,
 
     # 2. named plugins that failed to load: the source is found by the spec
     #    stored in its manifest (a plain name is its own id), and the data
-    #    stays as stale. Dropping the spec removes the data (step 6).
+    #    stays as stale. Dropping the spec removes the data (step 5).
     for spec in load_failed_specs:
         source_id = _find_source_by_spec(conn, spec)
         if source_id is None and ID_RE.fullmatch(spec):
@@ -337,16 +320,7 @@ def _run_phase(conn, *, cache_dir, prev_path, years_built,
             )
         )
 
-    # 5. CSV files, each in its own SAVEPOINT. Two files may cover the same
-    #    CVEs; only two file names that map to one source id collide, and
-    #    that was skipped above.
-    for source_id in csv_order:
-        counts[source_id] = _run_one_csv(
-            conn, source_id, csv_by_id[source_id], log=log,
-            built_at=built_at, custom_dir=custom_dir,
-        )
-
-    # 6. sources no longer named: their rows, line and meta keys go
+    # 5. sources no longer named: their rows, line and meta keys go
     for row in conn.execute("SELECT id FROM sources").fetchall():
         if row[0] not in expected:
             _remove_source(conn, row[0], log)
@@ -822,87 +796,3 @@ def _finalize_nvd(conn, state, built_at, log) -> int:
     )
     _log_skips(log, pid, state.bad, state.bad_ids)
     return cves
-
-
-# ---------------------------------------------------------------- CSV sources
-
-
-def _run_one_csv(conn, source_id, path, *, log, built_at, custom_dir=None) -> int:
-    savepoint = f"sp_{source_id}"
-    conn.execute(f'SAVEPOINT "{savepoint}"')
-    manifest = None
-    try:
-        metrics, rows, stats = csv_source.parse_csv(path, custom_dir=custom_dir)
-        manifest = json.dumps(
-            {
-                "id": source_id,
-                "name": path.stem,
-                "description": "",
-                "url": None,
-                "licence": "",
-                "version": 1,
-                # a CSV file is the operator's own data: never public, so
-                # the export leaves it out (task 34)
-                "public": False,
-                "metrics": [
-                    {
-                        "id": metric.id,
-                        "label": metric.label,
-                        "type": metric.type,
-                        "help": "",
-                        "scale": "linear" if metric.type == "number" else None,
-                        "values": [],
-                    }
-                    for metric in metrics
-                ],
-            },
-            separators=(",", ":"),
-        )
-        by_id = {metric.id: metric for metric in metrics}
-        numbers = store.register_source_metrics(conn, source_id, by_id)
-        store.delete_source_metrics_except(conn, source_id, by_id)
-        store.delete_source_values(conn, source_id)
-
-        clean_bad = 0
-        good = 0
-        batch = []
-        for cve_id, values in rows:
-            cleaned = {}
-            for metric_id, value in values.items():
-                try:
-                    clean = clean_value(by_id[metric_id], value)
-                except (ValueError, KeyError):
-                    clean_bad += 1
-                    continue
-                if clean is not None:
-                    cleaned[numbers[metric_id]] = _stored(clean)
-            good += len(cleaned)
-            for metric_number, stored in cleaned.items():
-                batch.append((cve_id, metric_number, stored))
-            if len(batch) >= INSERT_BATCH:
-                conn.executemany(_INSERT_VALUE_SQL, batch)
-                batch = []
-        if batch:
-            conn.executemany(_INSERT_VALUE_SQL, batch)
-
-        bad_values = stats["bad_values"] + clean_bad
-        if good + bad_values > 0 and bad_values > good:
-            raise csv_source.CsvError(
-                f"more than half of the values invalid "
-                f"({bad_values} of {good + bad_values})"
-            )
-        cves = store.count_source_values(conn, source_id)
-        store.set_source_row(
-            conn, source_id, manifest, 1, "ok", built_at, cves, None
-        )
-        _set_skipped(conn, source_id, bad_values, stats["bad_ids"])
-        conn.execute(f'RELEASE "{savepoint}"')
-        _log_skips(log, source_id, bad_values, stats["bad_ids"])
-        return cves
-    except KeyboardInterrupt:
-        raise
-    except Exception as exc:  # noqa: BLE001 - one file never stops the refresh
-        with suppress(sqlite3.Error):
-            conn.execute(f'ROLLBACK TO "{savepoint}"')
-            conn.execute(f'RELEASE "{savepoint}"')
-        return _mark_failure(conn, source_id, manifest, 1, exc, log)

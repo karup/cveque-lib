@@ -17,6 +17,7 @@ No network, no real data.
 import functools
 import gzip
 import hashlib
+import importlib
 import json
 import os
 import re
@@ -2473,51 +2474,71 @@ def test_only_public_data_in_the_files(exported, snapshot):
 
 # ------------------------------------------------------------- public sources
 
-def test_the_export_holds_no_private_source(tmp_path):
-    # A CSV file under custom/ carries recognisable words in its file
-    # name, its column names and its values. None of those words may
-    # reach any exported file, packed or not: the export takes only the
-    # public sources. The local API still shows the source and its value,
-    # and a public source (a manifest like a shipped plugin's) still goes
-    # into the export.
+SECRET_PLUGIN_CODE = """
+import cveque_lib.plugins as plugins
+
+
+class SecretPlugin(plugins.Plugin):
+    id = "secretprojectfile"
+    name = "Secretprojectfile"
+    description = ""
+    metrics = (plugins.Metric("privatecolq", "Privatecolq", "text"),)
+
+    def rows(self, ctx):
+        yield "CVE-2021-44228", {"privatecolq": "Hiddenvalueq"}
+"""
+
+
+def test_the_export_holds_no_private_source(tmp_path, monkeypatch):
+    # A plugin from others (a package.module:Class spec) carries
+    # recognisable words in its id, its metric ids and its values. None of
+    # those words may reach any exported file, packed or not: the export
+    # takes only the public sources. The local API still shows the source
+    # and its value, and a public source (a manifest like a shipped
+    # plugin's) still goes into the export.
     data = tmp_path / "data"
     build_snapshot(data)
-    custom = data / "custom"
-    custom.mkdir()
-    (custom / "Secretprojectfile.csv").write_text(
-        "cve,Privatecolq\nCVE-2021-44228,Hiddenvalueq\n", encoding="utf-8"
-    )
     db_file = data / "threat-20261222T000000Z.db"
 
-    # the CSV goes through the real runner, so its manifest is the real
-    # one; the public source is written the way a shipped plugin writes it
-    conn = sqlite3.connect(db_file)
+    (tmp_path / "tpmod_secret.py").write_text(
+        SECRET_PLUGIN_CODE, encoding="utf-8"
+    )
+    monkeypatch.syspath_prepend(str(tmp_path))
+    monkeypatch.setenv("THREAT_PLUGINS", "tpmod_secret:SecretPlugin")
+    importlib.invalidate_caches()
     try:
-        runner.run_plugin_phase(
-            conn, data_dir=data, cache_dir=data / "cache", prev_path=None,
-            years_built=[], session=FakeSession({}),
-            log=lambda message: None, built_at="2026-12-22T00:00:00Z",
-        )
-        manifest = json.dumps({
-            "id": "publicprobe", "name": "Publicprobe", "description": "",
-            "url": None, "licence": "", "version": 1, "public": True,
-            "metrics": [
-                {"id": "probe", "label": "Probe", "type": "text",
-                 "help": "", "scale": None, "values": []},
-            ],
-        }, separators=(",", ":"))
-        store.set_source_row(conn, "publicprobe", manifest, 1, "ok",
-                             "2026-12-22T00:00:00Z", 1, None)
-        nums = store.register_source_metrics(
-            conn, "publicprobe", {"probe": "text"}
-        )
-        conn.execute(
-            "INSERT INTO source_values (cve, metric, value) VALUES (?,?,?)",
-            ("CVE-2021-44228", nums["probe"], "Publicprobevalue"),
-        )
-        conn.commit()
+        # the plugin goes through the real runner, so its manifest is the
+        # real one; the public source is written the way a shipped plugin
+        # writes it
+        conn = sqlite3.connect(db_file)
+        try:
+            runner.run_plugin_phase(
+                conn, cache_dir=data / "cache", prev_path=None,
+                years_built=[], session=FakeSession({}),
+                log=lambda message: None, built_at="2026-12-22T00:00:00Z",
+            )
+            manifest = json.dumps({
+                "id": "publicprobe", "name": "Publicprobe", "description": "",
+                "url": None, "licence": "", "version": 1, "public": True,
+                "metrics": [
+                    {"id": "probe", "label": "Probe", "type": "text",
+                     "help": "", "scale": None, "values": []},
+                ],
+            }, separators=(",", ":"))
+            store.set_source_row(conn, "publicprobe", manifest, 1, "ok",
+                                 "2026-12-22T00:00:00Z", 1, None)
+            nums = store.register_source_metrics(
+                conn, "publicprobe", {"probe": "text"}
+            )
+            conn.execute(
+                "INSERT INTO source_values (cve, metric, value) VALUES (?,?,?)",
+                ("CVE-2021-44228", nums["probe"], "Publicprobevalue"),
+            )
+            conn.commit()
+        finally:
+            conn.close()
     finally:
-        conn.close()
+        sys.modules.pop("tpmod_secret", None)
 
     out = tmp_path / "out"
     lib = Library(Settings(data_dir=data, auto_refresh=False))
@@ -2526,7 +2547,7 @@ def test_the_export_holds_no_private_source(tmp_path):
     # the local API still shows every source, the private one included
     answer = lib.sources()
     shown = {entry["id"] for entry in answer["sources"]}
-    assert "csv_secretprojectfile" in shown
+    assert "secretprojectfile" in shown
     assert "publicprobe" in shown
 
     # every exported file, as bytes, packed sidecars unpacked: none of
