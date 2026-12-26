@@ -1,3 +1,4 @@
+# AGPL-3.0-or-later with an additional term, see LICENSE and NOTICE.
 """The CVE prioritization library: the front door.
 
     from cveque_lib import Library, Settings, LibraryError

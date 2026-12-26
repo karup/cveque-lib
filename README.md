@@ -605,8 +605,18 @@ Development extras: pytest (MIT), httpx (BSD-3-Clause).
 
 ## Licence and credit
 
-This project is released under the BSD 3-Clause licence, see
-[LICENSE](LICENSE).
+Copyright (C) 2026 CVEQue contributors. CVEQue-lib is free software under the
+GNU Affero General Public License, version 3 or later (`AGPL-3.0-or-later`),
+see [LICENSE](LICENSE). You may use, change and share it, at work too. Who
+passes on a changed copy or a program built on it, or lets others use a
+changed copy over a network, must offer them the source under the same
+licence. Copies that were published under BSD 3-Clause before this change
+stay under it.
+
+**No AI training.** We do not want this code used to train AI models. Using AI
+tools with it is welcome: they may read, run, explain and change it. The full
+notice is in [NOTICE](NOTICE), and every copy and every changed version must keep it
+(section 7(b) of the AGPL).
 
 The priority rules in `lib/src/cveque_lib/rules.py` come from
 CVE_Prioritizer by Mario Rojas Chinchilla,

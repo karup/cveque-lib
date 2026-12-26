@@ -57,9 +57,9 @@ repository.
 
 ## What a contribution carries
 
-- A contribution is under this repository's licence (BSD 3-Clause, see
+- A contribution is under this repository's licence (`AGPL-3.0-or-later`, see
   [LICENSE](LICENSE)): by sending it you agree that it may be used
-  under that licence.
+  under that licence. You keep the copyright of what you wrote.
 - Reports and examples must not contain a real company's CVE list or
   system names: use a public CVE and a made-up system instead.
 - Code made with an AI tool is welcome when the sender has read it and

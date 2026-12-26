@@ -6,7 +6,8 @@ build-backend = "setuptools.build_meta"
 name = "cveque-api"
 version = "0.1.0"
 description = "Read-only HTTP API over a local snapshot of NVD, EPSS and CISA KEV data"
-license = "BSD-3-Clause"
+license = "AGPL-3.0-or-later"
+license-files = ["LICENSE", "NOTICE"]
 requires-python = ">=3.11"
 authors = [{ name = "CVEQue contributors" }]
 keywords = ["CVE", "CVSS", "EPSS", "KEV", "vulnerability"]

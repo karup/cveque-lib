@@ -365,6 +365,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The licence: AGPL 3.0 or later, before it was BSD 3-Clause (copies
+  published until then stay under it). The priority rules keep the
+  BSD 3-Clause licence of CVE_Prioritizer. `NOTICE` says
+  no to AI training, and every copy must keep that notice.
 - The priority rules live in the library now:
   `lib/src/cveque_lib/rules.py` carries them (from CVE_Prioritizer by
   Mario Rojas Chinchilla, BSD 3-Clause, `LICENSE-CVE_Prioritizer`

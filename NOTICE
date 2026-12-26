@@ -1,0 +1,24 @@
+CVEQue and CVEQue-lib
+Copyright (C) 2026 CVEQue contributors
+
+Licensed under the GNU Affero General Public License, version 3 or later
+(AGPL-3.0-or-later), see LICENSE, with one additional term under its section
+7(b), see below. Parts made by others keep their own licenses, see README.md.
+
+
+AI training notice
+
+    No AI training: the CVEQue contributors do not want this software used to
+    train AI models. Using AI tools with it is welcome.
+
+The contributors reserve their rights against such training as far as the law
+allows, also under Article 4(3) of Directive (EU) 2019/790 (text and data
+mining). An AI tool may read, run, explain, review and change the software for
+you.
+
+
+Additional term under section 7(b) of the license
+
+You must keep the AI training notice above in every copy of this software and
+in every work based on it: in the source, and in the legal notices the work
+shows to its users, if it shows any.

@@ -1,3 +1,4 @@
+# AGPL-3.0-or-later with an additional term, see LICENSE and NOTICE.
 """Read-only HTTP API over the CVE prioritization library.
 
 The API only passes through: it turns a request into a library call and sends
