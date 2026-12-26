@@ -193,7 +193,7 @@ class Library:
         """The two stamps a fresh export's index.json carries about today:
         the snapshot's built_at and the version of the environment data.
         The server compares them with the exported index at the start and
-        exports again when either differs (task 34), so /data/ never
+        exports again when either differs, so /data/ never
         answers older data than the API. LibraryError("no_data") without a
         snapshot."""
         conn = self._require_db()
@@ -394,7 +394,7 @@ class Library:
 
     def export(self, folder, *, log=None):
         """Write the snapshot and the environment as plain static files
-        into `folder` (task 27): the scores of every CVE, the product
+        into `folder`: the scores of every CVE, the product
         data a lookup needs, the details of every CVE, the answers of the
         three operations and the test cases for other implementations.
         The files always hold the default thresholds, whatever the
@@ -403,20 +403,19 @@ class Library:
         and swapped in, an old set kept for one day. A folder that is not
         ours to write in (it holds other files, or is a file, a drive
         root, the current folder or a parent of it, the home folder or a
-        link) is refused with a LibraryError before anything is written
-        (task 59)."""
+        link) is refused with a LibraryError before anything is written."""
         return self._export(export_module.run, folder, log)
 
     def export_in_place(self, folder, *, log=None):
         """Write the export into `folder`, in place, for a folder that is
-        served while it changes (task 24): the new files go in first with
+        served while it changes: the new files go in first with
         their content-hashed names, the previous index is kept as
         index.prev.json, index.json is replaced last, and files that
         neither index names are deleted, so a page that opened before the
         change still gets its files. A failure leaves the old set in
         place and raises. Same defaults and same public data as
         `export`, and the same refusal of a folder that is not ours to
-        write in (task 59)."""
+        write in."""
         return self._export(export_module.run_in_place, folder, log)
 
     def _export(self, write, folder, log):

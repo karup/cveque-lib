@@ -1,12 +1,13 @@
 # CVEQue
 
-A read-only HTTP API that answers "which of these CVEs should I patch
-first?" from a local snapshot of NVD, EPSS and CISA KEV data. The work is
+CVEQue ranks a list of CVEs by patch priority, from a local snapshot of
+NVD, EPSS and CISA KEV data. It is for anyone who wants to answer "which
+of these CVEs should I patch first?" on their own machine. The work is
 done by the library `cveque_lib` (snapshot, refresh, scoring,
 facts, decision table, plugins); `cveque_api` is a thin HTTP
 layer over it, and the library works on its own, without a web server. A
 companion web page lives in the
-[cve_prioritizer_view](https://github.com/karup/cve_prioritizer_view)
+[cveque](https://github.com/karup/cveque)
 repository and is served with `--site`. To get daily updates, run the
 server with `--auto-refresh`: it refreshes the snapshot in the background
 whenever it is over 24 h old.
@@ -21,80 +22,119 @@ machines to reach it, put it behind a reverse proxy with access control
 and rate limits and list the public name in `THREAT_ALLOWED_HOSTS`; do not
 expose it directly.
 
-## Try it
+## Setup
 
-With the three repositories side by side and Python 3.11 or newer:
+### What you need
+
+- Python 3.11 or newer.
+- git, to install the core scoring library at its pinned commit.
+- About 2 GB of free disk: the feeds, the snapshot builds and the
+  download cache (the measured numbers are under "Notes on the first
+  run").
+- Network for the first download: the packages at the first start and
+  the feeds at the first refresh. While answering requests the server
+  contacts nothing external; only the refresh job downloads.
+
+### The short way
+
+Clone this repository and start it:
 
 ```
+git clone https://github.com/karup/cveque-lib
+cd cveque-lib
 python start.py
-python start.py --check
 ```
 
-`python start.py` is the one command: the first time it makes `.venv`,
-installs the packages and starts the server with the page and automatic
-refresh; later it starts at once. It prints the address when the server
-answers and opens the browser (unless `--no-open`). `python start.py --check`
-says what is there and what is missing, and changes nothing. Both work
-with the system's Python; `start.py` is standard library only.
+On Linux and macOS use `python3` where the text says `python`.
 
-## Quick start
+`python start.py` is the one command: the first time it makes `.venv` in
+the repository folder, installs the packages and starts the server with
+the page and automatic refresh; later it starts at once. It works with
+the system's Python; `start.py` is standard library only. The packages
+it installs are:
 
-You need two repositories side by side (a third if you also want the web
-page), and Python 3.11 or newer.
+1. the core scoring library. When the `CVE_Prioritizer` folder is next
+   door it installs from that folder; otherwise it installs the pinned
+   commit from <https://github.com/karup/CVE_Prioritizer>, the commit
+   `start.py` pins and the "By hand" part below gives. The scoring
+   rules are never copied into this repository; they come from this
+   package.
+2. the locked dependencies of `requirements.lock`, with
+   `--require-hashes`: the exact versions and hashes this repository
+   was tested with.
+3. this repository's `lib` and `api`, from the folder.
 
-### Windows
+Then it starts the server (automatic refresh on, the data files written
+after every refresh), serves the page when it finds one, prints the
+address when the server answers and opens the browser (unless
+`--no-open`). Python, disk and folder are checked first, and every
+problem is one plain sentence. `python start.py --check` says what is
+there and what is missing and changes nothing.
 
-From a folder that will hold the repositories:
+The page: clone the [cveque](https://github.com/karup/cveque) repository
+beside this one and `start.py` serves it when it finds `../cveque/site`
+with an `index.html`. `--site DIR` and `THREAT_SITE_DIR` name the folder
+yourself. Without a site folder only the API is served, and `start.py`
+says so.
+
+### By hand
+
+For library users and developers who want the steps without `start.py`.
+Windows:
 
 ```
-git clone https://github.com/karup/CVE_Prioritizer
-git clone https://github.com/karup/cve_prioritizer_serve
-git clone https://github.com/karup/cve_prioritizer_view
-
-cd cve_prioritizer_serve
+git clone https://github.com/karup/cveque-lib
+cd cveque-lib
 python -m venv .venv
-.venv\Scripts\python -m pip install -e ..\CVE_Prioritizer
-.venv\Scripts\python -m pip install -e .\lib -e .\api
+.venv\Scripts\python -m pip install "cve-prioritizer @ git+https://github.com/karup/CVE_Prioritizer@0cdb60a14dcaf4c2186e02481466300d5a7924c5"
+.venv\Scripts\python -m pip install -e ".\lib[dev]" -e ".\api[dev]"
 .venv\Scripts\python -m cveque_lib refresh
-.venv\Scripts\python -m cveque_api --site ..\cve_prioritizer_view\site
+.venv\Scripts\python -m cveque_api
 ```
 
-### macOS and Linux
-
-From the same parent folder:
+macOS and Linux:
 
 ```
-git clone https://github.com/karup/CVE_Prioritizer
-git clone https://github.com/karup/cve_prioritizer_serve
-git clone https://github.com/karup/cve_prioritizer_view
-
-cd cve_prioritizer_serve
+git clone https://github.com/karup/cveque-lib
+cd cveque-lib
 python3 -m venv .venv
-.venv/bin/python -m pip install -e ../CVE_Prioritizer
-.venv/bin/python -m pip install -e ./lib -e ./api
+.venv/bin/python -m pip install "cve-prioritizer @ git+https://github.com/karup/CVE_Prioritizer@0cdb60a14dcaf4c2186e02481466300d5a7924c5"
+.venv/bin/python -m pip install -e "./lib[dev]" -e "./api[dev]"
 .venv/bin/python -m cveque_lib refresh
-.venv/bin/python -m cveque_api --site ../cve_prioritizer_view/site
+.venv/bin/python -m cveque_api
 ```
+
+The core install is the one step that needs git and the network: it
+fetches the pinned commit of
+<https://github.com/karup/CVE_Prioritizer> from GitHub. Do not install
+the core from a clone of its `main` branch: the scoring rules this
+repository needs are not on `main`, only at the pinned commit. `[dev]`
+adds the test tools; leave it out when you do not run the tests.
 
 Then open http://127.0.0.1:8765. The server answers `no_data` until the
-refresh step has completed.
+refresh step has completed. With the page beside it, start with
+`.venv\Scripts\python -m cveque_api --site ..\cveque\site` (on macOS and
+Linux `../cveque/site`).
 
-Notes on the first run:
+### Notes on the first run
 
 - For a small development build instead of the full snapshot:
-  `python -m cveque_lib refresh --years 2024 --data-dir data-test`.
+  `.venv\Scripts\python -m cveque_lib refresh --years 2024 --data-dir data-test`
+  (macOS and Linux: `.venv/bin/python`).
 
 - The refresh downloads about 280 MB of public feeds, and on its first
   run about 310 MB more for the `osv` plugin (eight ecosystem dumps,
   cached and re-checked at most weekly). A fast refresh with no feed
   change and no `osv` took 17.9 s; the first run with the `osv`
   downloads took 103.9 s. It writes the snapshot into `data/`.
+
 - Disk use grows to about 1.8 GB after the first refreshes: two
   builds (about 623 MB each; the current one and the previous, kept so
   the swap can fail safely) and the download cache (about 590 MB: the
   feeds plus the `osv` dumps). Measured total: 1,835 MB.
-- `--site` serves the web page from the view repository. The folder must
-  exist and contain an `index.html`; otherwise the server exits with a
+
+- `--site` serves the web page from the `cveque` repository. The folder
+  must exist and contain an `index.html`; otherwise the server exits with a
   message. Without `--site`, only the API is served.
 
 ## How ranking works
@@ -534,17 +574,19 @@ bodies or CVE lists are never logged.
 
 ## Development
 
+Set up by hand as [Setup, "By hand"](#by-hand) above describes (that
+part gives the `[dev]` extras and the pinned core commit), then run the
+tests from the repository root:
+
 ```
-.venv\Scripts\python -m pip install -e ..\CVE_Prioritizer
-.venv\Scripts\python -m pip install -e ".\lib[dev]" -e ".\api[dev]"
 .venv\Scripts\python -m pytest
 ```
 
-The two suites run from the repository root: the library tests are in
-`lib/tests`, the API tests in `api/tests`. Tests use inline fixtures and
-never touch the network. See [CONTRIBUTING.md](CONTRIBUTING.md) for the
-rules that matter, and [SECURITY.md](SECURITY.md) for reporting
-vulnerabilities.
+On Linux and macOS use `.venv/bin/python`. The two suites run from the
+repository root: the library tests are in `lib/tests`, the API tests in
+`api/tests`. Tests use inline fixtures and never touch the network. See
+[CONTRIBUTING.md](CONTRIBUTING.md) for the rules that matter, and
+[SECURITY.md](SECURITY.md) for reporting vulnerabilities.
 
 ## Third-party licences
 

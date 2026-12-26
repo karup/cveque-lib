@@ -775,8 +775,7 @@ The records are every kind the snapshot holds, today `packages`, from
 the public sources: the export reads them by kind and never names a
 plugin. The pairs of one kind have no guaranteed order (the API's answer
 is the same); treat them as a set. The values and records of a source
-that is not public (a plugin from others) are in no file of the set
-(task 34).
+that is not public (a plugin from others) are in no file of the set.
 
 `cvss.score` is a number, `cvss.version` is `"2.0"`, `"3.0"`, `"3.1"` or
 `"4.0"`, `cvss.severity` the band (`"LOW"`, `"MEDIUM"`, `"HIGH"`,
@@ -797,7 +796,7 @@ the same bytes the API serves for `GET /overview/week`,
 sources file is the one exception to "the same bytes": it holds only the
 public sources, so when the snapshot also holds a source that is not
 public (a plugin from others) the API lists it under `GET /sources` and
-the file does not list it (task 34).
+the file does not list it.
 
 The top-level keys, for orientation:
 
@@ -991,7 +990,7 @@ For the operator, not the page:
 - When the swap cannot happen (a file in place is open), the files are
   written into the old folder one by one, `index.json` last, so a page
   never sees an index without its files.
-- The folder the server serves (`<data>/files/`, task 24) is written in
+- The folder the server serves (`<data>/files/`) is written in
   place instead: on Windows a folder with an open file cannot be renamed,
   and a page holds files open while it reads. The new files go in beside
   the old (their names carry the hash, nothing is overwritten), the

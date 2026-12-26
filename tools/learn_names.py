@@ -1,4 +1,4 @@
-"""Learn the reported names file (task 67).
+"""Learn the reported names file.
 
 The reporter's `affected` field names products in the reporter's own
 words; NVD's CPE matches name them as the lookup knows them. For the CVEs
@@ -46,7 +46,7 @@ HAND_ENTRIES = {
     "the_gnu_c_library:glibc": "gnu:glibc",
 }
 
-# The hand entries of task 67 round 2 (section 5c): the reporter's own clean
+# The hand entries: the reporter's own clean
 # names to the product ids NVD's CPE names use. A value may be one id or a
 # list of them. Each target is checked against the product ids NVD's CPE
 # names hold before it is kept (main() does that); a target NVD does not use
@@ -69,7 +69,7 @@ HAND_EXTRA = {
 NOT_LEARNED_VENDORS = {"qualcomm_inc."}
 
 # The reporter's SQL Server names (per update and per platform) to the year
-# product NVD uses (task 67 round 2). Generated from the feed's distinct
+# product NVD uses. Generated from the feed's distinct
 # pairs; a year NVD does not name (2012, 2014, the driver names) is not
 # here. Every target below is one NVD's CPE names use.
 HAND_SQL_SERVER = {
@@ -163,7 +163,7 @@ VENDOR_AGREE = (19, 20)  # 95%
 # The library keeps the shipped plugin ids out of every library file
 # outside plugins/ (lib/tests/test_boundaries.py); a learned id that
 # would name one is not learned, and the clean name stands in its place
-# (task 67: "rapid7:metasploit" is the tool, the plugin id is a name of
+# ("rapid7:metasploit" is the tool, the plugin id is a name of
 # this repository). The tool is no library file, so the ids may sit here.
 _PLUGIN_ID_RE = re.compile(
     r"(?<![A-Za-z0-9_])(?:nvd_extra|metasploit|osv)(?![A-Za-z0-9_])"
@@ -245,7 +245,7 @@ def _affected_pairs(cve):
 def _all_cpe_products(cve):
     """The set of (vendor, product) every cpeMatch of one CVE names (parts
     a and o, a readable vendor and product, vulnerable or not): the product
-    ids NVD uses, which the simpler forms of task 67 round 2 are measured
+    ids NVD uses, which the simpler forms are measured
     against."""
     out = set()
     for criteria, _vulnerable in sources.iter_cpe_matches(cve):
@@ -261,7 +261,7 @@ def _all_cpe_products(cve):
     return out
 
 
-# The simpler forms of a product id (task 67, round 2), each keeping the
+# The simpler forms of a product id, each keeping the
 # vendor: drop the vendor's name at the start, "_version_" to "_", drop
 # "_server_core_installation", and "_" against "-" in either direction.
 _SERVER_CORE = "_server_core_installation"
@@ -358,7 +358,7 @@ def learn(cache_dir, hand_keys=None):
     # The vendors first: the products filter against them. A vendor is
     # learned only when the CVEs it is learned from hold at least 3
     # different reporter products AND at least 3 different CPE products
-    # (task 67, round 2: qualcomm_inc. is no google).
+    # (qualcomm_inc. is no google).
     vendors = {}
     skipped_plugins = 0
     for vendor, counter in vendor_votes.items():
@@ -398,7 +398,7 @@ def learn(cache_dir, hand_keys=None):
             continue
         products[pair_key] = answer
 
-    # The simpler forms (task 67, round 2): a reporter pair whose id after
+    # The simpler forms: a reporter pair whose id after
     # the vendor table is not one NVD's CPE names is given the first simpler
     # form of its product that IS one, same vendor only.
     simplified = {}
@@ -437,7 +437,7 @@ def learn(cache_dir, hand_keys=None):
 
 def _verify_hand(hand, nvd_products):
     """Keep only the hand targets that are product ids NVD's CPE names use
-    (task 67 round 2). A target NVD does not use is left out; an entry with
+    A target NVD does not use is left out; an entry with
     no target left is left out. Returns (the hand, the dropped targets as
     (key, target) pairs)."""
     out = {}
@@ -509,8 +509,8 @@ def main(argv=None) -> int:
                         if ids:
                             hand.setdefault(key, ids)
 
-    # Every hand target must be a product id NVD's CPE names use (task 67
-    # round 2); one it does not use is left out and reported.
+    # Every hand target must be a product id NVD's CPE names use; one it
+    # does not use is left out and reported.
     hand, dropped_hand = _verify_hand(hand, nvd_products)
 
     names = {
@@ -548,7 +548,7 @@ def main(argv=None) -> int:
         for pair_key, answer in rng.sample(learned, min(_RANDOM_PAIRS, len(learned))):
             print(f"  {pair_key} -> {answer}")
 
-    # The simpler forms of task 67 round 2: how many, and 40 random.
+    # The simpler forms: how many, and 40 random.
     print(f"\n{counts['simplified']} product names from the simpler forms")
     if simplified:
         rng = random.Random(_SEED + 1)

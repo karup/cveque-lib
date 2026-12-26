@@ -168,7 +168,7 @@ def build_snapshot(data_dir):
 
     # one plugin's weakness value and one record, through the store's
     # own functions; the overview and the export read them by kind and
-    # by fact, never by name. The manifest is public (task 34): the
+    # by fact, never by name. The manifest is public: the
     # export takes only public sources, and these tests read the source's
     # data in the export
     manifest = json.dumps({
@@ -697,7 +697,7 @@ def test_awaiting_analysis_status(tmp_path):
 
 
 def test_exploit_bit_with_the_other_bits(tmp_path):
-    # task 68: the exploit fact is bit 512 of scores.bin, set when the
+    # the exploit fact is bit 512 of scores.bin, set when the
     # exploit fact is true, alongside the other fact bits; a CVE the fact
     # is null for has no bit, and the priorities stay what they are
     data = tmp_path / "data"
@@ -784,7 +784,7 @@ def test_exploit_bit_with_the_other_bits(tmp_path):
 
 
 def test_odd_rows_do_not_stop_the_export(tmp_path):
-    # Task 36: one odd record must never stop every later export. A row
+    # one odd record must never stop every later export. A row
     # whose id the format cannot give back is skipped and counted; a row
     # whose score is unusable (NaN) is skipped and counted too. The export
     # completes, the read-back check passes, and the clean rows are all
@@ -932,7 +932,7 @@ def test_the_readback_check_stops_the_export(snapshot, tmp_path, monkeypatch):
 
 
 def test_an_old_format_set_is_replaced(snapshot, tmp_path):
-    # task 44: an older folder with format 1 is replaced at the next
+    # an older folder with format 1 is replaced at the next
     # export; nothing reads it as format 2. The swap writes a new folder
     # in place of the old one; the in-place write answers a format 2
     # index and keeps the old bytes only as the previous generation.
@@ -1228,7 +1228,7 @@ def test_cases_counts_and_shape(exported):
                 "cve", "version", "version_update", "start", "start_incl",
                 "end", "end_incl", "platform",
             }
-        # the update and the near carry the own counts too (task 57), so
+        # the update and the near carry the own counts too, so
         # another reader can test its own walk and own counts with them
         for advice in (case["update"], case["near"]):
             if advice is not None:
@@ -1592,7 +1592,7 @@ def _plain_lookup(out, product_id, version):
     # judged at the next real version too and the worse of the two
     # judgements is the answer. The walk moves the answer up its line while
     # the data allows; among equal candidates the lowest version wins (the
-    # own tie-break is gone, task 57 round 2). The fixture is small, so every
+    # own tie-break is gone). The fixture is small, so every
     # candidate is judged
     # row by row.
     affected_ids = [entry["cve"] for entry in affected]
@@ -1742,8 +1742,8 @@ def _plain_lookup(out, product_id, version):
 
     def pick_tier(cand_list):
         """The best of one set of candidates: the most repairs, with equal
-        repairs the fewest maybes, then the lowest version (task 57 round 2:
-        the own tie-break is gone, the walk weighs the own CVEs)."""
+        repairs the fewest maybes, then the lowest version (the own
+        tie-break is gone, the walk weighs the own CVEs)."""
         scored = []
         for cand, later in cand_list:
             nxt = next_real(cand) if later else None
@@ -1981,7 +1981,7 @@ def test_the_sweep_deletes_what_is_older_than_a_day(snapshot, tmp_path):
     lib.export(out)
     old_set = tmp_path / "out.old-20200101000000000000"
     old_set.mkdir()
-    # task 59: the sweep deletes an .old-* folder only when its content
+    # the sweep deletes an .old-* folder only when its content
     # is ours, so the old set carries an index.json of our format
     (old_set / "index.json").write_text(
         json.dumps({"format": 2, "files": {}}), encoding="utf-8"
@@ -1998,14 +1998,14 @@ def test_the_sweep_deletes_what_is_older_than_a_day(snapshot, tmp_path):
 def test_the_sweep_uses_the_stamp_in_the_folder_name(snapshot, tmp_path):
     # the age comes from the time stamp in the name, not the mtime: an
     # old stamp is gone even with a fresh mtime, and a fresh stamp stays
-    # even with an old one (task 34: deleted at once or never)
+    # even with an old one (deleted at once or never)
     lib = Library(Settings(data_dir=snapshot, auto_refresh=False))
     out = tmp_path / "out"
     lib.export(out)
     past = 1_577_836_800  # 2020-01-01
     old_stamp = tmp_path / "out.old-20200101000000000000"
     old_stamp.mkdir()
-    # task 59: the content must be ours too, so the old set carries an
+    # the content must be ours too, so the old set carries an
     # index.json of our format
     (old_stamp / "index.json").write_text(
         json.dumps({"format": 2, "files": {}}), encoding="utf-8"
@@ -2027,7 +2027,7 @@ def test_the_in_place_write_sweeps_too(snapshot, tmp_path):
     lib.export_in_place(out)
     old = tmp_path / "served.old-20200101000000000000"
     old.mkdir()
-    # task 59: the sweep deletes an .old-* folder only when its content
+    # the sweep deletes an .old-* folder only when its content
     # is ours, so the old set carries an index.json of our format
     (old / "index.json").write_text(
         json.dumps({"format": 2, "files": {}}), encoding="utf-8"
@@ -2062,7 +2062,7 @@ def test_the_fallback_writes_in_place(snapshot, tmp_path, monkeypatch):
     )
 
 
-# ------------------------------------------------- task 59: the folder
+# ------------------------------------------------- the folder
 # The export writes only into a folder that is its own: a new one, an
 # empty one, or one that holds nothing but its own set. Every other
 # folder is refused before anything is written or renamed, and the sweep
@@ -2079,7 +2079,7 @@ def _folder_state(folder):
 
 
 def test_a_folder_with_thesis_survives_the_export(snapshot, tmp_path):
-    # task 59: a folder that holds other files is refused before anything
+    # a folder that holds other files is refused before anything
     # is written or renamed; it stays byte for byte as it was, now and a
     # day later (the refusal does not depend on the clock)
     lib = Library(Settings(data_dir=snapshot, auto_refresh=False))
@@ -2102,7 +2102,7 @@ def test_a_folder_with_thesis_survives_the_export(snapshot, tmp_path):
 
 
 def test_the_sweep_keeps_a_folder_that_is_not_ours(snapshot, tmp_path):
-    # task 59: the sweep deletes an .old-* folder older than a day only
+    # the sweep deletes an .old-* folder older than a day only
     # when its content is ours; a folder holding other files stays
     lib = Library(Settings(data_dir=snapshot, auto_refresh=False))
     out = tmp_path / "out"
@@ -2118,7 +2118,7 @@ def test_the_sweep_keeps_a_folder_that_is_not_ours(snapshot, tmp_path):
 
 
 def test_our_index_with_foreign_entries_is_refused(snapshot, tmp_path):
-    # task 59: a folder that holds our index.json and entries we did not
+    # a folder that holds our index.json and entries we did not
     # write is refused too, and the message names up to three of them
     lib = Library(Settings(data_dir=snapshot, auto_refresh=False))
     out = tmp_path / "out"
@@ -2205,7 +2205,7 @@ def test_an_empty_folder_is_accepted(snapshot, tmp_path):
 
 
 def test_cli_export_refuses_a_foreign_folder(snapshot, tmp_path, capsys):
-    # task 59: the command line exits 2 on a folder that is not ours, and
+    # the command line exits 2 on a folder that is not ours, and
     # the folder stays as it was
     from cveque_lib.__main__ import main
 
@@ -2333,7 +2333,7 @@ def entry_small(out, name):
 
 
 def test_in_place_refuses_what_no_index_names(snapshot, tmp_path):
-    # task 59: a file the export did not write is refused, not deleted;
+    # a file the export did not write is refused, not deleted;
     # the old set keeps serving and the foreign files stay byte for byte
     lib = Library(Settings(data_dir=snapshot, auto_refresh=False))
     out = tmp_path / "served"

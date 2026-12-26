@@ -51,7 +51,7 @@ class NvdExtraPlugin(Plugin):
     )
     url = "https://nvd.nist.gov"
     licence = "Public domain"
-    # version 2 (task 68): the exploit_public metric is new, so the next
+    # version 2: the exploit_public metric is new, so the next
     # refresh works every year out again, even when no feed changed.
     version = 2
     metrics = (

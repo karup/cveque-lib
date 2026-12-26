@@ -31,9 +31,9 @@ dependencies = [
 dev = ["pytest>=9.2"]
 
 [project.urls]
-Homepage = "https://github.com/karup/cve_prioritizer_serve"
-Repository = "https://github.com/karup/cve_prioritizer_serve"
-Issues = "https://github.com/karup/cve_prioritizer_serve/issues"
+Homepage = "https://github.com/karup/cveque-lib"
+Repository = "https://github.com/karup/cveque-lib"
+Issues = "https://github.com/karup/cveque-lib/issues"
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -41,7 +41,7 @@ where = ["src"]
 # The environment data ships with the package: the decision table, the
 # entities and the parsers are read at start and served by the API. The
 # search cases ship too: the export writes them into cases.json. The
-# reported names (task 67) ship too: the refresh reads them when it turns
+# reported names ship too: the refresh reads them when it turns
 # the reporter's `affected` field into product rows.
 [tool.setuptools.package-data]
 cveque_lib = [

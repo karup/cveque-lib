@@ -1,6 +1,6 @@
 """Download and parsing of the bulk data sources (NVD feeds, EPSS, KEV).
 
-Downloads are https-only at every step of any redirect (task 59), streamed
+Downloads are https-only at every step of any redirect, streamed
 to a temp file with a size cap, then renamed into the cache directory.
 Parsing streams the (possibly huge) NVD feeds with ijson; nothing here
 ever json.loads a whole NVD feed.
@@ -63,13 +63,13 @@ class NotFoundError(SourceError):
 
 
 class _CheckFailed(Exception):
-    """The download failed its check (task 36): final, never retried,
+    """The download failed its check: final, never retried,
     never kept over by keep_on_error."""
 
 
 class _RedirectRefused(Exception):
     """A download was redirected to an address without https, or the
-    session left a redirect for us (task 59): final, never retried,
+    session left a redirect for us: final, never retried,
     never kept over by keep_on_error, and the content is never read."""
 
 
@@ -80,7 +80,7 @@ _REDIRECT_CODES = frozenset({301, 302, 303, 307, 308})
 
 def _https_only_chain(response, url):
     """True when every step of a download's redirect chain and the final
-    address are https (task 59). The session follows the redirects, so
+    address are https. The session follows the redirects, so
     every step it followed is in ``response.history`` and the final one
     in ``response.url``; a session that did not follow leaves the 3xx
     here and is refused too, its body must never be saved. A response
@@ -123,7 +123,7 @@ def download(url: str, cache_dir, *, session=None,
 
     A download that is redirected to an address without https is refused
     before its content is read, and so is a redirect the session did not
-    follow (task 59); every step of the chain is checked, and the plugins
+    follow; every step of the chain is checked, and the plugins
     that download through this function are covered by it.
 
     General options a plugin may need (``PluginContext.download`` passes
@@ -136,7 +136,7 @@ def download(url: str, cache_dir, *, session=None,
     - ``keep_on_error``: when the download fails, return the last good
       file instead of raising (there must be one).
     - ``check``: a callable run on the temp file before it replaces the
-      good one and before the ETag is stored (task 36). A failed check
+      good one and before the ETag is stored. A failed check
       keeps the old file and the old ETag and raises a SourceError; it
       is never retried and ``keep_on_error`` does not keep over it, so
       the caller's status can say the update failed.
@@ -164,7 +164,7 @@ def download(url: str, cache_dir, *, session=None,
                                 headers=headers)
             try:
                 if not _https_only_chain(response, url):
-                    # task 59: refused before any content is read
+                    # refused before any content is read
                     raise _RedirectRefused()
                 if response.status_code == 404:
                     raise NotFoundError(f"404 not found: {url}")
@@ -209,7 +209,7 @@ def download(url: str, cache_dir, *, session=None,
                 raise  # KeyboardInterrupt and friends: clean, then pass on
             if isinstance(exc, _RedirectRefused):
                 # a redirect off https is final: never retried, never
-                # kept over (task 59)
+                # kept over
                 raise SourceError(
                     f"download refused: a redirect did not stay on "
                     f"https: {url}"
@@ -264,7 +264,7 @@ def ensure_nvd_feed_gz(year: int, meta_sha, cache_dir, *, session=None):
     A cached gz is used only when its uncompressed sha256 equals the .meta
     hash. If it does not match, or the file cannot be read, the feed is
     downloaded once more; that download is checked against the .meta hash
-    during the download (task 36), so a damaged or wrong download never
+    during the download, so a damaged or wrong download never
     replaces the cached file. Without a .meta hash the cached file is
     used as is.
     """
@@ -610,7 +610,7 @@ def _collect_node(node, platform, rows, broken):
 def _any_cpe_match(configurations) -> bool:
     """True when any configuration node, or a node below it, holds a
     cpeMatch list with an entry in it. Such a CVE has NVD's CPE data, and
-    the reporter's `affected` field is then never read (task 67: NVD's
+    the reporter's `affected` field is then never read: NVD's
     data always wins, the two are never mixed in one CVE)."""
     for configuration in configurations:
         stack = [configuration]
@@ -634,7 +634,7 @@ def affects_rows(cve: dict):
     row of it a platform condition, as the task asks.
 
     A CVE whose configurations hold no cpeMatch at all takes its rows from
-    the reporter's `affected` field instead (task 67, the `reported`
+    the reporter's `affected` field instead (the `reported`
     module); a rejected CVE gets none of those."""
     configurations = _configurations(cve)
     platform = any(_has_negate(item) for item in configurations)
@@ -676,7 +676,7 @@ def vendor_product(cve: dict):
 
     A CVE whose configurations hold no cpeMatch at all has no CPE name:
     the first product of the reporter's `affected` rows is given instead
-    (task 67), and a rejected CVE, which gets no rows, none of those;
+    and a rejected CVE, which gets no rows, none of those;
     else null as before."""
     description = english_description(cve) or ""
     vulnerable_matches = []
@@ -881,7 +881,7 @@ def iter_epss(path):
 
 
 def check_kev(path):
-    """The download check for the KEV file (task 36): the list can be read
+    """The download check for the KEV file: the list can be read
     and names at least one CVE. An error page served with 200, a cut
     transfer or another json fails, before the file replaces the good one."""
     try:
@@ -893,7 +893,7 @@ def check_kev(path):
 
 
 def check_epss(path):
-    """The download check for the EPSS file (task 36): the scores can be
+    """The download check for the EPSS file: the scores can be
     read to the end and there is at least one."""
     try:
         _date, rows, _skipped = iter_epss(path)

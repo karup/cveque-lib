@@ -1,4 +1,4 @@
-"""The data files at /data/ (task 24): the export the server writes after
+"""The data files at /data/: the export the server writes after
 every refresh, served read-only.
 
 The rules, from the task: index.json with no-cache and an ETag; every
@@ -78,8 +78,7 @@ class _IndexCache:
     today and the index of before. The whole state is one tuple (key,
     names, bytes, etag), built to completion and assigned in a single
     step, last: a second thread that asks while the first reads never
-    sees half of it, so the first parallel requests get no false 404
-    (task 34)."""
+    sees half of it, so the first parallel requests get no false 404."""
 
     def __init__(self, folder):
         self._folder = Path(folder)
@@ -228,7 +227,7 @@ _EXPORT_LOCK = threading.Lock()
 
 def _export_quietly(library, export_dir, log=None):
     """One export, under the lock: a failure leaves the old set in place
-    and is only logged (task 24), it never fails the refresh."""
+    and is only logged, it never fails the refresh."""
     with _EXPORT_LOCK:
         try:
             library.export_in_place(export_dir, log=log)
@@ -255,7 +254,7 @@ def _export_is_current(library, export_dir):
     built_at and the same environment version as the library's. An index
     that is missing, unreadable, older than today or written before the
     stamps existed is not current, and the export runs again: /data/ must
-    never answer older data than the API after a start (task 34)."""
+    never answer older data than the API after a start."""
     try:
         raw = (Path(export_dir) / INDEX_NAME).read_bytes()
     except OSError:
@@ -279,8 +278,8 @@ def start_export_if_missing(library, export_dir):
     """A snapshot whose export is missing or stale at the start: the
     export runs in the background; the page answers meanwhile and /data/
     has the fresh set as soon as it is written. An export counts as stale
-    when its index's built_at or environment version differs from today's
-    (task 34). Returns the thread, or None when there is nothing to do."""
+    when its index's built_at or environment version differs from today's.
+    Returns the thread, or None when there is nothing to do."""
     if _export_is_current(library, export_dir):
         return None
 

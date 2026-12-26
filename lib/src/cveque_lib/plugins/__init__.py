@@ -352,7 +352,7 @@ class PluginContext:
         for this download, ``etag`` keeps the server's ETag and sends it as
         If-None-Match (a 304 keeps the cached file), ``keep_on_error``
         returns the last good file instead of raising when the download
-        fails, and ``check`` (task 36) is run on the temp file before it
+        fails, and ``check`` is run on the temp file before it
         replaces the good one; a failed check keeps the old file and the
         old ETag and raises.
         """

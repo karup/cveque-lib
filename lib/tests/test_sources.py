@@ -140,7 +140,7 @@ def test_download_404_raises_without_retry(tmp_path):
 
 def test_download_interrupted_leaves_no_half_built_file(tmp_path):
     # Ctrl+C during the download: the temp file goes, the interruption
-    # passes on, and nothing half-built stays (task 24)
+    # passes on, and nothing half-built stays
     class InterruptingResponse(FakeResponse):
         def iter_content(self, chunk_size=None):
             yield b"abc"  # part of the file is written
@@ -197,7 +197,7 @@ class ChainResponse(FakeResponse):
 
 
 def test_download_refuses_a_redirect_off_https(tmp_path):
-    # task 59: a download redirected to an address without https is
+    # a download redirected to an address without https is
     # refused before its content is read, and nothing is saved
     chain = ChainResponse(
         b"secret bytes", url="http://mirror.example/file",
@@ -373,7 +373,7 @@ def test_cve_row_placeholder_and_escaped_cpe():
     assert row["vendor"] == "acme:inc"
     assert row["product"] == "prod-uct"
 
-    # the id must be a CVE id (task 36); the point here is the "*" CPE
+    # the id must be a CVE id; the point here is the "*" CPE
     star = {"id": "CVE-2020-9998", "configurations": {"nodes": [{"cpeMatch": [
         {"criteria": "cpe:2.3:a:*:*:*:*:*:*:*:*:*:*"}]}]}}
     row = sources.cve_row(star, 2020)
@@ -766,7 +766,7 @@ def test_iter_nvd_products_streams(tmp_path):
     )
 
 
-# ---------------------------------------------------------------- import checks (task 36)
+# ---------------------------------------------------------------- import checks
 #
 # One odd record must never stop a later export: the id is checked at the
 # contract's form (a wrong id skips the whole record), a CVSS score must be
@@ -865,7 +865,7 @@ def test_iter_nvd_products_counts_skips_and_nulls(tmp_path):
     assert [item.nulled for item in items] == [1, 1, 0]
 
 
-# ---------------------------------------------------------------- the download check (task 36)
+# ---------------------------------------------------------------- the download check
 #
 # download() gets an optional check(path), run on the temp file before it
 # replaces the good one and before the ETag is stored. A failed check
@@ -944,7 +944,7 @@ def test_check_epss(tmp_path):
 
 
 def test_ensure_nvd_feed_gz_failed_check_keeps_the_cached_feed(tmp_path):
-    # The .meta hash check runs during the download (task 36): the new
+    # The .meta hash check runs during the download: the new
     # version's download is damaged, so the cached file (the previous
     # good version) stays instead of being replaced by the damaged bytes
     old = nvd_payload({"id": "CVE-2019-0001"})

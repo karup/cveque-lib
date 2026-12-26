@@ -16,7 +16,7 @@ re-derives the truth from the rows. It keeps its own plain judging, its own
 next real version (from anywhere for the update, in the system's line for
 the near), its own worse of the two judgements and its own own-count, so a
 mistake in the lookup's repair functions is a failure here, not a
-confirmation (task 57 round 2). For a sample of 100 lookups it also checks
+confirmation. For a sample of 100 lookups it also checks
 `own` with a plain loop over all the rows of the product.
 
     python -m cveque_lib check-updates [--data-dir DIR] [--limit N] [--all]
@@ -25,7 +25,7 @@ confirmation (task 57 round 2). For a sample of 100 lookups it also checks
 from . import environment, service, store, versions
 
 # How many lookups the own-count is checked for (reading every row of a
-# product is the slow part, so it is a sample, task 57 round 2).
+# product is the slow part, so it is a sample).
 OWN_SAMPLE = 100
 
 
@@ -78,7 +78,7 @@ def _next_real(texts, above, version, in_line):
     """The check's own next real version: the lowest version text above
     `above` that the rows of the product name; from anywhere, or in the
     version line of `version` when `in_line` (the near's next real version
-    stays in its line, task 57 round 2); None when there is none."""
+    stays in its line); None when there is none."""
     best = None
     for text in texts:
         if versions._compare(text, above) != 1:

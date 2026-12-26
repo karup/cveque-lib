@@ -1,4 +1,4 @@
-"""The joined products and the answers_web trait of task 58.
+"""The joined products and the answers_web trait.
 
 The joined.json file is kept honest here: every group loads, no id is used
 twice, a product stands in at most one `same` group, and no `same` group

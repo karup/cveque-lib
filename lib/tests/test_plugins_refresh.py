@@ -522,7 +522,7 @@ def test_real_nvd_extra_plugin_end_to_end(tmp_path, monkeypatch):
         assert values["exploit_link"] == 1
         assert values["network"] == 1  # simple_cve's vector is AV:N
         assert values["weakness"] == "CWE-89"
-        # active exploitation and an exploit link: the flag is true (task 68)
+        # active exploitation and an exploit link: the flag is true
         assert values["exploit_public"] == 1
         # no assessment for these, so nothing stored
         assert "impact" not in values

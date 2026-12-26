@@ -292,7 +292,7 @@ def main():
             epss_threshold=0.2, cvss_version=3,
         ),
         host="127.0.0.1", port=0, cors_origins=(),
-        # TestClient sends Host: testserver and the host check of task 35
+        # TestClient sends Host: testserver and the host check
         # refuses any name the server does not serve; the API test conftest
         # allows the test host the same way, so the recording can run.
         allowed_hosts=("testserver",),

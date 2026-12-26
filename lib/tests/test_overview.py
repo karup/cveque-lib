@@ -322,7 +322,7 @@ def test_way_of_no_vector():
 
 
 def test_way_of_reads_the_vector_through_the_one_reader(monkeypatch):
-    # The overview reads a CVSS vector through the one reader (task 37):
+    # The overview reads a CVSS vector through the one reader:
     # facts.parse_vector; way_of holds no copy of the rule.
     from cveque_lib import facts
 

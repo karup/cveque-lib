@@ -1,4 +1,4 @@
-"""Tests for the record framework (task 25, 1a): the record kinds and their
+"""Tests for the record framework: the record kinds and their
 cleaning, check_plugin's records/fact/refresh_hours rules, the runner's
 record_rows lifecycle (replace, stale, seed, remove, the guards), the
 records read side, the general download options and the /sources records

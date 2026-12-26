@@ -46,7 +46,7 @@ def host_warning(host):
     None: there is no login, everyone who can reach the address can use
     the server. The one function both ``python -m cveque_api`` and
     ``start.py`` (which starts this same server) print it from, so both
-    say the same thing (task 59)."""
+    say the same thing."""
     if host != "127.0.0.1":
         return (
             f"warning: there is no login; everyone who can reach this "

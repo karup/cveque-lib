@@ -1,4 +1,4 @@
-"""The advice of task 57: the walk, the next real version, own and own_urgent,
+"""The repair advice: the walk, the next real version, own and own_urgent,
 the another-product's-numbering rule, the wide line of the update walk, the
 leave-the-line step and the near's next real version in its line.
 
@@ -238,8 +238,8 @@ def test_an_inclusive_end_is_a_candidate_at_itself():
 def test_equal_candidates_the_lowest_version_wins():
     # 1.26.3 and 1.27.0 both repair CVE-X (its two rows are outside at
     # both) and leave no maybe, so they are equal; the lowest version wins
-    # (task 57 round 2 dropped the own tie-break, the walk takes care of
-    # own): 1.26.3 is chosen even though 1.27.0 has no CVE of its own. The
+    # (the own tie-break is gone, the walk takes care of own): 1.26.3 is
+    # chosen even though 1.27.0 has no CVE of its own. The
     # walk then looks at 1.26.3's own CVE (CVE-Z) but moving to its
     # candidate 1.26.4 would lose the repair of CVE-X, so it stays
     rows = {"CVE-X": [
@@ -349,7 +349,7 @@ def test_the_advice_leaves_the_line_when_it_is_attacked_there():
     # the update 2.0 has an urgent CVE of its own (CVE-U, the only one the
     # scorer names); a candidate in another line (3.0) still repairs the
     # affected CVE and has no urgent CVE of its own, so the advice leaves the
-    # line for it (task 57 round 2). Without a scorer this step is skipped
+    # line for it. Without a scorer this step is skipped
     # and the update would stay at 2.0, attacked
     rows = {"CVE-A": [_arow("CVE-A", start="1.0", start_incl=1,
                             end="2.0", end_incl=0)]}
@@ -381,8 +381,8 @@ def test_the_near_reads_its_next_real_version_in_its_line():
     # the near stays in the 9.20 line: the inclusive end 9.20.24 is a
     # "later than" candidate, and the next real version above it (9.21.0) is
     # in another line, so the near has no next real version in its line: its
-    # own is null and the count is the "just past" judgement (task 57 round
-    # 2). The update reads 9.21.0 too, and the candidate 9.22.0 repairs
+    # own is null and the count is the "just past" judgement. The update
+    # reads 9.21.0 too, and the candidate 9.22.0 repairs
     # more, so the update leaves the 9.20 line and the two differ
     rows = {
         "CVE-A": [_arow("CVE-A", start="9.0", start_incl=1,
@@ -547,7 +547,7 @@ def _slow_repair(rows_by_cve, of, version):
     def pick_tier(tier, in_line):
         """The best of one tier, every candidate judged by hand; equal on
         repairs and maybes, the lowest version wins (the walk takes care of
-        the own CVEs, task 57 round 2). `in_line` reads the next real
+        the own CVEs). `in_line` reads the next real
         version of a "later than" candidate in the system's line (the
         near)."""
         scored = []

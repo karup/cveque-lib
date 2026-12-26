@@ -1,6 +1,25 @@
-# CVEQue
+# CVEQue (cveque-lib)
 
-HTTP API over a local snapshot of NVD, EPSS and CISA KEV data. Python 3.11 or newer, FastAPI, SQLite. Two packages: `lib/` is `cveque_lib` (the library, no web framework), `api/` is `cveque_api` (the thin HTTP layer).
+A read-only HTTP API and a library that rank a list of CVEs by patch priority, from a local snapshot of NVD, EPSS and CISA KEV data. Python 3.11 or newer. `lib/` is `cveque_lib` (the library, no web framework); `api/` is `cveque_api` (the thin HTTP layer).
+
+## Setup and tests
+
+The core scoring library installs from a pinned commit; the steps are in README.md ("Setup", "By hand"). From the repository root:
+
+- Windows: `.venv\Scripts\python -m pytest`
+- Linux/macOS: `.venv/bin/python -m pytest`
+
+Unit tests never use the network. Each suite also runs alone: `.venv\Scripts\python -m pytest lib/tests` or `api/tests`.
+
+## Where things are
+
+- `lib/src/cveque_lib/`: the library. `store.py` the snapshot database, `refresh.py` the download job, `sources.py` the feed downloads and parsing, `service.py` the operations (score, lookup, overview, environment, sources), `export.py` the static files at /data/, `plugins/` the per-CVE values, `environment/` the decision table data.
+- `api/src/cveque_api/`: the HTTP layer. `app.py` the route table, `web.py` the server and its headers, `data_files.py` the /data/ serving and the export scheduling, `__main__.py` the command.
+- `start.py`: the one-command start (standard library only).
+- `docs/api-contract.md`: the fixed API contract; `docs/data-files.md`: the data files.
+- `tools/`: maintainer scripts (the lock file, the recorded responses, the reported names).
+
+## Rules
 
 - The library does all work; the API only passes through: a request becomes one library call (`lib.run`) and the library's answer goes out. No `if` about a value, no database, no loop over results in the API.
 - The API imports only the public library names (`Library`, `LibraryError`, the config); the library imports no web name. Both are kept by tests: `lib/tests/test_boundaries.py`, `api/tests/test_boundaries.py`.
@@ -9,4 +28,5 @@ HTTP API over a local snapshot of NVD, EPSS and CISA KEV data. Python 3.11 or ne
 - Priority rules come from the installed `scripts.scoring` library. Never reimplement them here.
 - The API never calls outside services while answering a request; only the refresh job downloads.
 - Every submitted CVE gets a row. Never log request bodies or CVE lists.
-- Tests: `.venv\Scripts\python -m pytest`, no network. Do not commit or push.
+- No secrets in code, logs, commits or prompts; no CVE lists in logs.
+- Commit or push only when the person you work for asks.

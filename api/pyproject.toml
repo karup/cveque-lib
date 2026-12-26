@@ -30,9 +30,9 @@ dependencies = [
 dev = ["pytest>=9.2", "httpx>=0.29"]
 
 [project.urls]
-Homepage = "https://github.com/karup/cve_prioritizer_serve"
-Repository = "https://github.com/karup/cve_prioritizer_serve"
-Issues = "https://github.com/karup/cve_prioritizer_serve/issues"
+Homepage = "https://github.com/karup/cveque-lib"
+Repository = "https://github.com/karup/cveque-lib"
+Issues = "https://github.com/karup/cveque-lib/issues"
 
 [tool.setuptools.packages.find]
 where = ["src"]

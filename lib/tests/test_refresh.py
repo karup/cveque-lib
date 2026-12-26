@@ -633,7 +633,7 @@ def test_needs_refresh(tmp_path):
 
 
 def test_read_built_at_is_the_one_finished_rule(tmp_path):
-    # The rule "this build is finished" lives once (task 37): the meta
+    # The rule "this build is finished" lives once: the meta
     # value a successful build writes last. read_built_at reads it; the
     # copies are gone (no _has_built_at) and needs_refresh reads through
     # the same function (its test is below).
@@ -938,7 +938,7 @@ def test_products_search_keeps_a_colon_in_a_name(tmp_path, monkeypatch):
 
 
 
-# ---------------------------------------------------------------- import checks (task 36)
+# ---------------------------------------------------------------- import checks
 
 
 def test_odd_records_are_skipped_and_counted(tmp_path, monkeypatch):
@@ -1008,11 +1008,11 @@ def test_a_clean_build_counts_nothing(tmp_path, monkeypatch):
         conn.close()
 
 
-# ---------------------------------------------------------------- download checks (task 36)
+# ---------------------------------------------------------------- download checks
 
 
 def test_a_damaged_kev_download_keeps_the_cached_file(tmp_path, monkeypatch):
-    # Task 36: KEV, EPSS and the NVD feeds check their download before it
+    # KEV, EPSS and the NVD feeds check their download before it
     # replaces the cached file. A damaged KEV (an error page served with
     # 200) fails the refresh, and the cache keeps its old good file.
     monkeypatch.setattr(refresh, "FULL_BUILD_START_YEAR", 2024)

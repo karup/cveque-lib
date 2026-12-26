@@ -84,7 +84,7 @@ _STAR_SUFFIX_RE = re.compile(r"^(\d+(?:\.\d+)*)\.\*$")
 # A pre-release of the number part: "7.4-rc1", "6.12.120-rc2". compare_versions
 # cannot place such a text against the number without it ("7.4-rc1" against
 # "7.4" is None), so one helper in front of every comparison of this module
-# puts it below the number without it (task 67, round 2).
+# puts it below the number without it.
 _RC_RE = re.compile(r"^(\d+(?:\.\d+)*)-rc(\d+)$", re.IGNORECASE)
 # Any whitespace inside a version text makes it unreadable.
 _SPACE_RE = re.compile(r"\s")
@@ -119,7 +119,7 @@ _NAMES_CACHE = None
 
 class _Unsure(Exception):
     """A comparison could not be made while sorting or subtracting: the
-    entry is unsure (task 67, rule 3c)."""
+    entry is unsure."""
 
 
 class Outcome:
@@ -196,7 +196,7 @@ def _version_text(value, version_type, has_package_name=False):
 
     "rpm" / "dpkg" names a package version only when the entry has a
     `packageName` or the text holds an epoch or a "-"; else the text is read
-    as any other (task 67, round 2: Firefox marks plain versions rpm)."""
+    as any other (Firefox marks plain versions rpm)."""
     if not isinstance(value, str):
         return None, "plain"
     text = value.strip()
@@ -503,7 +503,7 @@ def _unsure_row():
 
 
 def _rc_compare(a, b):
-    """compare_versions with one extension (task 67, round 2): when it says
+    """compare_versions with one extension: when it says
     None and at least one side is `<numbers>-rc<number>`, the numbers are
     compared; equal numbers put the rc below the one without it, and two rc's
     below each other by their number. None when neither side is an rc or the
@@ -702,7 +702,7 @@ def _entry_outcome(entry):
         # No defaultStatus, no affected claim, and an unaffected interval
         # with an open end: the reporter names the repaired versions and
         # everything below them, so the entry reads as default "affected"
-        # (task 67, round 2: the Firefox advisories).
+        # (the Firefox advisories).
         default = _ST_AFFECTED
 
     if default == "unaffected":
@@ -733,8 +733,8 @@ def _entry_outcome(entry):
 
     if default == "unknown":
         rows = [_piece_row(piece) for piece in affected]
-        # A row "every version" needs no unsure row beside it (task 67,
-        # round 2: the Siemens advisories, default "unknown", "0" to "*").
+        # A row "every version" needs no unsure row beside it (the Siemens
+        # advisories, default "unknown", "0" to "*").
         if not any(piece[1] == "all" for piece in affected):
             rows.append(_unsure_row())
         return rows, weak and len(rows) == 1
@@ -761,7 +761,7 @@ def _cpe_triples(cpes):
     "cpe:/o:…"); parts a and o only; an entry with only hardware gives
     nothing."""
     from . import sources  # sources owns the CPE splitting and imports
-    # this module, so the import sits in the function (task 67).
+    # this module, so the import sits in the function.
 
     def named(value):
         if not isinstance(value, str):
@@ -815,7 +815,7 @@ def _cpe_products(cpes):
 
 def _package_row(version):
     """The row of a CPE release whose versions are package versions: the
-    exact release with the update "package" (task 67, round 2). versions.
+    exact release with the update "package".
     judge answers a maybe (reason update) for it unless the typed text ends
     with "package", and a "no" below the release."""
     return {"version": version, "start": "", "start_incl": 0,
@@ -824,8 +824,8 @@ def _package_row(version):
 
 def _hit_products(hit):
     """The (vendor, product) pairs a names-file hit gives, in order, once
-    each: one string id is one pair, a list (a hand entry of task 67 round
-    2) is one pair per id. None when no id is usable."""
+    each: one string id is one pair, a list (a hand entry) is one pair
+    per id. None when no id is usable."""
     items = hit if isinstance(hit, list) else [hit]
     out = []
     for item in items:
@@ -876,7 +876,7 @@ def load_names(path=None):
     """The names file as {"hand", "products", "vendors"}; a missing or
     broken file (or a broken part) is empty. "products" and "vendors" map a
     text to a text; "hand" maps a text to a text or to a list of texts (a
-    hand entry may name several product ids, task 67 round 2). The default
+    hand entry may name several product ids). The default
     file is read once per process."""
     global _NAMES_CACHE
     if path is None:
@@ -902,7 +902,7 @@ def _read_names(path):
             if not isinstance(key, str):
                 continue
             if part == "hand" and isinstance(value, list):
-                # A hand entry may be a list of ids (task 67, round 2).
+                # A hand entry may be a list of ids.
                 ids = [v for v in value if isinstance(v, str) and v]
                 if ids:
                     names[part][key] = ids
@@ -913,8 +913,8 @@ def _read_names(path):
 
 def _entry_emits(entry, products, rows, weak):
     """The (vendor, product, row, weak) rows one entry gives. The usual
-    answer is every row of every product; task 67 round 2 replaces a lone
-    unsure row by one package row per CPE version when the entry's products
+    answer is every row of every product; a lone unsure row is replaced
+    by one package row per CPE version when the entry's products
     come from CPEs that carry a version (the Red Hat releases), and keeps
     the unsure row for a product whose CPE names no version."""
     cpes = entry.get("cpes")

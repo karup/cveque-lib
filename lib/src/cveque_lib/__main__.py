@@ -306,7 +306,7 @@ def _export(argv) -> int:
     try:
         check_folder(args.folder)
     except LibraryError as exc:
-        # task 59: a folder that is not ours to write in is a usage
+        # a folder that is not ours to write in is a usage
         # error, exit 2, and nothing is written or renamed
         print(f"export failed: {exc.message}", file=sys.stderr, flush=True)
         return 2

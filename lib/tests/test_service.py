@@ -776,7 +776,7 @@ def test_lookup_applies_the_more_precise_exact_exception(tmp_path):
         conn.close()
 
 
-# --------------------------------------------- the built-in skipped counts (task 36)
+# --------------------------------------------- the built-in skipped counts
 
 
 def test_sources_response_shows_the_builtin_skipped_counts(conn):
@@ -808,12 +808,12 @@ def test_sources_response_builtin_skipped_ignores_a_broken_count(conn):
         assert by_id["nvd"]["skipped"] is None, broken
 
 
-# ------------------------------------------------------- the CVSS choice (task 37)
+# ------------------------------------------------------- the CVSS choice
 
 
 def test_selected_cvss_is_the_one_choice():
     # The rule of choosing a CVE's CVSS from its stored metrics lives once
-    # (task 37): service.selected_cvss. The copies in overview, export and
+    # (service.selected_cvss). The copies in overview, export and
     # export_cases are gone, and those modules no longer import the core
     # selector at all.
     from cveque_lib import export, export_cases, overview
@@ -909,7 +909,7 @@ def test_the_near_counts_a_cve_that_names_its_versions_precisely():
     assert near["repairs"] == 12
 
 
-# ------------------------------------------------ another numbering (task 56)
+# ------------------------------------------------ another numbering
 
 
 def test_repair_candidates_skip_another_numbering():

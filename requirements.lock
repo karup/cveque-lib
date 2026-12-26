@@ -1,6 +1,6 @@
 # requirements.lock: the packages start.py installs, at the
 # exact versions and hashes this repository was tested with
-# (task 59). Made by tools/make_lock.py; see CONTRIBUTING.md.
+# Made by tools/make_lock.py; see CONTRIBUTING.md.
 # Every wheel of the matrix it documents, one line per
 # distribution. Do not edit by hand.
 

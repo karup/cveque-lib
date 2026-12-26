@@ -848,7 +848,7 @@ def _worse_pair(a, b):
 
 def _judge_candidate(rows_by_cve, version, later_than, next_version=None):
     """(repairs, maybe, repaired_ids) of the affected CVEs at one candidate
-    version, the rule of task 57.
+    version, the rule of the repair walk.
 
     A candidate at an exclusive end is the version itself (later_than False)
     and is judged there. A candidate at an inclusive end is a version just
@@ -921,7 +921,7 @@ def _affected_rows(rows_by_cve, version, past=False, cache=None):
     `_row_may_be_affected`; the survivors are judged in full.
 
     `cache`, when given, is a dict keyed by (version, past) the caller fills
-    and reads (task 57b round 2 speed): the walk and the own counts ask for
+    and reads (for speed): the walk and the own counts ask for
     the same version more than once, and the answer depends only on these
     rows, so a repeat is the same dict, never a recomputation."""
     if cache is not None:
@@ -1031,7 +1031,7 @@ def _pick_best(cand_info, rows_by_cve, of, line_version, sys_version):
 def _walk_answer(rows_by_cve, own_rows, texts, chosen, line_version,
                  sys_version, follow_version=False, wide_line=False,
                  next_in_line=False, cache=None):
-    """Walk the chosen answer up its line while the data allows (task 57).
+    """Walk the chosen answer up its line while the data allows.
 
     `chosen` is (repairs, maybe, version, later_than, next_version). At each
     step the CVEs of these products that affect the advised version are
@@ -1044,9 +1044,9 @@ def _walk_answer(rows_by_cve, own_rows, texts, chosen, line_version,
     it. `follow_version` reads the line of the current version at every
     step (the update's walk); otherwise the line is fixed (the near's walk,
     inside the system's line). `wide_line` reads a version with exactly two
-    numbers one number wide (the update's walk, task 57 round 2);
+    numbers one number wide (the update's walk);
     `next_in_line` reads the next real version of a "later than" candidate
-    inside the system's line (the near's walk, task 57 round 2)."""
+    inside the system's line (the near's walk)."""
     rep, may, version, later_than, nxt = chosen
     line = line_version
     line_check = versions.same_walk_line if wide_line \
@@ -1132,7 +1132,7 @@ def _repair_analysis(conn, nums, affected_ids, version, *,
         else:
             bucket.append(row)
     # the version texts the rows name anywhere, the rejected rows included,
-    # read through the one function that gathers them (task 57 round 2)
+    # read through the one function that gathers them
     all_texts = named_version_texts(
         row for rows in all_rows.values() for row in rows
     )
@@ -1200,14 +1200,14 @@ def _repair_from_rows(rows_by_cve, of, version, all_rows=None,
         )
     # the affected rows of one version are asked for more than once (the
     # walk, the leave-the-line step, the own counts), always over these same
-    # own_rows, so they are computed once and kept here (task 57b round 2
-    # speed). The key is (version, past); own_rows never changes in a call
+    # own_rows, so they are computed once and kept here (for speed). The
+    # key is (version, past); own_rows never changes in a call
     affected_cache = {}
 
     def _leave_line(chosen):
         """After the walk, when the advice is attacked there (own_urgent
         above 0), leave the line for a version that still repairs the same
-        with fewer urgent CVEs of its own (task 57 round 2). The urgent
+        with fewer urgent CVEs of its own. The urgent
         CVEs' own candidates, above the version the answer stands for, in
         any line and not foreign, are kept when they still repair at least
         `repairs` of the first CVEs with no more maybes; they are ordered by
@@ -1275,7 +1275,7 @@ def _repair_from_rows(rows_by_cve, of, version, all_rows=None,
     # name above the candidate. The two filters - the update's other_numbering
     # and the near's same_version_line - depend only on the text and the
     # system's version, so every text is filtered once per product here, not
-    # once per candidate (task 57b round 2 speed). The scan keeps the order
+    # once per candidate (for speed). The scan keeps the order
     # `_compare` gives, so texts that cannot be compared stay out
     if version is None:
         anywhere_texts = list(all_texts)
@@ -1744,7 +1744,7 @@ def _skipped_from_meta(meta, source_id):
 def _builtin_skipped_from_meta(meta, source_id):
     """The skipped counts of one built-in source as GET /sources shows
     them, or None: the refresh stores what its import left out under
-    "<source>_skipped" (task 36); a source without the key, a key that
+    "<source>_skipped"; a source without the key, a key that
     cannot be read and a count with nothing left out have none."""
     counts = _counts_from_meta(meta, f"{source_id}_skipped")
     if counts is not None and not counts["values"] and not counts["ids"]:
@@ -1817,7 +1817,7 @@ def _plugin_source_entry(row, skipped=None):
 
 def sources_response(conn, *, built_at, counts, public_only=False):
     """The GET /sources body: built-in sources first, then plugins by id.
-    `public_only` (the export, task 34) takes only the sources whose
+    `public_only` (the export) takes only the sources whose
     manifest is public; the API shows every source, the operator's own
     included."""
     meta = store.get_meta(conn)

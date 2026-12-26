@@ -1,4 +1,4 @@
-"""The data files at /data/ and the export scheduling (task 24). No
+"""The data files at /data/ and the export scheduling. No
 network: the small snapshot is built with the store, and the export is
 the library's own, written in place as the server writes it after a
 refresh. The route tests read a real export; the scheduling tests use a
@@ -270,7 +270,7 @@ def test_the_first_parallel_requests_never_404(tmp_path):
     # the cache is filled while a second thread asks: the state is one
     # tuple, assigned whole and last, so the second thread never sees
     # half of it (empty names, bytes without an etag) and the first
-    # parallel requests to /data/ get no false 404 (task 34)
+    # parallel requests to /data/ get no false 404
     folder = tmp_path / "files"
     folder.mkdir()
     name = "fake.0123456789abcdef.json"
@@ -554,7 +554,7 @@ def test_the_startup_export_makes_the_files_answer(tmp_path):
 
 
 def test_the_startup_export_runs_without_auto_refresh(tmp_path):
-    # task 24 words the startup export without a condition: a snapshot
+    # the startup export has no condition: a snapshot
     # without an export is exported at the start, the plain server too
     data_dir = build_snapshot(tmp_path / "startup-plain")
     app = api.create_app(api_settings(data_dir, auto_refresh=False))

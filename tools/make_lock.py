@@ -1,4 +1,4 @@
-"""Make ``requirements.lock`` new (task 59). One command, needs the
+"""Make ``requirements.lock`` new. One command, needs the
 network, run it by hand once in a while, never in a test:
 
     .venv\\Scripts\\python tools\\make_lock.py
@@ -245,7 +245,7 @@ def main():
         header = [
             "# requirements.lock: the packages start.py installs, at the",
             "# exact versions and hashes this repository was tested with",
-            "# (task 59). Made by tools/make_lock.py; see CONTRIBUTING.md.",
+            "# Made by tools/make_lock.py; see CONTRIBUTING.md.",
             "# Every wheel of the matrix it documents, one line per",
             "# distribution. Do not edit by hand.",
             "",

@@ -1,4 +1,4 @@
-"""Tests for reported.py (task 67): the product data of the reporter's
+"""Tests for reported.py: the product data of the reporter's
 `affected` field, and how sources.py calls it. No network, small feeds
 written in the test."""
 
@@ -925,7 +925,7 @@ def _plain_verdict(entry, version):
     ):
         # No default, no affected claim, an unaffected interval with an
         # open end: the reporter names the repaired versions, so the entry
-        # reads as default "affected" (task 67, round 2).
+        # reads as default "affected".
         default = "affected"
     if default == "unaffected":
         return "affected" if inside_affected else "no"
@@ -966,12 +966,12 @@ def test_random_intervals_against_a_plain_check():
             assert got == want, (case, entry, version, got, want)
 
 
-# --------------------------------------- task 67 round 2: the new reads
+# --------------------------------------- the new reads
 
 
 def test_rc_compare_orders_pre_releases():
-    # The one helper in front of reported.py's comparisons (round 2, task 67
-    # section 1): compare_versions says None for a pre-release, then the
+    # The one helper in front of reported.py's comparisons:
+    # compare_versions says None for a pre-release, then the
     # numbers decide; equal numbers put the rc below the one without it, and
     # two rc's below each other by their number. Nothing else becomes
     # comparable.
@@ -1001,7 +1001,7 @@ def test_a_range_that_ends_where_it_starts_is_everything_before(default):
 
 
 def test_absent_default_with_an_open_unaffected_reads_as_affected():
-    # Round 2, task 67 section 2b: no defaultStatus, no affected claim at
+    # No defaultStatus, no affected claim at
     # all, and an unaffected interval with an open end: the reporter names
     # the repaired versions, so the entry reads as default "affected". Below
     # them is affected; without the rule it would be one unsure row.
@@ -1017,7 +1017,7 @@ def test_absent_default_with_an_open_unaffected_reads_as_affected():
 
 
 def test_a_lone_unsure_row_with_a_cpe_version_becomes_a_package_row():
-    # Round 2, task 67 section 3: a bare "affected" is one unsure row, but
+    # A bare "affected" is one unsure row, but
     # the CPE it came from names the release, so the row carries that release
     # as its version with version_update "package". judge then says "no" for
     # another release and a maybe (reason update) for this one.
@@ -1038,7 +1038,7 @@ def test_a_lone_unsure_row_with_a_cpe_version_becomes_a_package_row():
 
 
 def test_several_cpe_versions_give_one_package_row_each():
-    # Round 2, task 67 section 3: an entry with several CPE versions gives
+    # An entry with several CPE versions gives
     # one package row per version.
     entry = {"cpes": ["cpe:/o:redhat:enterprise_linux:8",
                       "cpe:/o:redhat:enterprise_linux:9"],
@@ -1067,7 +1067,7 @@ def test_the_shipped_names_file_is_valid_sorted_and_not_empty():
         for key, value in table.items():
             assert isinstance(key, str) and key, (part, key)
             if part == "hand" and isinstance(value, list):
-                # A hand entry may be a list of ids (task 67, round 2).
+                # A hand entry may be a list of ids.
                 assert value, (part, key)
                 for item in value:
                     assert isinstance(item, str) and item, (part, key, item)
@@ -1082,7 +1082,7 @@ def test_the_shipped_names_file_is_valid_sorted_and_not_empty():
     # The two hand entries of the task are there.
     assert data["hand"]["linux:linux"] == "linux:linux_kernel"
     assert data["hand"]["the_gnu_c_library:glibc"] == "gnu:glibc"
-    # The task 67 round 2 hand entries are there, with their real targets.
+    # The hand entries are there, with their real targets.
     assert data["hand"]["apple:ios_and_ipados"] == ["apple:iphone_os",
                                                     "apple:ipados"]
     assert (data["hand"]["citrix:netscaler_adc"] ==

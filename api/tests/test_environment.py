@@ -220,7 +220,7 @@ def test_entity_icon(valid):
 
 
 def test_entity_no_icon_is_a_field_any_entity_can_have(valid):
-    # The exemption from the icon rule is a data field (task 37), not the
+    # The exemption from the icon rule is a data field, not the
     # id "linux": any entity may carry it, and the shipped linux does.
     assert entity(valid, "linux").get("no_icon") is True
     broken = copy.deepcopy(valid)
@@ -986,7 +986,7 @@ def test_environment_endpoint_shape_and_cache_headers():
                 "parsers", "layouts", "places", "does",
             }
             assert len(body["decision"]["rows"]) == 16
-            # the layouts of the first page, as data (task 25)
+            # the layouts of the first page, as data
             assert [item["id"] for item in body["layouts"]] == [
                 "saas", "app", "office", "way",
             ]

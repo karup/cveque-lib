@@ -130,7 +130,7 @@ test or a run.
 - `check-environment`: "51 entities, 156 products, 16 table rows and 4 parsers are fine", exit 0.
 - `check-known` on data67: "42 right, 17 maybe, 0 wrong, 1 NVD differs, 1 known limit", exit 0. `check-updates`: "485 lookups over 400 products: every advised version really repairs what it counts, are fine", exit 0. `check-products`: exit 1, "4 to fix", the same 4 KEV names task 67 leaves undecided (alfasado:powercms, quantum:catdv_server, servicenow:servicenow, sixapart:movable_type); a pre-existing state this task does not touch (it adds a fact, no cpe name or product).
 - The recorded responses were re-recorded (`tools/record_responses.py`): 61 requests; the only body change is the new `exploit` key (null) in the answers that carry facts, and the content-length headers it moves; the replay test passes.
-- Real data (`work\data67`, the one allowed `refresh`, then the export to `work\export7`): the refresh took 159.1 s (a full rebuild, schema 6 -> 7, the feeds from the cache), 453,550 CVEs, nvd_extra version 2 over 427,390 CVEs. The exploit fact: 22,579 of the 118,773 CVEs of 2026 (112,973 of all years), CVE-2026-145930 true, CVE-2026-136270 null. The priorities of all 453,550 CVEs are the same as before the task (0 differences against the export of the snapshot as it was, over the identical id sets). `without_products` is 10,576 (products 154,891); google:chrome holds 38,683 affects rows over 8,688 CVEs.
+- Real data (`data67`, the one allowed `refresh`, then the export to `export7`): the refresh took 159.1 s (a full rebuild, schema 6 -> 7, the feeds from the cache), 453,550 CVEs, nvd_extra version 2 over 427,390 CVEs. The exploit fact: 22,579 of the 118,773 CVEs of 2026 (112,973 of all years), CVE-2026-145930 true, CVE-2026-136270 null. The priorities of all 453,550 CVEs are the same as before the task (0 differences against the export of the snapshot as it was, over the identical id sets). `without_products` is 10,576 (products 154,891); google:chrome holds 38,683 affects rows over 8,688 CVEs.
 
 ### Departures
 
@@ -209,9 +209,9 @@ test or a run.
 - `check-known`: "42 right, 17 maybe, 0 wrong, 1 NVD differs, 1 known limit", exit 0 (unchanged from the task-66 baseline).
 - `check-updates`: "495 lookups over 400 products: every advised version really repairs what it counts, are fine", exit 0.
 - The recorded responses were re-recorded (`tools/record_responses.py`, offline): 61 requests, the four environment answers changed (the `entities.json` decisions), the replay test passes.
-- Real data (`work\data67`, built by the one allowed `refresh`): 453,550 CVEs, products 154,858, `without_products` 10,616, schema_version 6. Kernel 6.12.100 holds CVE-2026-143204 (affected, fixed_in 6.12.120) and CVE-2026-143466 (affected, fixed_in 6.12.121); at 6.12.122 CVE-2026-145930, CVE-2026-143204 and CVE-2026-143466 are all absent. The three-way table (before / round 1 / round 2) is in the report.
+- Real data (`data67`, built by the one allowed `refresh`): 453,550 CVEs, products 154,858, `without_products` 10,616, schema_version 6. Kernel 6.12.100 holds CVE-2026-143204 (affected, fixed_in 6.12.120) and CVE-2026-143466 (affected, fixed_in 6.12.121); at 6.12.122 CVE-2026-145930, CVE-2026-143204 and CVE-2026-143466 are all absent. The three-way table (before / round 1 / round 2) is in the report.
 - The 200-CVE check (section 6, an independent rc-aware plain reading): 4000 (CVE, version) pairs, 2246 soft differences (a maybe, allowed), 53 hard differences, all at 7.4-rc1 (see the product seat); 0 at the other 19 versions.
-- The export to `work\export67c`: 723 files, 783,961,793 bytes, 41.4 s; the gzip sidecars bring the folder to 1,446 files / 863,543,085 bytes.
+- The export to `export67c`: 723 files, 783,961,793 bytes, 41.4 s; the gzip sidecars bring the folder to 1,446 files / 863,543,085 bytes.
 
 ### Departures
 
@@ -274,7 +274,7 @@ every finding was checked against the code, a test or a run.
 - `check-updates`: "499 lookups over 400 products: every advised version really repairs what it counts, are fine", exit 0.
 - The recorded responses were re-recorded (`tools/record_responses.py`, offline): 61 requests, the four environment answers changed, the replay test passes.
 - Real data (`data/threat-20261223T065502Z.db`, read-only): the year overview has 543 first rows; 492 have a product and 51 do not (the 36 distinct names are listed in the task report). 269 distinct products were looked up without a version: all 492 rows come back in affected or maybe; 0 do not and 0 lookups were refused.
-- The export to `work\export6` (a new folder): 44.1 s, 735,914,820 bytes, the read-back check passed (2,000 rows); `overview-year.<hash>.json` carries the product on its 492 rows (the key right after `name` in every entry) and `environment.<hash>.json` carries `places` (firewall `["edge"]`, waf `["balancer"]`, webapp the lib kinds and language, no vault, in the entity order). The snapshot was not written.
+- The export to `export6` (a new folder): 44.1 s, 735,914,820 bytes, the read-back check passed (2,000 rows); `overview-year.<hash>.json` carries the product on its 492 rows (the key right after `name` in every entry) and `environment.<hash>.json` carries `places` (firewall `["edge"]`, waf `["balancer"]`, webapp the lib kinds and language, no vault, in the entity order). The snapshot was not written.
 
 ### Departures
 

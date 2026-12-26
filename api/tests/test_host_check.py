@@ -1,4 +1,4 @@
-"""The Host check (task 35): the server answers only the Host names it
+"""The Host check: the server answers only the Host names it
 serves, so no website in the user's browser can read the local API by
 pointing its own request at 127.0.0.1. No network, no real data."""
 

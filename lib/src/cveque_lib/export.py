@@ -1,4 +1,4 @@
-"""The export: the snapshot and the environment as plain files (task 27).
+"""The export: the snapshot and the environment as plain files.
 
 A web page must be able to rank a list and look up products without asking
 a server, so the library writes everything it needs as static files:
@@ -37,7 +37,7 @@ Rules kept here:
   operator's THREAT_* settings are; the page works out others itself.
 - Before a set goes out, 2,000 random rows are read back from the written
   files and must give the same fields as the library scores for those
-  ids; the export stops with an error when they do not (task 44).
+  ids; the export stops with an error when they do not.
 - Only public data: no path, no setting, no name of the machine, and never
   anything a user asked. The records and the values come from the snapshot
   by kind and by metric id; nothing here names a plugin.
@@ -100,13 +100,13 @@ FLAG_EST_IMPACT = 1 << 5
 FLAG_REJECTED = 1 << 6
 FLAG_NO_SCORE = 1 << 7
 FLAG_AWAITING = 1 << 8
-FLAG_EXPLOIT = 1 << 9  # task 68: the exploit fact is true (512)
+FLAG_EXPLOIT = 1 << 9  # the exploit fact is true (512)
 
 EPSS100000_MISSING = 0xFFFFFFFF  # epss100000: no EPSS score
 PERCENTILE_MISSING = 0xFFFF      # percentile10000: no percentile
 NAME_MISSING = 0xFFFFFFFF        # names.bin: neither vendor nor product
 
-# The export writes only into a folder that is its own (task 59): a new
+# The export writes only into a folder that is its own: a new
 # one, an empty one, or one that holds nothing but its own set. Any other
 # folder is refused before anything is written or renamed.
 OTHER_FILES_MESSAGE = "This folder holds other files. Name an empty or a new one."
@@ -224,7 +224,7 @@ def _names_of(folder, name):
 
 
 def check_folder(folder):
-    """Refuse an export target the library must not write in (task 59),
+    """Refuse an export target the library must not write in,
     before anything is written or renamed. Refused: a file, a drive root,
     the current folder and its parents, the home folder, a link to a
     folder, a folder that is not empty and holds neither an index.json of
@@ -473,7 +473,7 @@ def _write_cve_files(conn, tmp_dir, files, plugins, log):
     numbers of weakness.bin, the vendor/product pairs of names, CISA's
     list and the c/ parts. The lookups (EPSS, KEV, values, records, facts)
     come in batches, never one each. The export takes only the public
-    sources (task 34): the values and the records of the other sources
+    sources: the values and the records of the other sources
     stay out of every file. Returns the row count."""
     public_ids = store.public_source_ids(conn)
     years = array.array("i")
@@ -539,7 +539,7 @@ def _write_cve_files(conn, tmp_dir, files, plugins, log):
                 year, number = _id_parts(cve_id)
             except ExportError:
                 # one odd id must never stop the export: the row is
-                # skipped and counted (task 36)
+                # skipped and counted
                 skipped_ids += 1
                 continue
             cvss = stub["cvss"]
@@ -1154,7 +1154,7 @@ def _make_tmp_dir(folder):
     tmp = folder.parent / f"{folder.name}.tmp-{_stamp()}-{os.getpid()}"
     tmp.mkdir(parents=True)
     # the mark of a run of ours: the sweep deletes a .tmp-* folder only
-    # when this is there (task 59), so a folder named like ours but not
+    # when this is there, so a folder named like ours but not
     # made by us is never deleted
     (tmp / EXPORT_TMP_MARK).write_bytes(b"")
     return tmp
@@ -1206,7 +1206,7 @@ def _sweep_age(path, now):
     in its name (the stamp `_stamp` writes: `.old-<stamp>` or
     `.tmp-<stamp>-<pid>`); None when the name carries no readable stamp.
     The name is the export's own record of when the folder was made; an
-    mtime can be moved by anything (task 34)."""
+    mtime can be moved by anything."""
     name = path.name
     for marker in (".old-", ".tmp-"):
         index = name.find(marker)
@@ -1225,7 +1225,7 @@ def _sweep_age(path, now):
 
 
 def _is_sweepable(path):
-    """True when the folder's own content says we made it (task 59): an
+    """True when the folder's own content says we made it: an
     .old-* folder holds an index.json of our format; a .tmp-* folder
     carries the mark of a run of ours. A folder whose content is not ours
     is never swept, whatever its name."""
@@ -1237,7 +1237,7 @@ def _is_sweepable(path):
 def _sweep_old(folder, log):
     """Delete old sets older than one day: the .old-* folders of earlier
     swaps and the .tmp-* leftovers of runs that did not finish, but only
-    when their own content is ours (task 59): an index.json of our format
+    when their own content is ours: an index.json of our format
     in an .old-* folder, the mark of a run of ours in a .tmp-* folder. A
     link is never followed and a folder that is not ours is never
     deleted. The age comes from the time stamp in the folder name; a name
@@ -1279,7 +1279,7 @@ def _write_cases(conn, tmp_dir, files, log):
 
 def _build_index(conn, files):
     """The index dict of a set whose files are already written. The two
-    stamps a start checks (task 34): built_at and the version of the
+    stamps a start checks: built_at and the version of the
     environment data, the same text GET /environment's ETag comes from."""
     snapshot = store.get_meta(conn)
     return {
@@ -1432,19 +1432,19 @@ def _remove_parts(folder):
 
 def run_in_place(conn, folder, *, plugins=None, log=None):
     """Write the whole export into `folder`, in place, for a folder that
-    is served while it changes (task 24): the new files go in first, with
+    is served while it changes: the new files go in first, with
     their content-hashed names, so nothing is overwritten; the index of
     today is kept as index.prev.json; index.json is replaced last, with
     retries while a reader holds it; then the files that neither index
     names are deleted, so a page that opened before the change still
     gets its files. Old `.old-*` and `.tmp-*` siblings are swept, as in
-    the swap mode (task 34).
+    the swap mode.
 
     A failure leaves the old set in place and raises: the caller decides
     what to do (the server logs it and keeps serving). The temporary
     files of an interrupted run are deleted, so nothing half-built stays.
     A folder that is not ours to write in is refused before anything is
-    written (task 59).
+    written.
     """
     folder = Path(folder)
     log = log if log is not None else (lambda message: None)
@@ -1493,7 +1493,7 @@ def run_in_place(conn, folder, *, plugins=None, log=None):
         _delete_unnamed(
             folder, _keep_names(set(files), prev_names), log,
         )
-        _sweep_old(folder, log)  # both ways of writing sweep (task 34)
+        _sweep_old(folder, log)  # both ways of writing sweep
     except BaseException:
         _remove_parts(folder)
         raise

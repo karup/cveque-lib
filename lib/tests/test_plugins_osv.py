@@ -1,4 +1,4 @@
-"""Tests for the shipped osv plugin (task 25): the small zips are made in
+"""Tests for the shipped osv plugin: the small zips are made in
 the test, one with a MAL- entry, one withdrawn, one over the size limit,
 one broken; the ETag and the last-good-file rules go through fake
 sessions. No network.
@@ -325,7 +325,7 @@ def test_osv_broken_zip_keeps_the_old_records(tmp_path, plugins_env):
 
 def test_osv_damaged_download_keeps_the_cached_file_and_the_etag(
         tmp_path, plugins_env):
-    # Task 36: the zip check runs during the download, before the file
+    # the zip check runs during the download, before the file
     # replaces the good one and before the ETag is stored. A damaged dump
     # (an error page served with 200) fails the check: the good file and
     # the old ETag stay, the plugin fails and its status says so, and the

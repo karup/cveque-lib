@@ -436,7 +436,7 @@ def test_internal_error_has_security_headers(data_dir, monkeypatch):
     assert response.headers["x-frame-options"] == "DENY"
     assert response.headers["content-security-policy"].startswith("default-src 'none'")
     assert response.headers["cache-control"] == "no-store"
-    # task 59: the two cross-origin headers on every answer
+    # the two cross-origin headers on every answer
     assert response.headers["cross-origin-resource-policy"] == "same-origin"
     assert response.headers["cross-origin-opener-policy"] == "same-origin"
 
@@ -958,7 +958,7 @@ def test_site_dir_must_exist_with_index(data_dir, tmp_path):
 
 
 # ---------------------------------------------------------------- the warning
-# task 59: `python -m cveque_api --host 0.0.0.0` says what start.py says:
+# `python -m cveque_api --host 0.0.0.0` says what start.py says:
 # the one function in cveque_api.web; start.py starts this same server, so
 # the sentence is printed for both entry points.
 
@@ -994,7 +994,7 @@ def test_cli_warns_before_the_server_starts(tmp_path, monkeypatch, capsys):
     assert "no login" in captured.err
     assert "0.0.0.0" in captured.err
     assert recorded["host"] == "0.0.0.0"
-    # task 59: no server: uvicorn header
+    # no server: uvicorn header
     assert recorded["kwargs"].get("server_header") is False
 
 
@@ -1014,7 +1014,7 @@ def test_cli_says_no_warning_on_the_local_bind(tmp_path, monkeypatch, capsys):
 
 
 def test_no_server_uvicorn_header_in_a_recorded_answer(client):
-    # task 59: no `server: uvicorn` on any answer
+    # no `server: uvicorn` on any answer
     for path in ("/api/v1/health", "/api/v1/meta", "/api/v1/environment"):
         response = client.get(path)
         assert "server" not in response.headers, (
@@ -1061,7 +1061,7 @@ def test_security_headers_on_api(client):
     assert response.headers["x-frame-options"] == "DENY"
     assert response.headers["content-security-policy"].startswith("default-src 'none'")
     assert response.headers["cache-control"] == "no-store"
-    # task 59: the two cross-origin headers on every answer
+    # the two cross-origin headers on every answer
     assert response.headers["cross-origin-resource-policy"] == "same-origin"
     assert response.headers["cross-origin-opener-policy"] == "same-origin"
 
@@ -1075,7 +1075,7 @@ def test_site_headers_use_no_cache(data_dir, tmp_path):
     assert response.headers["cache-control"] == "no-cache"
     assert response.headers["x-frame-options"] == "DENY"
     assert response.headers["x-content-type-options"] == "nosniff"
-    # task 59: the two cross-origin headers on every answer
+    # the two cross-origin headers on every answer
     assert response.headers["cross-origin-resource-policy"] == "same-origin"
     assert response.headers["cross-origin-opener-policy"] == "same-origin"
 

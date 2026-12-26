@@ -4,20 +4,77 @@ Thanks for your interest in improving this project.
 
 ## Setup
 
-This service needs the core scoring library from the CVE_Prioritizer
-repository installed next to it (the view repository is only needed to
-try `--site` locally). From a parent folder that contains both
-repositories:
+The steps are the README's [Setup, "By hand"](README.md#by-hand): a
+`.venv`, the
+core scoring library at the pinned commit, then this repository's two
+packages with the `[dev]` extras:
 
 ```
-cd cve_prioritizer_serve
-python -m venv .venv
-.venv\Scripts\python -m pip install -e ..\CVE_Prioritizer   # Windows
-.venv/bin/python -m pip install -e ../CVE_Prioritizer       # macOS/Linux
+.venv\Scripts\python -m pip install "cve-prioritizer @ git+https://github.com/karup/CVE_Prioritizer@0cdb60a14dcaf4c2186e02481466300d5a7924c5"
 .venv\Scripts\python -m pip install -e ".\lib[dev]" -e ".\api[dev]"
 ```
 
-On macOS/Linux use `.venv/bin/python` for every command below.
+The `[dev]` extras add the test tools. On macOS/Linux use
+`.venv/bin/python` for every command below.
+
+## Tests
+
+The whole run from the repository root:
+
+```
+.venv\Scripts\python -m pytest
+```
+
+The parts side by side: the library tests are in `lib/tests`, the API
+tests in `api/tests`, and each part also runs alone
+(`.venv\Scripts\python -m pytest lib/tests`,
+`.venv\Scripts\python -m pytest api/tests`); the parts can run in
+separate shells at the same time. Tests never use the network.
+Downloads in tests go through a fake HTTP session, and all fixtures are
+inline. If you add a feature, add a test that fails without it.
+
+No linter or formatter is configured; style is checked in review. To
+run the server locally for manual testing, follow the README's "Setup".
+
+## Rules that matter to outsiders
+
+- The library (`lib/`, `cveque_lib`) does all work; the API
+  (`api/`, `cveque_api`) only passes through. The API imports
+  only the public library names and names no database table or CVE field.
+- The API contract in `docs/api-contract.md` is fixed. Do not change request
+  or response shapes in a pull request. Open an issue first; contract
+  changes are decided before code.
+- Priority rules live in the core repository's `scripts/scoring` module.
+  Never copy or reimplement them here.
+- Every CVE id a user submits gets exactly one row back, with a status.
+  Never drop one silently.
+- Never log request bodies or CVE lists.
+- The API never calls outside services while answering a request. Only the
+  refresh job downloads.
+
+## Reporting a security problem
+
+Do not open a public issue for one. [SECURITY.md](SECURITY.md) explains
+how to report: GitHub's private vulnerability reporting for this
+repository.
+
+## What a contribution carries
+
+- A contribution is under this repository's licence (BSD 3-Clause, see
+  [LICENSE](LICENSE)): by sending it you agree that it may be used
+  under that licence.
+- Reports and examples must not contain a real company's CVE list or
+  system names: use a public CVE and a made-up system instead.
+- Code made with an AI tool is welcome when the sender has read it and
+  tested it.
+
+## Proposing a change
+
+1. Open an issue describing the change. For anything that touches the API
+   contract, describe the exact request and response first.
+2. Fork, make the change with tests, and open a pull request against `main`.
+3. Keep changes small and focused. Mention in the pull request which tests
+   you ran and their output.
 
 ## The lock file (`requirements.lock`)
 
@@ -44,42 +101,3 @@ with `pip download` over the matrix, reads each distribution's wheel list
 from PyPI, downloads the matrix's wheels with `pip download`, hashes every
 file with `pip hash` and writes `requirements.lock`. It uses only what the
 `.venv`'s pip gives plus the standard library; no new tool is installed.
-
-## Tests
-
-```
-.venv\Scripts\python -m pytest
-```
-
-Both suites run from the repository root: the library tests are in
-`lib/tests`, the API tests in `api/tests`; each also runs alone
-(`.venv\Scripts\python -m pytest lib/tests`). Tests never use the network.
-Downloads in tests go through a fake HTTP session, and all fixtures are
-inline. If you add a feature, add a test that fails without it.
-
-No linter or formatter is configured; style is checked in review. To run
-the server locally for manual testing, follow the Quick start in README.md.
-
-## Rules that matter to outsiders
-
-- The library (`lib/`, `cveque_lib`) does all work; the API
-  (`api/`, `cveque_api`) only passes through. The API imports
-  only the public library names and names no database table or CVE field.
-- The API contract in `docs/api-contract.md` is fixed. Do not change request
-  or response shapes in a pull request. Open an issue first; contract
-  changes are decided before code.
-- Priority rules live in the core repository's `scripts/scoring` module.
-  Never copy or reimplement them here.
-- Every CVE id a user submits gets exactly one row back, with a status.
-  Never drop one silently.
-- Never log request bodies or CVE lists.
-- The API never calls outside services while answering a request. Only the
-  refresh job downloads.
-
-## Proposing a change
-
-1. Open an issue describing the change. For anything that touches the API
-   contract, describe the exact request and response first.
-2. Fork, make the change with tests, and open a pull request against `main`.
-3. Keep changes small and focused. Mention in the pull request which tests
-   you ran and their output.

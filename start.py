@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""One command to start (task 24).
+"""One command to start.
 
     python start.py            # first time: makes .venv, installs, then
                                # starts; later: starts at once
@@ -11,7 +11,7 @@ creates ``.venv`` and hands over to it. The server it starts always has
 automatic refresh, writes the data files after every refresh (THREAT_EXPORT
 on) and serves them at /data/.
 
-The site: --site, else THREAT_SITE_DIR, else ../cveque-view/site or
+The site: --site, else THREAT_SITE_DIR, else ../cveque/site or
 ../cve_prioritizer_view/site when it has an index.html, else API only,
 and it says so. Binds to 127.0.0.1 only; --host with anything else: the
 server warns, through its one function, that there is no login and
@@ -39,15 +39,14 @@ DEFAULT_PORT = 8765
 PORT_TRIES = 10  # the wanted port and the next nine
 CORE_DIR = REPO.parent / "CVE_Prioritizer"
 CORE_URL = "https://github.com/karup/CVE_Prioritizer"  # the address the README gives
-# The commit of the fork this repo pins. It is not public yet, so the
-# address install below fails until the folder ../CVE_Prioritizer is
-# next door; check this commit again when the fork is published.
+# The commit of the fork this repo pins: the scoring rules are not on its
+# main branch. The README, CONTRIBUTING.md and the workflow name the same.
 CORE_COMMIT = "0cdb60a14dcaf4c2186e02481466300d5a7924c5"
 # pip needs a name with a git address: a bare git+https URL fails with
 # "not a valid requirement". This is the named, pinned, non-editable form.
 CORE_REQUIREMENT = f"cve-prioritizer @ git+{CORE_URL}@{CORE_COMMIT}"
 SITE_CANDIDATES = (
-    REPO.parent / "cveque-view" / "site",            # the new name, first
+    REPO.parent / "cveque" / "site",                  # the new name, first
     REPO.parent / "cve_prioritizer_view" / "site",   # the folder before the rename
 )
 NETWORK_TARGET = ("pypi.org", 443)
@@ -150,12 +149,12 @@ def core_source():
 def install_packages(log=print):
     """The core (the folder next door when it is there, else the pinned
     requirement of the address, never editable), then the locked packages
-    of ``requirements.lock`` with ``--require-hashes`` (task 59: the
-    exact versions and hashes we tested, nothing newer), then the library
-    and the API with ``--no-deps`` (their dependencies are the locked
-    ones; ``--no-build-isolation`` builds them with the setuptools the
-    lock just installed). None when all went well; one plain sentence
-    when pip fails, never a traceback."""
+    of ``requirements.lock`` with ``--require-hashes`` (the exact
+    versions and hashes this repository was tested with, nothing
+    newer), then the library and the API with ``--no-deps`` (their
+    dependencies are the locked ones; ``--no-build-isolation`` builds
+    them with the setuptools the lock just installed). None when all
+    went well; one plain sentence when pip fails, never a traceback."""
     what, where = core_source()
     log(f"installing the core from {what}")
     if where == CORE_REQUIREMENT:
@@ -169,8 +168,8 @@ def install_packages(log=print):
             return "Could not install the core from the folder ../CVE_Prioritizer."
         return (
             "Could not install the core from the address in the README: "
-            "the commit is not public yet, so for now the folder "
-            "../CVE_Prioritizer next door is needed."
+            "it needs git and the network, or that commit checked out in "
+            "the folder ../CVE_Prioritizer next door."
         )
     log("installing the locked packages (requirements.lock)")
     try:
@@ -298,7 +297,7 @@ def wanted_port(cli_port=None):
 
 # The no-login warning of a wildcard bind is not written here: the server
 # this script starts prints it itself, through the one function in
-# cveque_api.web (task 59), so `python start.py --host <address>` and
+# cveque_api.web, so `python start.py --host <address>` and
 # `python -m cveque_api --host <address>` say the same sentence. This
 # script stays standard library only, so it cannot import that function
 # before the packages are installed; the server is the one place both go
@@ -389,7 +388,7 @@ def wait_for_answer(port, process, timeout=ANSWER_TIMEOUT, host="127.0.0.1",
 
 
 # ---------------------------------------------------------------- the sweep
-# Task 35 removed the sweep from start.py: a stopped start used to delete
+# There is no sweep in start.py: a stopped start used to delete
 # half-built files without holding the refresh lock, so stopping one
 # start could delete the running build of another. The library removes
 # half-built builds and stale temp files at the next refresh, under the
@@ -481,7 +480,8 @@ def parse_args(argv=None):
                              "change nothing")
     parser.add_argument("--site", default=None,
                         help="folder to serve at / (default: THREAT_SITE_DIR, "
-                             "else ../cve_prioritizer_view/site)")
+                             "else ../cveque/site, then "
+                             "../cve_prioritizer_view/site)")
     parser.add_argument("--host", default=None,
                         help="bind address (default: 127.0.0.1)")
     parser.add_argument("--port", type=int, default=None,
@@ -518,7 +518,7 @@ def main(argv=None) -> int:
     host = args.host or "127.0.0.1"
     # the no-login warning of a non-default bind is printed by the server
     # itself (the one function in cveque_api.web), so it is said whatever
-    # the entry point (task 59)
+    # the entry point
     extra_hosts = machine_hosts() if host in ("0.0.0.0", "::") else []
     announce_hosts(extra_hosts)
 

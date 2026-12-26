@@ -211,7 +211,7 @@ def test_worse_takes_the_fewest_repairs_with_its_maybes():
 
 def test_check_one_fails_when_the_own_count_is_wrong(monkeypatch):
     # the answer claims 5 own CVEs; the check's plain loop over all rows
-    # finds none, so the own-count check fails (task 57 round 2)
+    # finds none, so the own-count check fails
     conn = snapshot_with_product()
     try:
         monkeypatch.setattr(

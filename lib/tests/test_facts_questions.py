@@ -1,4 +1,4 @@
-"""Facts by question, not by plugin (task 25, 1a): fact_candidates asks the
+"""Facts by question, not by plugin: fact_candidates asks the
 stored manifests "which metrics answer this question?", a manifest written
 before the fact field keeps its answers through the legacy table in
 plugins/loader.py, and the THREAT_PLUGINS order decides between several
@@ -489,7 +489,7 @@ def test_parse_vector_is_the_one_reader():
 
 
 def test_manifest_spec_is_the_one_reader():
-    # The rule of the spec stored in a manifest lives once (task 37):
+    # The rule of the spec stored in a manifest lives once:
     # store.manifest_spec. The copies in facts and in the plugin runner
     # are gone; both read through the store.
     from cveque_lib.plugins import runner

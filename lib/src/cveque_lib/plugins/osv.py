@@ -11,7 +11,7 @@ Entries starting with "MAL-" (harmful packages, no CVE) are skipped by
 name, withdrawn entries are skipped, and one entry over ENTRY_MAX_BYTES or
 more than ENTRY_MAX_COUNT entries stops the plugin with a safe error.
 
-Every download is checked before it replaces the good one (task 36): a
+Every download is checked before it replaces the good one: a
 damaged zip (an error page, a cut transfer) fails the check, the last
 good file and its ETag stay, and the plugin fails with its old data.
 """
@@ -35,7 +35,7 @@ ENTRY_MAX_COUNT = 1_000_000  # more entries than this: stop
 
 
 def check_zip(path):
-    """The download check (task 36): a readable zip whose entry list can
+    """The download check: a readable zip whose entry list can
     be read. A damaged download fails it before the file replaces the
     good one and before the ETag is stored."""
     with zipfile.ZipFile(path) as archive:
@@ -85,7 +85,7 @@ class OsvPlugin(Plugin):
         # keep_on_error: a failed download keeps this ecosystem's last good
         # file; without one the SourceError goes out and the runner keeps
         # the plugin's old data. A failed check is not kept over: the
-        # plugin fails and its status says so (task 36).
+        # plugin fails and its status says so.
         path = ctx.download(
             url, name=f"{ecosystem}-all.zip", etag=True, keep_on_error=True,
             check=check_zip,

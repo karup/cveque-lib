@@ -15,21 +15,21 @@ The product tables (products, affects) came with SCHEMA_VERSION 3, so an
 old snapshot is rebuilt instead of served without them; the read side still
 tolerates a file that has none.
 
-SCHEMA_VERSION 5 (task 67): the affects rows now also come from the
+SCHEMA_VERSION 5: the affects rows now also come from the
 reporter's `affected` field, for the CVEs whose configurations hold no
 cpeMatch. An old snapshot cannot hold those rows, so the version is raised
 and the next refresh rebuilds every year once; the old snapshot stays a
 readable file until the new one is swapped in. The schema itself (the
 tables and their columns) is unchanged.
 
-SCHEMA_VERSION 6 (task 67, round 2): the reporter's rows are read again
+SCHEMA_VERSION 6: the reporter's rows are read again
 (pre-releases, the rpm versions that are product versions, the release in
 the CPE, the hand names), so the values of the rows change although the
 columns do not. The version is raised so the next refresh rebuilds every
 year once instead of fast-pathing the old rows; an old snapshot stays a
 readable file. The schema itself is unchanged.
 
-SCHEMA_VERSION 7 (task 67, maintainer check): an affected range whose start
+SCHEMA_VERSION 7: an affected range whose start
 equals its exclusive end reads as "everything before it", so rows change
 again.
 """

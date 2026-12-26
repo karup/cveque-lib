@@ -1,4 +1,4 @@
-"""requirements.lock (task 59): the file start.py installs with
+"""requirements.lock: the file start.py installs with
 --require-hashes. The tests read it and the two pyproject.toml files; no
 network, no install. The lock must pin every dependency of the library
 and the API (except the two packages of this repository, which start.py

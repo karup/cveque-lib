@@ -24,8 +24,8 @@ def no_plugins_by_default(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def allow_the_test_host(monkeypatch):
-    """TestClient sends Host: testserver by default, and the host check of
-    task 35 refuses any name the server does not serve. The suite adds the
+    """TestClient sends Host: testserver by default, and the host check
+    refuses any name the server does not serve. The suite adds the
     test host to the allowed names here, so every existing test still runs
     against the real stack; the shipped default in the code is untouched.
     The host check's own tests use explicit Host headers and the production

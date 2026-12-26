@@ -3,7 +3,7 @@
 No file of the library imports fastapi, starlette, uvicorn or the API
 package, and the library imports and answers in a fresh interpreter where
 those names are blocked. No library file outside plugins/ names a shipped
-plugin (task 25, 1a): the plugin framework is generic, the plugins own
+plugin: the plugin framework is generic, the plugins own
 their names.
 """
 

@@ -173,7 +173,7 @@ def create_app(settings=None, library=None) -> FastAPI:
     for methods, path, op_name in ROUTES:
         app.add_api_route(path, _endpoint(library, op_name), methods=list(methods))
 
-    # the data files at /data/ (task 24): the export the server writes
+    # the data files at /data/: the export the server writes
     # after every refresh; added before the site, so /data/ never falls
     # through to it. A snapshot without an export at the start is
     # exported in the background, the page answers meanwhile - with or

@@ -1,4 +1,4 @@
-"""start.py: one command to start (task 24). The tests never touch the
+"""start.py: one command to start. The tests never touch the
 network and never start a server: the functions take their inputs as
 parameters, and the few that run a process run one this suite started.
 The script is loaded from the repo root by path; it is not a package."""
@@ -118,7 +118,7 @@ def test_the_core_requirement_is_named_and_pinned(start):
 # ---------------------------------------------------------------- the workflow
 
 def test_every_action_is_named_by_a_commit_hash(start):
-    # task 59: every action of the workflow is named by its commit hash,
+    # every action of the workflow is named by its commit hash,
     # the version in the comment next to it
     uses_lines = [
         line.strip() for line in WORKFLOW.read_text(encoding="utf-8").splitlines()
@@ -139,25 +139,30 @@ def test_every_action_is_named_by_a_commit_hash(start):
 
 
 def test_the_workflow_checks_out_the_core_commit_the_start_pins(start):
-    # task 59: the core repository is checked out at the commit start.py
-    # pins (CORE_COMMIT), so CI tests what the start installs
+    # the core repository is checked out at the commit start.py pins
+    # (CORE_COMMIT), so CI tests what the start installs; the README and
+    # CONTRIBUTING.md give the same commit in their core install line
     text = WORKFLOW.read_text(encoding="utf-8")
     assert f"ref: {start.CORE_COMMIT}" in text
     assert f"@{start.CORE_COMMIT}" in start.CORE_REQUIREMENT
+    root = Path(__file__).resolve().parents[2]
+    for rel in ("README.md", "CONTRIBUTING.md"):
+        doc = (root / rel).read_text(encoding="utf-8")
+        assert start.CORE_COMMIT in doc, f"{rel} does not name the core commit"
 
 
 def test_the_workflow_installs_the_two_packages(start):
-    # the workflow installs the same packages start.py installs (task 59)
+    # the workflow installs the same packages start.py installs
     text = WORKFLOW.read_text(encoding="utf-8")
     assert "./CVE_Prioritizer" in text
-    assert "./cve_prioritizer_serve/lib[dev]" in text
-    assert "./cve_prioritizer_serve/api[dev]" in text
+    assert "./cveque-lib/lib[dev]" in text
+    assert "./cveque-lib/api[dev]" in text
 
 
 def test_install_packages_from_the_address(start, monkeypatch, tmp_path):
     # no folder next door: pip gets the named requirement, not editable
-    # (task 59: core, then the lock with --require-hashes, then the two
-    # packages with --no-deps --no-build-isolation)
+    # (core, then the lock with --require-hashes, then the two packages
+    # with --no-deps --no-build-isolation)
     seen = []
 
     class FakeResult:
@@ -218,7 +223,7 @@ def test_install_packages_from_the_folder(start, monkeypatch, tmp_path):
 
 
 def test_install_packages_names_which_step_failed(start, monkeypatch):
-    # task 59: each of the three pip steps has its own plain sentence
+    # each of the three pip steps has its own plain sentence
     def failing_on(step):
         calls = []
 
@@ -304,9 +309,9 @@ def test_prepare_venv_no_network(start, monkeypatch):
 # ---------------------------------------------------------------- finding the site
 
 def test_site_candidates_order(start):
-    # rule 3 of the rename: the new name first, the folder before it second
+    # the new name first, the folder before it second
     names = [path.parent.name for path in start.SITE_CANDIDATES]
-    assert names == ["cveque-view", "cve_prioritizer_view"]
+    assert names == ["cveque", "cve_prioritizer_view"]
 
 
 def test_find_site_the_argument_wins(start, tmp_path):
@@ -332,7 +337,7 @@ def test_find_site_the_environment(start, tmp_path):
 
 def test_find_site_the_new_name_first(start, tmp_path):
     # both page repositories next door: the new name wins
-    new = tmp_path / "cveque-view" / "site"
+    new = tmp_path / "cveque" / "site"
     old = tmp_path / "cve_prioritizer_view" / "site"
     for site in (new, old):
         site.mkdir(parents=True)
@@ -347,14 +352,14 @@ def test_find_site_the_old_name_second(start, tmp_path):
     old = tmp_path / "cve_prioritizer_view" / "site"
     old.mkdir(parents=True)
     (old / "index.html").write_text("<html></html>", encoding="utf-8")
-    missing = tmp_path / "cveque-view" / "site"
+    missing = tmp_path / "cveque" / "site"
     found, _note = start.find_site(env={}, candidates=[missing, old])
     assert found == old
 
 
 def test_find_site_the_default_candidates(start, monkeypatch, tmp_path):
     # the module's own candidates, in order
-    new = tmp_path / "cveque-view" / "site"
+    new = tmp_path / "cveque" / "site"
     old = tmp_path / "cve_prioritizer_view" / "site"
     for site in (new, old):
         site.mkdir(parents=True)
@@ -476,7 +481,7 @@ def test_wanted_port(start, monkeypatch):
 
 
 def test_start_leaves_the_warning_to_the_server(start):
-    # task 59: start.py stays stdlib-only and has no warning of its own;
+    # start.py stays stdlib-only and has no warning of its own;
     # the server child prints the sentence for both entry points
     assert not hasattr(start, "host_warning")
 
@@ -602,7 +607,7 @@ def test_wait_for_answer_a_dead_server(start):
 
 
 # ---------------------------------------------------------------- the sweep
-# Task 35 removed the sweep from start.py: a stopped start used to delete
+# There is no sweep in start.py: a stopped start used to delete
 # half-built files without holding the refresh lock, which could delete
 # the running build of another server. The library removes half-built
 # builds and stale temp files at the next refresh, under the lock, so the

@@ -1,4 +1,4 @@
-"""The rename (task 25): the old names live only in the allowed places.
+"""The rename: the old names live only in the allowed places.
 
 Every tracked file is scanned for the names before the rename; a hit
 outside the list below is a failure. The list is the whole policy: each
@@ -23,21 +23,11 @@ OLD_NAMES = (
     "CVE Prioritizer",
 )
 
-# The places an old name may live in, each with its reason (task rule 8).
+# The places an old name may live in, each with its reason.
 ALLOWED = {
     "CHANGELOG.md": "history entries keep the names of their time, and "
                     "the rename entry names what changed",
     "REVIEWS.md": "history entries keep the names of their time",
-    "README.md": "GitHub addresses and repository folder paths (rule 2); "
-                 "the lead renames them later",
-    "CONTRIBUTING.md": "the repository folder path in the setup snippet "
-                       "(rule 2)",
-    "lib/pyproject.toml": "the GitHub URLs stay (rule 2)",
-    "api/pyproject.toml": "the GitHub URLs stay (rule 2)",
-    ".github/workflows/test.yml": "repository folder paths on CI (rule 2); "
-                                  "the lead renames the folder later",
-    "api/tests/test_start.py": "the workflow install-path test names the "
-                               "repository folder (rule 2)",
     "api/tests/test_names.py": "the test itself names what it looks for",
 }
 

@@ -1,4 +1,4 @@
-"""The test cases of the export: cases.json (task 27).
+"""The test cases of the export: cases.json.
 
 2,000 priorities, 2,000 version cases (comparisons and range decisions)
 and 300 update cases (the update and the near of one system), each with
@@ -113,7 +113,7 @@ def build(conn):
     }
 
 
-# The joined products of task 58: the search groups the names of one `same`
+# The joined products: the search groups the names of one `same`
 # group into one hit, and a lookup widens a system's products by its group.
 # These cases pin both, computed from the snapshot with the shipped joined
 # groups, so another implementation agrees with the library.

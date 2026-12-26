@@ -199,7 +199,7 @@ remove; a list is never cut.
 A Result plus `description`, `modified` and an `extra` with every plugin metric known for this CVE; accepts the same three options as query
 parameters. 404 when unknown, 422 when malformed.
 
-## /data/ (the data files, task 24)
+## /data/ (the data files)
 With `THREAT_EXPORT` on (the default with `start.py`, off for the plain server), the server writes the export to `<data>/files/` after every good refresh and serves it here, read-only, `GET` and `HEAD`; a snapshot without an export at the start is exported in the background, the page answers meanwhile:
 
 - `GET /data/index.json`: the map of the set, `Cache-Control: no-cache`, revalidated with its `ETag` (304 on a match).

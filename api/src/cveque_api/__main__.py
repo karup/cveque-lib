@@ -4,7 +4,7 @@
                                     [--auto-refresh]
 
 A --host other than 127.0.0.1 prints the no-login warning before the
-server starts (task 59): everyone who can reach the address can use the
+server starts: everyone who can reach the address can use the
 server, and there is no login. start.py starts this same server, so both
 say it through the one function in ``cveque_api.web``.
 
@@ -69,7 +69,7 @@ def main(argv=None) -> int:
     if args.site is not None:
         settings.site_dir = Path(args.site)
 
-    # task 59: the one warning both this command and start.py (which
+    # the one warning both this command and start.py (which
     # starts this server) say; a wildcard bind has no login
     warning = host_warning(settings.host)
     if warning:
@@ -82,7 +82,7 @@ def main(argv=None) -> int:
         return 2
 
     # access_log off: uvicorn's log would record /cves/<ID> paths
-    # server_header off: the answer must not name the server (task 59)
+    # server_header off: the answer must not name the server
     uvicorn.run(app, host=settings.host, port=settings.port,
                 access_log=False, server_header=False)
     return 0

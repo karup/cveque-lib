@@ -416,7 +416,7 @@ def test_shipped_nvd_extra_metadata():
     loaded, _failed = loader.resolve_specs(("nvd_extra",))
     _spec, plugin = loaded[0]
     assert plugin.name == "CISA assessment and links"
-    assert plugin.version == 2  # task 68: the exploit_public metric is new
+    assert plugin.version == 2  # the exploit_public metric is new
     metric_ids = {m.id for m in plugin.metrics}
     assert metric_ids == {"exploitation", "automatable", "impact", "exploit_link",
                           "patch_link", "network", "weakness", "exploit_public"}
