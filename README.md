@@ -27,7 +27,7 @@ expose it directly.
 ### What you need
 
 - Python 3.11 or newer.
-- git, to install the core scoring library at its pinned commit.
+- git, to clone the repository.
 - About 2 GB of free disk: the feeds, the snapshot builds and the
   download cache (the measured numbers are under "Notes on the first
   run").
@@ -53,16 +53,11 @@ the page and automatic refresh; later it starts at once. It works with
 the system's Python; `start.py` is standard library only. The packages
 it installs are:
 
-1. the core scoring library. When the `CVE_Prioritizer` folder is next
-   door it installs from that folder; otherwise it installs the pinned
-   commit from <https://github.com/karup/CVE_Prioritizer>, the commit
-   `start.py` pins and the "By hand" part below gives. The scoring
-   rules are never copied into this repository; they come from this
-   package.
-2. the locked dependencies of `requirements.lock`, with
+1. the locked dependencies of `requirements.lock`, with
    `--require-hashes`: the exact versions and hashes this repository
    was tested with.
-3. this repository's `lib` and `api`, from the folder.
+2. this repository's `lib` and `api`, from the folder, with
+   `--no-deps`.
 
 Then it starts the server (automatic refresh on, the data files written
 after every refresh), serves the page when it finds one, prints the
@@ -86,7 +81,6 @@ Windows:
 git clone https://github.com/karup/cveque-lib
 cd cveque-lib
 python -m venv .venv
-.venv\Scripts\python -m pip install "cve-prioritizer @ git+https://github.com/karup/CVE_Prioritizer@0cdb60a14dcaf4c2186e02481466300d5a7924c5"
 .venv\Scripts\python -m pip install -e ".\lib[dev]" -e ".\api[dev]"
 .venv\Scripts\python -m cveque_lib refresh
 .venv\Scripts\python -m cveque_api
@@ -98,18 +92,14 @@ macOS and Linux:
 git clone https://github.com/karup/cveque-lib
 cd cveque-lib
 python3 -m venv .venv
-.venv/bin/python -m pip install "cve-prioritizer @ git+https://github.com/karup/CVE_Prioritizer@0cdb60a14dcaf4c2186e02481466300d5a7924c5"
 .venv/bin/python -m pip install -e "./lib[dev]" -e "./api[dev]"
 .venv/bin/python -m cveque_lib refresh
 .venv/bin/python -m cveque_api
 ```
 
-The core install is the one step that needs git and the network: it
-fetches the pinned commit of
-<https://github.com/karup/CVE_Prioritizer> from GitHub. Do not install
-the core from a clone of its `main` branch: the scoring rules this
-repository needs are not on `main`, only at the pinned commit. `[dev]`
-adds the test tools; leave it out when you do not run the tests.
+The install needs the network: it downloads the dependencies from
+PyPI. `[dev]` adds the test tools; leave it out when you do not run
+the tests.
 
 Then open http://127.0.0.1:8765. The server answers `no_data` until the
 refresh step has completed. With the page beside it, start with
@@ -139,8 +129,12 @@ Linux `../cveque/site`).
 
 ## How ranking works
 
-Each CVE gets a priority. The rules come from the core scoring library of
-CVE_Prioritizer and are the same as in its command line tool.
+Each CVE gets a priority. The rules live in
+`lib/src/cveque_lib/rules.py` and come from CVE_Prioritizer by Mario
+Rojas Chinchilla. The table is the same; four details differ from its
+command line tool: NVD's own score comes first when several sources rate
+a CVE, a CVE with only a CVSS 4.0 score is scored too, a missing
+score gives "Unscored", and every answer has a reason.
 
 | Priority | Meaning |
 |---|---|
@@ -161,7 +155,7 @@ version-4 request uses 4.0, then 3.1, 3.0, 2.0. Within one version, NVD's
 own score comes first, then the "Primary" rating, then the highest score.
 The first version list that holds a numeric score wins, so a CVE with
 only a 2.0 score is scored, not Unscored. The rules live in
-`scripts.scoring` in the core repository and are never copied here.
+`lib/src/cveque_lib/rules.py`.
 
 The three data sources in one line each:
 
@@ -429,8 +423,8 @@ CVE, `automatable` and `impact` are worked out from the CVSS vector and
 of the first page: the newest CVEs, ranked. A CVE counts when it was
 published, or added to CISA's list, in the 7, 30 or 365 days before the
 newest date of the snapshot, not before today, so an old snapshot still
-shows something. The priorities come from the core rules at the default
-thresholds, the same as `POST /score` works them out.
+shows something. The priorities come from the priority rules at the
+default thresholds, the same as `POST /score` works them out.
 
 `first` holds every P1+ and P1, most urgent first, at most 1,000
 (`first_total` gives the full number), each with the kind of product it
@@ -575,8 +569,8 @@ bodies or CVE lists are never logged.
 ## Development
 
 Set up by hand as [Setup, "By hand"](#by-hand) above describes (that
-part gives the `[dev]` extras and the pinned core commit), then run the
-tests from the repository root:
+part gives the `[dev]` extras), then run the tests from the repository
+root:
 
 ```
 .venv\Scripts\python -m pytest
@@ -607,12 +601,11 @@ Development extras: pytest (MIT), httpx (BSD-3-Clause).
 This project is released under the BSD 3-Clause licence, see
 [LICENSE](LICENSE).
 
-Priority rules come from CVE_Prioritizer by TURROKS,
-<https://github.com/TURROKS/CVE_Prioritizer>. This project uses the fork
-at <https://github.com/karup/CVE_Prioritizer>, under its BSD 3-Clause
-licence.
-
-Built on CVE_Prioritizer by Mario Rojas Chinchilla (BSD 3-Clause).
+The priority rules in `lib/src/cveque_lib/rules.py` come from
+CVE_Prioritizer by Mario Rojas Chinchilla,
+<https://github.com/TURROKS/CVE_Prioritizer>, under its BSD 3-Clause
+licence; the licence file is
+`lib/src/cveque_lib/LICENSE-CVE_Prioritizer`.
 
 CVE is a trademark of The MITRE Corporation. CVEQue is not affiliated
 with MITRE or the CVE Program.

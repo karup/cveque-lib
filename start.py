@@ -37,14 +37,6 @@ MIN_PYTHON = (3, 11)
 NEEDED_BYTES = 2 * (1024 ** 3)  # about 2 GB: the feeds, the builds, the export
 DEFAULT_PORT = 8765
 PORT_TRIES = 10  # the wanted port and the next nine
-CORE_DIR = REPO.parent / "CVE_Prioritizer"
-CORE_URL = "https://github.com/karup/CVE_Prioritizer"  # the address the README gives
-# The commit of the fork this repo pins: the scoring rules are not on its
-# main branch. The README, CONTRIBUTING.md and the workflow name the same.
-CORE_COMMIT = "0cdb60a14dcaf4c2186e02481466300d5a7924c5"
-# pip needs a name with a git address: a bare git+https URL fails with
-# "not a valid requirement". This is the named, pinned, non-editable form.
-CORE_REQUIREMENT = f"cve-prioritizer @ git+{CORE_URL}@{CORE_COMMIT}"
 SITE_CANDIDATES = (
     REPO.parent / "cveque" / "site",                  # the new name, first
     REPO.parent / "cve_prioritizer_view" / "site",   # the folder before the rename
@@ -125,52 +117,27 @@ def create_venv():
 
 
 def packages_installed():
-    """True when the venv imports the core, the library and the API; it
+    """True when the venv imports the library and the API; it
     runs the venv's own python, so it is honest about the venv. -B keeps
     the check from writing bytecode anywhere."""
     py = venv_python()
     if not py.is_file():
         return False
-    code = "import scripts, cveque_lib, cveque_api"
+    code = "import cveque_lib, cveque_api"
     result = subprocess.run(
         [str(py), "-B", "-c", code], capture_output=True,
     )
     return result.returncode == 0
 
 
-def core_source():
-    """(what, where) for the core: the neighbour folder when it is there,
-    else the named, pinned requirement of the address the README gives."""
-    if (CORE_DIR / "pyproject.toml").is_file() or (CORE_DIR / "setup.py").is_file():
-        return "the folder ../CVE_Prioritizer", str(CORE_DIR)
-    return "the address in the README", CORE_REQUIREMENT
-
-
 def install_packages(log=print):
-    """The core (the folder next door when it is there, else the pinned
-    requirement of the address, never editable), then the locked packages
-    of ``requirements.lock`` with ``--require-hashes`` (the exact
-    versions and hashes this repository was tested with, nothing
-    newer), then the library and the API with ``--no-deps`` (their
-    dependencies are the locked ones; ``--no-build-isolation`` builds
-    them with the setuptools the lock just installed). None when all
-    went well; one plain sentence when pip fails, never a traceback."""
-    what, where = core_source()
-    log(f"installing the core from {what}")
-    if where == CORE_REQUIREMENT:
-        cmd = [str(venv_python()), "-m", "pip", "install", CORE_REQUIREMENT]
-    else:
-        cmd = [str(venv_python()), "-m", "pip", "install", "-e", where]
-    try:
-        subprocess.run(cmd, check=True)
-    except subprocess.CalledProcessError:
-        if where != CORE_REQUIREMENT:
-            return "Could not install the core from the folder ../CVE_Prioritizer."
-        return (
-            "Could not install the core from the address in the README: "
-            "it needs git and the network, or that commit checked out in "
-            "the folder ../CVE_Prioritizer next door."
-        )
+    """The locked packages of ``requirements.lock`` with
+    ``--require-hashes`` (the exact versions and hashes this repository
+    was tested with, nothing newer), then the library and the API with
+    ``--no-deps`` (their dependencies are the locked ones;
+    ``--no-build-isolation`` builds them with the setuptools the lock
+    just installed). None when all went well; one plain sentence when
+    pip fails, never a traceback."""
     log("installing the locked packages (requirements.lock)")
     try:
         subprocess.run(
@@ -437,12 +404,10 @@ def run_check(args, network_probe=None):
     if venv_ready():
         installed = packages_installed()
         print("packages: " + (
-            "core, library and API installed" if installed
+            "library and API installed" if installed
             else "missing, start.py will install them"))
     else:
         print("packages: missing, start.py will install them")
-    what, where = core_source()
-    print(f"core: {what}")
     reachable = network_probe()
     print("network: " + ("reachable" if reachable else
                          "not reachable, the first start and the first "

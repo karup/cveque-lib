@@ -84,37 +84,6 @@ def test_network_ok_with_network(start, monkeypatch):
     assert start.network_ok() is True
 
 
-# ---------------------------------------------------------------- missing core
-
-def test_core_source_from_the_folder(start, monkeypatch, tmp_path):
-    core = tmp_path / "CVE_Prioritizer"
-    core.mkdir()
-    (core / "pyproject.toml").write_text("[project]", encoding="utf-8")
-    monkeypatch.setattr(start, "CORE_DIR", core)
-    what, where = start.core_source()
-    assert what == "the folder ../CVE_Prioritizer"
-    assert Path(where) == core
-
-
-def test_core_source_from_the_address(start, monkeypatch, tmp_path):
-    monkeypatch.setattr(start, "CORE_DIR", tmp_path / "not-there")
-    what, where = start.core_source()
-    assert what == "the address in the README"
-    assert where == start.CORE_REQUIREMENT
-
-
-def test_the_core_requirement_is_named_and_pinned(start):
-    # pip needs a name with a git address; check the text with pip's own
-    # requirement parser (the packaging project pip vendors)
-    from packaging.requirements import Requirement
-
-    req = Requirement(start.CORE_REQUIREMENT)
-    assert req.name == "cve-prioritizer"
-    assert req.url == f"git+{start.CORE_URL}@{start.CORE_COMMIT}"
-    assert not req.extras
-    assert f"@{start.CORE_COMMIT}" in start.CORE_REQUIREMENT
-
-
 # ---------------------------------------------------------------- the workflow
 
 def test_every_action_is_named_by_a_commit_hash(start):
@@ -138,31 +107,25 @@ def test_every_action_is_named_by_a_commit_hash(start):
         )
 
 
-def test_the_workflow_checks_out_the_core_commit_the_start_pins(start):
-    # the core repository is checked out at the commit start.py pins
-    # (CORE_COMMIT), so CI tests what the start installs; the README and
-    # CONTRIBUTING.md give the same commit in their core install line
+def test_the_workflow_checks_out_this_repository_once(start):
+    # one checkout into the root, no other repository: the priority
+    # rules live in this repository now
     text = WORKFLOW.read_text(encoding="utf-8")
-    assert f"ref: {start.CORE_COMMIT}" in text
-    assert f"@{start.CORE_COMMIT}" in start.CORE_REQUIREMENT
-    root = Path(__file__).resolve().parents[2]
-    for rel in ("README.md", "CONTRIBUTING.md"):
-        doc = (root / rel).read_text(encoding="utf-8")
-        assert start.CORE_COMMIT in doc, f"{rel} does not name the core commit"
+    assert text.count("actions/checkout@") == 1
+    assert "CVE_Prioritizer" not in text
 
 
 def test_the_workflow_installs_the_two_packages(start):
-    # the workflow installs the same packages start.py installs
+    # the workflow installs this repository's two packages, the same
+    # ones start.py installs
     text = WORKFLOW.read_text(encoding="utf-8")
-    assert "./CVE_Prioritizer" in text
-    assert "./cveque-lib/lib[dev]" in text
-    assert "./cveque-lib/api[dev]" in text
+    assert "./lib[dev]" in text
+    assert "./api[dev]" in text
 
 
-def test_install_packages_from_the_address(start, monkeypatch, tmp_path):
-    # no folder next door: pip gets the named requirement, not editable
-    # (core, then the lock with --require-hashes, then the two packages
-    # with --no-deps --no-build-isolation)
+def test_install_packages_runs_the_two_steps(start, monkeypatch):
+    # the lock with --require-hashes, then the two packages with
+    # --no-deps --no-build-isolation
     seen = []
 
     class FakeResult:
@@ -172,58 +135,24 @@ def test_install_packages_from_the_address(start, monkeypatch, tmp_path):
         seen.append(cmd)
         return FakeResult()
 
-    monkeypatch.setattr(start, "CORE_DIR", tmp_path / "not-there")
     monkeypatch.setattr(start, "venv_python", lambda: Path(sys.executable))
     monkeypatch.setattr(start.subprocess, "run", fake_run)
     assert start.install_packages(log=lambda line: None) is None
-    assert len(seen) == 3
-    core_cmd = seen[0]
-    assert "-e" not in core_cmd  # the address install is never editable
-    assert start.CORE_REQUIREMENT in core_cmd
-    lock_cmd = seen[1]
+    assert len(seen) == 2
+    lock_cmd = seen[0]
     assert "--require-hashes" in lock_cmd
     assert "-r" in lock_cmd and lock_cmd[lock_cmd.index("-r") + 1] == str(
         start.REPO / "requirements.lock"
     )
-    own_cmd = seen[2]
+    own_cmd = seen[1]
     assert "--no-deps" in own_cmd
     assert "--no-build-isolation" in own_cmd
     assert str(start.REPO / "lib") in own_cmd
     assert str(start.REPO / "api") in own_cmd
 
 
-def test_install_packages_from_the_folder(start, monkeypatch, tmp_path):
-    # the folder next door stays an editable install of the path, and the
-    # lock step runs between the core and the two packages
-    seen = []
-
-    class FakeResult:
-        returncode = 0
-
-    def fake_run(cmd, **kwargs):
-        seen.append(cmd)
-        return FakeResult()
-
-    core = tmp_path / "CVE_Prioritizer"
-    core.mkdir()
-    (core / "pyproject.toml").write_text("[project]", encoding="utf-8")
-    monkeypatch.setattr(start, "CORE_DIR", core)
-    monkeypatch.setattr(start, "venv_python", lambda: Path(sys.executable))
-    monkeypatch.setattr(start.subprocess, "run", fake_run)
-    assert start.install_packages(log=lambda line: None) is None
-    assert len(seen) == 3
-    core_cmd = seen[0]
-    assert "-e" in core_cmd
-    assert str(core) in core_cmd
-    lock_cmd = seen[1]
-    assert "--require-hashes" in lock_cmd
-    own_cmd = seen[2]
-    assert "--no-deps" in own_cmd
-    assert "--no-build-isolation" in own_cmd
-
-
 def test_install_packages_names_which_step_failed(start, monkeypatch):
-    # each of the three pip steps has its own plain sentence
+    # each of the two pip steps has its own plain sentence
     def failing_on(step):
         calls = []
 
@@ -239,17 +168,16 @@ def test_install_packages_names_which_step_failed(start, monkeypatch):
         return fake_run
 
     monkeypatch.setattr(start, "venv_python", lambda: Path(sys.executable))
-    monkeypatch.setattr(start, "CORE_DIR", start.REPO.parent / "not-there")
 
-    # the core fails: one sentence naming the address
+    # the lock fails: one sentence naming the lock
     monkeypatch.setattr(start.subprocess, "run", failing_on(1))
     problem = start.install_packages(log=lambda line: None)
-    assert problem and "core from the address" in problem
+    assert problem and "locked packages" in problem
 
-    # the core works, the lock fails: one sentence naming the lock
+    # the lock works, the two packages fail: one sentence naming them
     monkeypatch.setattr(start.subprocess, "run", failing_on(2))
     problem = start.install_packages(log=lambda line: None)
-    assert problem and "locked packages" in problem
+    assert problem and "library and the API" in problem
 
 
 def test_a_failing_pip_is_one_plain_sentence(start, monkeypatch):
@@ -259,14 +187,12 @@ def test_a_failing_pip_is_one_plain_sentence(start, monkeypatch):
     monkeypatch.setattr(start, "venv_ready", lambda: True)
     monkeypatch.setattr(start, "packages_installed", lambda: False)
     monkeypatch.setattr(start, "network_ok", lambda: True)
-    monkeypatch.setattr(start, "CORE_DIR", start.REPO.parent / "not-there")
     monkeypatch.setattr(start.subprocess, "run", boom)
     problem = start.prepare_venv(log=lambda line: None)
     assert problem is not None
     assert "\n" not in problem          # one sentence, no traceback
     assert "Traceback" not in problem
-    assert "CVE_Prioritizer" in problem  # it names the folder next door
-    assert "next door" in problem
+    assert "locked packages" in problem  # it names the step that failed
 
 
 # ---------------------------------------------------------------- the venv

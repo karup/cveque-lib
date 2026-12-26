@@ -355,6 +355,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The priority rules live in the library now:
+  `lib/src/cveque_lib/rules.py` carries them (from CVE_Prioritizer by
+  Mario Rojas Chinchilla, BSD 3-Clause, `LICENSE-CVE_Prioritizer`
+  beside it) and no second package is installed; `start.py` installs
+  the locked packages, then `lib` and `api`. No answer changes.
 - The user's own CSV files in `<data dir>/custom/` are no longer a data
   source; the Python plugins stay exactly as they are. A snapshot that
   still holds a `csv_...` source removes it at the next refresh; a

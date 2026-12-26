@@ -5,9 +5,9 @@ and 300 update cases (the update and the near of one system), each with
 its input and its expected answer. Another developer implements the
 priority, the version comparison and the update answer in JavaScript
 from cases.json and docs/data-files.md alone; the expected answers come
-from the library that works today (the core scoring rules, versions.judge
-and service._update_answers), so a correct implementation agrees with
-every case.
+from the library that works today (the priority rules in rules.py,
+versions.judge and service._update_answers), so a correct implementation
+agrees with every case.
 
 The cases are chosen with a fixed seed (SEED) from real values of the
 snapshot and from constructed edges; the same snapshot always gives the

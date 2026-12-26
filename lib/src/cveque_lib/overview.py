@@ -3,10 +3,10 @@
 A CVE counts when it was published, or added to CISA's list, in the 7, 30
 or 365 days before the newest date of the snapshot (the newest published
 or KEV-added date, not today: an old snapshot still shows something). The
-priorities come from the core rules with the default thresholds, exactly
-as POST /score works them out. ``first`` holds every P1+ and P1 (P1+
-first, then EPSS from high to low, at most 1,000; ``first_total`` gives
-the full number); ``dots`` holds the others as
+priorities come from the rules in `rules.py` with the default
+thresholds, exactly as POST /score works them out. ``first`` holds
+every P1+ and P1 (P1+ first, then EPSS from high to low, at most 1,000;
+``first_total`` gives the full number); ``dots`` holds the others as
 [index, CVSS*10, round(cube root of EPSS * 220), count].
 
 The kind, the name, the way, the packages and the plain words come from

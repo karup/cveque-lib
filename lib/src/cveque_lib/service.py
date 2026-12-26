@@ -1,6 +1,6 @@
 """Map snapshot rows to contract Results.
 
-All priority rules come from the installed core library (scripts.scoring);
+All priority rules come from the `rules` module of this library;
 nothing is reimplemented here. Plugin values are read from the snapshot
 only; this module never loads or runs plugin code.
 

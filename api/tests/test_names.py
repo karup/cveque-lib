@@ -12,9 +12,9 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 
 # The names before the rename: the two packages, in their import and
-# distribution forms, and the product name. The core's names
+# distribution forms, and the product name. The original project's names
 # (CVE_Prioritizer, cve_prioritizer, cve-prioritizer) are NOT old names:
-# the core is the fork of the original project and keeps them.
+# the priority rules come from that project and keep its name.
 OLD_NAMES = (
     "cve_prioritizer_lib",
     "cve_prioritizer_serve",

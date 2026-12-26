@@ -31,8 +31,8 @@ CVE_FIELDS = frozenset({
 })
 FORBIDDEN = TABLES | CVE_FIELDS
 
-# Roots the API must not import at all: the database and the core (the core
-# belongs to the library alone, in rules.py).
+# Roots the API must not import at all: the database and the old core
+# package (the priority rules live in the library, in rules.py).
 NEVER = frozenset({"sqlite3", "scripts"})
 
 

@@ -1,6 +1,6 @@
 """Tests for service.py: ID normalization and contract Results.
 
-Uses the installed scripts.scoring library; no network.
+Uses the library's own priority rules (cveque_lib.rules); no network.
 """
 
 import json
@@ -217,7 +217,7 @@ def test_v40_attacked_vector_is_p1_plus(conn):
     )
     assert results[0]["priority"] == "P1+"
     assert results[0]["cvss"]["version"] == "4.0"
-    # cvss_version 3: no V3x metric, so the core library falls back to the
+    # cvss_version 3: no V3x metric, so the rules fall back to the
     # 4.0 score; the E:A component only counts in version 4 mode
     results3 = service.score_ids(
         conn, ["CVE-2024-00001"],
@@ -814,8 +814,8 @@ def test_sources_response_builtin_skipped_ignores_a_broken_count(conn):
 def test_selected_cvss_is_the_one_choice():
     # The rule of choosing a CVE's CVSS from its stored metrics lives once
     # (service.selected_cvss). The copies in overview, export and
-    # export_cases are gone, and those modules no longer import the core
-    # selector at all.
+    # export_cases are gone, and those modules no longer choose a CVSS
+    # at all.
     from cveque_lib import export, export_cases, overview
 
     assert callable(service.selected_cvss)

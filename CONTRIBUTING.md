@@ -5,12 +5,9 @@ Thanks for your interest in improving this project.
 ## Setup
 
 The steps are the README's [Setup, "By hand"](README.md#by-hand): a
-`.venv`, the
-core scoring library at the pinned commit, then this repository's two
-packages with the `[dev]` extras:
+`.venv`, then this repository's two packages with the `[dev]` extras:
 
 ```
-.venv\Scripts\python -m pip install "cve-prioritizer @ git+https://github.com/karup/CVE_Prioritizer@0cdb60a14dcaf4c2186e02481466300d5a7924c5"
 .venv\Scripts\python -m pip install -e ".\lib[dev]" -e ".\api[dev]"
 ```
 
@@ -44,8 +41,8 @@ run the server locally for manual testing, follow the README's "Setup".
 - The API contract in `docs/api-contract.md` is fixed. Do not change request
   or response shapes in a pull request. Open an issue first; contract
   changes are decided before code.
-- Priority rules live in the core repository's `scripts/scoring` module.
-  Never copy or reimplement them here.
+- Priority rules live in `lib/src/cveque_lib/rules.py` only; a change
+  there changes priorities, open an issue first.
 - Every CVE id a user submits gets exactly one row back, with a status.
   Never drop one silently.
 - Never log request bodies or CVE lists.

@@ -38,6 +38,11 @@ Issues = "https://github.com/karup/cveque-lib/issues"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+# The licence of the priority rules (CVE_Prioritizer by Mario Rojas
+# Chinchilla) ships beside rules.py and into the built package.
+[tool.setuptools]
+license-files = ["src/cveque_lib/LICENSE-CVE_Prioritizer"]
+
 # The environment data ships with the package: the decision table, the
 # entities and the parsers are read at start and served by the API. The
 # search cases ship too: the export writes them into cases.json. The
@@ -48,6 +53,7 @@ cveque_lib = [
     "environment/*.json",
     "environment/parsers/*.json",
     "environment/README.md",
+    "LICENSE-CVE_Prioritizer",
     "search_cases.json",
     "reported_names.json",
 ]
