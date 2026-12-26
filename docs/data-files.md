@@ -801,7 +801,7 @@ the file does not list it.
 The top-level keys, for orientation:
 
 - an overview: `period`, `since`, `total`, `unscored`, `counts`,
-  `first_total`, `first`, `dots`;
+  `first_total`, `first`, `next_total`, `next`, `dots`;
 - the environment: `decision`, `weakness_groups`, `entities`, `products`,
   `parsers`, `layouts`, `places`, `does`, and one key the API does not
   have: `joined` (below);
@@ -818,7 +818,11 @@ the exploit fact, true when CISA or an NVD reference says an exploit is
 public, else null (never false); it changes no priority. An overview
 stored before this key existed (its first entries carry no `exploit` key)
 is computed again, in the API and in the export, as the one stored before
-the `product` key is.
+the `product` key is. An overview stored before the `next` keys existed
+(an answer without a `next` key) is computed again too, even when it has
+no first entry; `next` holds the P2 CVEs CISA itself calls automatable
+with total impact, at most 40, and a reader that does not know it can
+ignore it.
 `places` (in `GET /environment` and in the environment file) maps an
 entity id to the kinds and jobs of `GET /overview` that can stand in that
 entity's box when it has no product yet: for every entity, its line in

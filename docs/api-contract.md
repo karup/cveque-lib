@@ -106,10 +106,12 @@ The newest CVEs, ranked. For the first page.
      "first": [{"cve": "CVE-2025-29927", "priority": "P1+", "name": "Next.js", "product": "vercel:next.js" | null, "kind": "lib-frame" | null, "way": "direct",
        "packages": [{"ecosystem": "npm", "name": "next"}], "packages_total": 1, "can": "do things they have no right to" | null,
        "weakness": "CWE-285" | null, "cvss": 9.1 | null, "epss": 0.997, "kev_added": "2026-12-16" | null, "exploit": true | null, "description": "…"}],
+     "next_total": 206, "next": [ … entries as in "first", "priority": "P2" … ],
      "dots": [[2, 98, 41, 3]]}
 
 Counts a CVE when it was published, or added to CISA's list, in the 7, 30 or 365 days before the newest date in the snapshot.
 `first` holds every P1+ and P1, most urgent first, at most 1,000. `dots` holds the others: index of the priority (2 to 4), CVSS times 10, cube root of EPSS times 220, number of CVEs.
+`next` holds the P2 CVEs CISA itself calls easy to automate with full control (`facts.automatable` true, `facts.impact` `total`, both said by CISA, never estimated), highest EPSS first, then id, at most 40; `next_total` gives the full number. The entries are as in `first`, and those CVEs stay counted in `dots` too. A reader that does not know `next` can ignore it.
 `product` is the id to ask `POST /lookup` with for that name: a product the snapshot lists for this CVE, or null when it lists none.
 `kind` says what the product is, never where someone runs it. `way` is `direct`, `account`, `click`, `open`, `near`, `in` or `none`, from the CVSS vector.
 At most 4 `packages`; `packages_total` counts all. `description` has at most 330 characters. 422 for another period, 503 `no_data` when there is no snapshot.

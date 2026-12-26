@@ -163,7 +163,8 @@ def test_empty_snapshot_still_answers(tmp_path, env):
     assert answer == {
         "period": "week", "since": None, "total": 0, "unscored": 0,
         "counts": {"P1+": 0, "P1": 0, "P2": 0, "P3": 0, "P4": 0},
-        "first_total": 0, "first": [], "dots": [],
+        "first_total": 0, "first": [], "next_total": 0, "next": [],
+        "dots": [],
     }
 
 
@@ -977,30 +978,290 @@ def test_every_product_looks_its_cve_up(db_products, env):
     assert checked == 4  # every product row of the fixture was asked
 
 
+# ---------------------------------------------------------------- next
+
+def _lead_source(conn, source_id="cisa"):
+    """A source whose manifest declares the automatable and impact facts,
+    so its stored values answer those two questions, as the lookup tests
+    of the P2 order do it."""
+    manifest = json.dumps({
+        "id": source_id, "name": source_id, "description": "",
+        "url": None, "licence": "", "version": 1,
+        "metrics": [
+            {"id": "automatable", "label": "Automatable", "type": "flag",
+             "help": "", "fact": "automatable"},
+            {"id": "impact", "label": "Impact", "type": "category",
+             "help": "", "fact": "impact"},
+        ],
+        "records": [],
+    })
+    store.set_source_row(conn, source_id, manifest, 1, "ok",
+                         "2026-12-22T00:00:00Z", 0, None)
+
+
+def _store_lead_values(conn, source_id, cve_id, values):
+    """{metric id: value} stored for one CVE, through the store's own
+    tables."""
+    nums = store.register_source_metrics(conn, source_id, values)
+    conn.executemany(
+        "INSERT INTO source_values (cve, metric, value) VALUES (?,?,?)",
+        [(cve_id, nums[name], value) for name, value in values.items()],
+    )
+    conn.commit()
+
+
+def _next_snapshot(tmp_path, name, specs):
+    """A snapshot for the "next" tests: one CVE per spec, keys id,
+    score, epss, kev_added (or None), vector (default VECTOR_DIRECT)
+    and lead (None, or {metric id: value} stored for the CVE). The lead
+    source is registered once; every CVE is published inside the week
+    window of the anchor 2026-12-15."""
+    conn = store.connect_new(tmp_path / name)
+    _lead_source(conn)
+    store.insert_cves(conn, [
+        {
+            "id": spec["id"], "feed_year": 2026, "status": "ok",
+            "published": "2026-12-15T10:00:00Z", "modified": None,
+            "vendor": "apache", "product": "tomcat",
+            "description": "A flaw.",
+            "metrics": metrics(
+                spec["score"], spec.get("vector", VECTOR_DIRECT)
+            ) if spec["score"] is not None else None,
+            "kev_added": None,  # replace_kev syncs it
+        }
+        for spec in specs
+    ])
+    store.replace_epss(conn, [
+        (spec["id"], spec["epss"], spec["epss"])
+        for spec in specs if spec.get("epss") is not None
+    ])
+    store.replace_kev(conn, [
+        {
+            "id": spec["id"], "added": spec.get("kev_added"),
+            "due": "2027-01-01", "ransomware": 0, "name": "Apache Tomcat",
+            "vendor_project": "Apache", "product": "Tomcat",
+        }
+        for spec in specs if spec.get("kev_added") is not None
+    ])
+    nums = store.register_source_metrics(
+        conn, "cisa", {"automatable": 1, "impact": "total"}
+    )
+    conn.executemany(
+        "INSERT INTO source_values (cve, metric, value) VALUES (?,?,?)",
+        [
+            (spec["id"], nums[metric], value)
+            for spec in specs
+            for metric, value in (spec.get("lead") or {}).items()
+        ],
+    )
+    conn.commit()
+    return conn
+
+
+def test_next_holds_only_the_leading_p2(tmp_path, env):
+    conn = _next_snapshot(tmp_path, "next-lead.db", [
+        # every CVE carries the two lead facts; only the P2 one leads
+        {"id": "CVE-2026-3001", "score": 9.8, "epss": 0.9,
+         "kev_added": "2026-12-15",
+         "lead": {"automatable": 1, "impact": "total"}},  # P1+
+        {"id": "CVE-2026-3002", "score": 9.8, "epss": 0.9,
+         "lead": {"automatable": 1, "impact": "total"}},  # P1
+        {"id": "CVE-2026-3003", "score": 9.8, "epss": 0.1,
+         "lead": {"automatable": 1, "impact": "total"}},  # P2
+        {"id": "CVE-2026-3004", "score": 5.0, "epss": 0.9,
+         "lead": {"automatable": 1, "impact": "total"}},  # P3
+        {"id": "CVE-2026-3005", "score": 5.0, "epss": 0.1,
+         "lead": {"automatable": 1, "impact": "total"}},  # P4
+    ])
+    answer = answer_for(conn, env, "week")
+    # the P1+ and the P1 stay in "first", the P3 and the P4 out of both;
+    # only the leading P2 is in "next"
+    assert [e["cve"] for e in answer["first"]] == [
+        "CVE-2026-3001", "CVE-2026-3002",
+    ]
+    assert [e["cve"] for e in answer["next"]] == ["CVE-2026-3003"]
+    assert answer["next"][0]["priority"] == "P2"
+    assert answer["next_total"] == 1
+    conn.close()
+
+
+def test_next_excludes_partial_impact_and_estimated_automatable(
+    tmp_path, env
+):
+    conn = _next_snapshot(tmp_path, "next-neg.db", [
+        # automatable said by CISA, impact partial: not a lead
+        {"id": "CVE-2026-3101", "score": 9.8, "epss": 0.1,
+         "lead": {"automatable": 1, "impact": "partial"}},
+        # impact total said by CISA, automatable left to the estimate
+        # from the vector (which would say automatable): not a lead
+        {"id": "CVE-2026-3102", "score": 9.8, "epss": 0.1,
+         "lead": {"impact": "total"}},
+    ])
+    answer = answer_for(conn, env, "week")
+    assert answer["next"] == []
+    assert answer["next_total"] == 0
+    conn.close()
+
+
+def test_next_orders_by_epss_then_id_and_caps_at_next_max(tmp_path, env):
+    specs = []
+    for i in range(1, 42):
+        cve_id = f"CVE-2026-{i:04d}"
+        epss = i * 0.001
+        if cve_id == "CVE-2026-0041":
+            epss = 0.05  # the largest id takes the top EPSS: EPSS first
+        if cve_id == "CVE-2026-0003":
+            epss = 0.002  # ties with CVE-2026-0002: the id decides
+        specs.append({
+            "id": cve_id, "score": 9.8, "epss": epss,
+            "lead": {"automatable": 1, "impact": "total"},
+        })
+    conn = _next_snapshot(tmp_path, "next-cap.db", specs)
+    answer = answer_for(conn, env, "week")
+    # EPSS high to low first, then the id; at most NEXT_MAX shown, the
+    # last one (CVE-2026-0001, the lowest EPSS) cut
+    want = (
+        ["CVE-2026-0041"]
+        + [f"CVE-2026-{i:04d}" for i in range(40, 3, -1)]
+        + ["CVE-2026-0002", "CVE-2026-0003"]
+    )
+    assert len(want) == overview.NEXT_MAX == 40
+    assert [e["cve"] for e in answer["next"]] == want
+    assert answer["next_total"] == 41  # the full number, not the shown
+    assert all(e["priority"] == "P2" for e in answer["next"])
+    conn.close()
+
+
+def test_next_changes_no_other_key(db, env):
+    # the same snapshot with and without the lead values: the lead facts
+    # move the CVE into "next" and change no other key; it stays counted
+    # in "dots"
+    before = answer_for(db, env, "week")
+    _lead_source(db)
+    _store_lead_values(db, "cisa", "CVE-2026-0003",
+                       {"automatable": 1, "impact": "total"})
+    after = answer_for(db, env, "week")
+    for key in ("period", "since", "total", "unscored", "counts",
+                "first_total", "first", "dots"):
+        assert after[key] == before[key]
+    assert before["next_total"] == 0
+    assert before["next"] == []
+    assert after["next_total"] == 1
+    assert [e["cve"] for e in after["next"]] == ["CVE-2026-0003"]
+
+
+def test_next_entries_have_the_keys_of_first(db, env):
+    _lead_source(db)
+    _store_lead_values(db, "cisa", "CVE-2026-0003",
+                       {"automatable": 1, "impact": "total"})
+    answer = answer_for(db, env, "week")
+    entry = answer["next"][0]
+    first_entry = by_id(answer)["CVE-2026-0001"]
+    # exactly the keys of a "first" entry, in the same order
+    assert list(entry) == list(first_entry)
+    assert entry["priority"] == "P2"
+
+
+def test_next_without_the_plugin_tables(db, env):
+    # a snapshot without the plugin tables: no fact can lead, so the
+    # answer gives 0 and an empty list
+    db.execute("DROP TABLE sources")
+    db.execute("DROP TABLE source_metrics")
+    db.execute("DROP TABLE source_values")
+    db.execute("DROP TABLE source_records")
+    db.commit()
+    answer = answer_for(db, env, "week")
+    assert answer["next_total"] == 0
+    assert answer["next"] == []
+    assert answer["total"] == 7  # the rest of the answer is unaffected
+
+
+def _count_next_queries(tmp_path, name, n_rows, env):
+    """The query count of one computed period over n_rows leading P2
+    rows, as `_count_queries` does for the first rows."""
+    conn = store.connect_new(tmp_path / name)
+    _lead_source(conn)
+    store.insert_cves(conn, [
+        {
+            "id": f"CVE-2026-{i:04d}", "feed_year": 2026, "status": "ok",
+            "published": "2026-12-15T10:00:00Z", "modified": None,
+            "vendor": "apache", "product": "tomcat",
+            "description": "A flaw.",
+            "metrics": metrics(9.8, VECTOR_DIRECT),
+            "kev_added": None,
+        }
+        for i in range(n_rows)
+    ])
+    store.replace_epss(
+        conn, [(f"CVE-2026-{i:04d}", 0.1, 0.1) for i in range(n_rows)]
+    )
+    nums = store.register_source_metrics(
+        conn, "cisa", {"automatable": 1, "impact": "total"}
+    )
+    conn.executemany(
+        "INSERT INTO source_values (cve, metric, value) VALUES (?,?,?)",
+        [(f"CVE-2026-{i:04d}", nums["automatable"], 1)
+         for i in range(n_rows)]
+        + [(f"CVE-2026-{i:04d}", nums["impact"], "total")
+           for i in range(n_rows)],
+    )
+    conn.commit()
+    counter = CountingConn(conn)
+    answer = overview.compute_period(
+        counter, "week", places=env[0], does=env[1]
+    )
+    conn.close()
+    return counter.queries, len(answer["next"]), answer["next_total"]
+
+
+def test_next_query_count_does_not_grow_with_the_rows(tmp_path, env):
+    # one batch query for all the next ids, never one per CVE: three rows
+    # and thirty rows ask the same number of queries
+    small, n_small, t_small = _count_next_queries(
+        tmp_path, "next-small.db", 3, env
+    )
+    big, n_big, t_big = _count_next_queries(
+        tmp_path, "next-big.db", 30, env
+    )
+    assert (n_small, n_big) == (3, 30)  # the rows really are there
+    assert (t_small, t_big) == (3, 30)  # and every one of them leads
+    assert small == big
+
+
 # ------------------------------------------------------- stored answers
 
-def test_usable_stored_reads_the_product_and_exploit_fields():
+def test_usable_stored_reads_the_current_keys():
     assert overview.usable_stored(None) is False
-    # no first entries: nothing says the answer is old
-    assert overview.usable_stored({}) is True
-    assert overview.usable_stored({"first": []}) is True
-    # an entry without the keys is from before them: not usable
+    # no "next" key: stored before it existed, old even with no first
+    # entries
+    assert overview.usable_stored({}) is False
+    assert overview.usable_stored({"first": []}) is False
     assert overview.usable_stored({"first": [{"name": "x"}]}) is False
+    # with the "next" key, the old checks still answer
+    # no first entries: nothing says the answer is old
+    assert overview.usable_stored(
+        {"first": [], "next": [], "next_total": 0}
+    ) is True
+    # an entry without the keys is from before them: not usable
+    assert overview.usable_stored(
+        {"first": [{"name": "x"}], "next": []}
+    ) is False
     # product there but no exploit: from before the exploit field
     assert overview.usable_stored(
-        {"first": [{"product": None, "name": "x"}]}
+        {"first": [{"product": None, "name": "x"}], "next": []}
     ) is False
     # exploit there but no product: from before the product field
     assert overview.usable_stored(
-        {"first": [{"exploit": None, "name": "x"}]}
+        {"first": [{"exploit": None, "name": "x"}], "next": []}
     ) is False
     # both keys there, even null, is the current answer
     assert overview.usable_stored(
-        {"first": [{"product": None, "exploit": None, "name": "x"}]}
+        {"first": [{"product": None, "exploit": None, "name": "x"}],
+         "next": []}
     ) is True
     # odd shapes never raise
-    assert overview.usable_stored({"first": "x"}) is True
-    assert overview.usable_stored({"first": [None]}) is False
+    assert overview.usable_stored({"first": "x", "next": []}) is True
+    assert overview.usable_stored({"first": [None], "next": []}) is False
 
 
 def test_library_overview_recomputes_an_old_stored_answer(tmp_path, db, env):
@@ -1049,8 +1310,26 @@ def test_library_overview_recomputes_an_answer_without_the_exploit_key(
 
 
 def test_library_overview_serves_an_old_answer_without_first(tmp_path, db):
-    # a stored answer with no first entries names nothing old: it is
-    # served as it is, even though it predates the product field
+    # a stored answer with the current keys and no first entries names
+    # nothing old: it is served as it is
+    answer = {
+        "period": "week", "since": None, "total": 0, "unscored": 0,
+        "counts": {name: 0 for name in overview.PRIORITIES},
+        "first_total": 0, "first": [], "next_total": 0, "next": [],
+        "dots": [],
+    }
+    store.store_overview(db, "week", answer)
+    db.commit()
+    db.close()
+    write_pointer(tmp_path, tmp_path / "threat-20261222T000000Z.db")
+    lib = Library(Settings(data_dir=tmp_path, auto_refresh=False))
+    assert lib.overview("week") == answer
+
+
+def test_library_overview_recomputes_an_answer_without_next(tmp_path, db):
+    # an answer stored before the "next" keys existed: old even with no
+    # first entries. The library computes it again instead of serving
+    # it, and the fresh answer carries the new keys.
     answer = {
         "period": "week", "since": None, "total": 0, "unscored": 0,
         "counts": {name: 0 for name in overview.PRIORITIES},
@@ -1061,4 +1340,7 @@ def test_library_overview_serves_an_old_answer_without_first(tmp_path, db):
     db.close()
     write_pointer(tmp_path, tmp_path / "threat-20261222T000000Z.db")
     lib = Library(Settings(data_dir=tmp_path, auto_refresh=False))
-    assert lib.overview("week") == answer
+    fresh = lib.overview("week")
+    assert "next" in fresh
+    assert "next_total" in fresh
+    assert fresh["total"] == 7  # computed from the snapshot, not served

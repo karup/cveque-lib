@@ -3,6 +3,16 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: "next" in the overview, 2026-12-26
+
+Maintainer review from the three seats, computed with a full snapshot (206 CVEs qualify in the week, 870 in the month, 7,516 in the year).
+
+| Seat | Severity | Finding | Result |
+|---|---|---|---|
+| Product | None | A second list could read as a new priority | It changes none: the rule is the one that already orders P2, and `first`, `counts` and `dots` are the same as before in all three periods |
+| Security | None | No new source, no new request, the same fields as in `first` | Checked |
+| Code | Low | One more question for up to 84,000 CVEs of a year | Accepted: one batch, the year takes 3 seconds and the week file is 11 KB packed |
+
 ## Unreleased: the security header knows the three hosts of "Check repos", 2026-12-26
 
 Maintainer review from the three seats. Without this the page's new check would work on a static host and be refused here.

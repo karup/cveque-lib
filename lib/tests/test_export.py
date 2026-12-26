@@ -1194,6 +1194,38 @@ def test_overview_files_for_an_old_stored_answer(tmp_path):
         assert all("product" in entry for entry in answer["first"])
 
 
+def test_overview_files_for_an_old_answer_without_next(tmp_path):
+    # a stored answer without the "next" key is old, even with no first
+    # entries: the export computes the answers again instead of writing
+    # the old ones, and the files carry the new keys
+    data = tmp_path / "data"
+    build_snapshot(data)
+    db_file = data / "threat-20261222T000000Z.db"
+    conn = store.connect_new(db_file)
+    try:
+        env_data = environment.load_environment()
+        places, does = overview.from_environment(env_data)
+        answers = overview.build_overviews(conn, places=places, does=does)
+        # drop the "next" keys: the shape the snapshot held before they
+        # existed
+        for period, answer in answers.items():
+            answer.pop("next")
+            answer.pop("next_total")
+            store.store_overview(conn, period, answer)
+        conn.commit()
+    finally:
+        conn.close()
+    out = tmp_path / "out"
+    lib = Library(Settings(data_dir=data, auto_refresh=False))
+    lib.export(out)
+    index = load_index(out)
+    for period in ("week", "month", "year"):
+        answer = read_json(out, find(index, f"overview-{period}"))
+        assert "next" in answer
+        assert "next_total" in answer
+        assert answer["first"], "the fixture has first entries"
+
+
 # ---------------------------------------------------------------- cases.json
 
 def test_cases_counts_and_shape(exported):

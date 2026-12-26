@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The overview's `next`: the P2 CVEs CISA itself calls
+  automatable with total impact (an estimate from the CVSS vector never
+  leads), highest EPSS first, then id, at most 40, with `next_total` the
+  full number. The entries are as in `first` and the CVEs stay counted in
+  `dots`; an overview stored before the keys existed is computed again. A
+  reader that does not know `next` can ignore it.
 - The security header lets the page ask `api.github.com`,
   `raw.githubusercontent.com` and `api.osv.dev`: its "Check repos" asks them
   from the browser after a press of its button. This server never asks them

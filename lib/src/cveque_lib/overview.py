@@ -6,8 +6,12 @@ or KEV-added date, not today: an old snapshot still shows something). The
 priorities come from the rules in `rules.py` with the default
 thresholds, exactly as POST /score works them out. ``first`` holds
 every P1+ and P1 (P1+ first, then EPSS from high to low, at most 1,000;
-``first_total`` gives the full number); ``dots`` holds the others as
-[index, CVSS*10, round(cube root of EPSS * 220), count].
+``first_total`` gives the full number); ``next`` holds the P2 CVEs that
+lead, the ones CISA itself calls automatable with total impact (an
+estimate from the CVSS vector never leads), highest EPSS first, then id,
+at most 40 (``next_total`` gives the full number); their entries are as
+in ``first`` and they stay counted in ``dots`` too. ``dots`` holds the
+others as [index, CVSS*10, round(cube root of EPSS * 220), count].
 
 The kind, the name, the way, the packages and the plain words come from
 the environment data (places, does) and the snapshot itself: the packages
@@ -20,10 +24,11 @@ snapshot's affects rows name for that CVE (the tables the lookup reads),
 or null when they name none. It is never invented from the name; see
 ``_product_of``. It also carries ``exploit``, the exploit fact (true when
 an exploit is public, else null), from the facts loaded in one batch for
-the first entries, never one query per CVE. A stored answer from before
-the product field existed (its first entries carry no ``product`` key) or
-before the exploit field existed (no ``exploit`` key) is computed again,
-never served: ``usable_stored``.
+the first and next entries together, never one query per CVE. A stored
+answer from before the product field existed (its first entries carry no
+``product`` key), before the exploit field existed (no ``exploit`` key)
+or without the ``next`` key is computed again, never served:
+``usable_stored``.
 
 Computed at the end of a refresh for all three periods and stored in the
 snapshot (``store.store_overview``); ``Library.overview`` answers from the
@@ -50,6 +55,7 @@ PERIOD_DAYS = {"week": 7, "month": 30, "year": 365}
 PRIORITIES = ("P1+", "P1", "P2", "P3", "P4")
 
 FIRST_MAX = 1000  # the contract: at most 1,000 in "first"
+NEXT_MAX = 40  # the contract: at most 40 in "next"
 DESCRIPTION_MAX = 330  # the contract
 PACKAGES_MAX = 4  # the contract: at most 4 packages
 
@@ -246,9 +252,9 @@ def compute_period(conn, period, *, places, does, plugins=None,
                    same_of=None):
     """The overview answer of one period, computed from the snapshot.
     One pass over the window; the heavy per-CVE work (place, name,
-    packages, way, product) only for the "first" entries. `same_of` is
-    the joined map of the environment data: a product id that stands in
-    a `same` group answers with the group's id."""
+    packages, way, product) only for the "first" and "next" entries.
+    `same_of` is the joined map of the environment data: a product id
+    that stands in a `same` group answers with the group's id."""
     if period not in PERIOD_DAYS:
         raise ValueError(f"unknown period {period!r}")
     days = PERIOD_DAYS[period]
@@ -296,18 +302,47 @@ def compute_period(conn, period, *, places, does, plugins=None,
     first_total = len(top)
     shown_top = top[:FIRST_MAX]
     first_ids = [item[2]["id"] for item in shown_top]
-    weaknesses = _first_values(conn, first_ids, plugins, "weakness")
+
+    # "next": the P2 CVEs that lead, the ones CISA itself calls
+    # automatable with total impact. "Leads" is decided only by
+    # `facts.leads`, asked through `facts.lead_map` once for the P2 ids
+    # (the window rows are never rejected, so every id is asked as
+    # "ok"); an estimate from the CVSS vector never leads. The order is
+    # EPSS high to low, then id, as in "first".
+    p2 = [item for item in scored if item[0] == 2]
+    p2_ids = [item[2]["id"] for item in p2]
+    leads = facts.lead_map(
+        conn, p2_ids,
+        [{"cve": cve_id, "status": "ok"} for cve_id in p2_ids],
+        plugins,
+    ) if p2_ids else {}
+    leading = [item for item in p2 if leads.get(item[2]["id"])]
+    next_total = len(leading)
+    shown_next = leading[:NEXT_MAX]
+    next_ids = [item[2]["id"] for item in shown_next]
+
+    # the batch lookups run once for the ids of "first" and "next"
+    # together, never twice: one batch query for all the ids, never one
+    # per CVE
+    shown_ids = first_ids + next_ids
+    weaknesses = _first_values(conn, shown_ids, plugins, "weakness")
     # the exploit fact for these CVEs: one batch query for all the ids,
     # never one per CVE (the facts are loaded once, as the weaknesses are)
-    exploits = _first_values(conn, first_ids, plugins, "exploit")
-    packages = store.records(conn, "packages", first_ids) if first_ids else {}
+    exploits = _first_values(conn, shown_ids, plugins, "exploit")
+    packages = store.records(conn, "packages", shown_ids) if shown_ids else {}
     # the products the snapshot names for these CVEs: one batch query for
     # all the ids, never one per CVE
-    listed = store.products_of_cves(conn, first_ids) if first_ids else {}
+    listed = store.products_of_cves(conn, shown_ids) if shown_ids else {}
     first = [
         _first_entry(row, index, score, epss, cvss, places, does,
                      weaknesses, exploits, packages, listed, same_of)
         for index, _neg_epss, row, score, epss, cvss in shown_top
+    ]
+    # "next" entries: the same shape as the "first" entries, priority P2
+    next_entries = [
+        _first_entry(row, index, score, epss, cvss, places, does,
+                     weaknesses, exploits, packages, listed, same_of)
+        for index, _neg_epss, row, score, epss, cvss in shown_next
     ]
 
     # "dots": the others, bucketed by (priority, CVSS*10, cube root EPSS)
@@ -330,6 +365,8 @@ def compute_period(conn, period, *, places, does, plugins=None,
         "counts": counts,
         "first_total": first_total,
         "first": first,
+        "next_total": next_total,
+        "next": next_entries,
         "dots": dots,
     }
 
@@ -358,14 +395,20 @@ def build_overviews(conn, *, places, does, plugins=None, same_of=None,
 
 def usable_stored(answer):
     """Whether a stored overview answer can be served as it is. None is
-    not; nor is an answer stored before the product field existed (its
-    first entries carry no "product" key) or before the exploit field
-    existed (no "exploit" key). Those are computed again rather than
-    served. An answer without any first entry names nothing old, so it is
-    served."""
+    not; nor is an answer stored before the "next" keys existed (an
+    answer without the "next" key), even when it has no first entry; nor
+    is an answer stored before the product field existed (its first
+    entries carry no "product" key) or before the exploit field existed
+    (no "exploit" key). Those are computed again rather than served. An
+    answer with every key, and no first entry, names nothing old, so it
+    is served."""
     if answer is None:
         return False
-    first = answer.get("first") if isinstance(answer, dict) else None
+    if not isinstance(answer, dict):
+        return False  # nothing carries the keys: an answer from before them
+    if "next" not in answer:
+        return False
+    first = answer.get("first")
     if not isinstance(first, list) or not first:
         return True
     entry = first[0]

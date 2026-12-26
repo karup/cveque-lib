@@ -435,6 +435,13 @@ others, bucketed. The answer is computed once at the end of a refresh and
 stored in the snapshot; the year answer is under 500 KB and sent
 compressed.
 
+`next` is a second short list for a quiet week: the P2 CVEs CISA itself
+calls easy to automate with full control (automatable with total impact,
+said by CISA, never estimated), highest EPSS first, then id, at most 40
+(`next_total` gives the full number). Their entries are as in `first`,
+and those CVEs stay counted in `dots` too. A reader that does not know
+`next` can ignore it.
+
 `GET /api/v1/environment` carries `layouts` too: pictures of a typical
 setup (SaaS, app, office, by way) that arrange CVEs by kind or way. A
 layout only arranges, it never changes a priority. A new layout is data;

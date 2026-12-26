@@ -80,7 +80,7 @@ def test_get_overview_shape(data_dir):
     body = response.json()
     assert set(body) == {
         "period", "since", "total", "unscored", "counts",
-        "first_total", "first", "dots",
+        "first_total", "first", "next_total", "next", "dots",
     }
     assert body["period"] == "week"
     assert body["since"] == "2026-12-13"  # anchor 2026-12-20 minus 7
@@ -148,3 +148,65 @@ def test_overview_works_without_plugins(data_dir):
     client = TestClient(api.create_app(make_settings(data_dir)))
     response = client.get("/api/v1/overview")
     assert response.status_code == 200
+
+
+def test_overview_next_passes_through(tmp_path):
+    # a snapshot with one P2 CVE CISA calls automatable with total
+    # impact: the answer passes through the API, "next" and "next_total"
+    # and all
+    db = tmp_path / "threat-20261222T000000Z.db"
+    conn = store.connect_new(db)
+    store.insert_cves(conn, [{
+        "id": "CVE-2026-0001",
+        "feed_year": 2026,
+        "status": "ok",
+        "published": "2026-12-20T10:00:00Z",
+        "modified": "2026-12-21T10:00:00Z",
+        "vendor": "apache",
+        "product": "tomcat",
+        "description": "A flaw with a low EPSS.",
+        "metrics": json.dumps({
+            "cvssMetricV31": [{
+                "source": "nvd@nist.gov",
+                "type": "Primary",
+                "cvssData": {
+                    "version": "3.1",
+                    "vectorString": VECTOR,
+                    "baseScore": 9.8,
+                    "baseSeverity": "CRITICAL",
+                },
+            }],
+        }),
+        "kev_added": None,
+    }])
+    store.replace_epss(conn, [("CVE-2026-0001", 0.1, 0.1)])  # a P2
+    manifest = json.dumps({
+        "id": "cisa", "name": "CISA", "description": "",
+        "url": None, "licence": "", "version": 1,
+        "metrics": [
+            {"id": "automatable", "label": "Automatable", "type": "flag",
+             "help": "", "fact": "automatable"},
+            {"id": "impact", "label": "Impact", "type": "category",
+             "help": "", "fact": "impact"},
+        ],
+        "records": [],
+    })
+    store.set_source_row(conn, "cisa", manifest, 1, "ok",
+                         "2026-12-22T00:00:00Z", 0, None)
+    nums = store.register_source_metrics(
+        conn, "cisa", {"automatable": 1, "impact": "total"}
+    )
+    conn.executemany(
+        "INSERT INTO source_values (cve, metric, value) VALUES (?,?,?)",
+        [("CVE-2026-0001", nums["automatable"], 1),
+         ("CVE-2026-0001", nums["impact"], "total")],
+    )
+    places, does = overview.from_environment(environment.load_environment())
+    overview.build_overviews(conn, places=places, does=does)
+    conn.close()
+    (tmp_path / "current.txt").write_text(db.name, encoding="utf-8")
+    client = TestClient(api.create_app(make_settings(tmp_path)))
+    body = client.get("/api/v1/overview").json()
+    assert body["next_total"] == 1
+    assert [e["cve"] for e in body["next"]] == ["CVE-2026-0001"]
+    assert body["next"][0]["priority"] == "P2"
