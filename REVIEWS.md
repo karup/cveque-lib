@@ -3,6 +3,19 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: names from the text are whole words, 2026-12-26
+
+Found while the page's "Next up" was tried with real data: a CVE of Mitel MiCollab was listed as "Unifi".
+
+| Seat | Severity | Finding | Result |
+|---|---|---|---|
+| Product | High | Of 1,405 names read from a description since June 2026, 359 changed: nearly all came from inside another word ("crafted" gave "Craft" 148 times) | Fixed: whole words only, a plural s may follow |
+| Product | Low | "named" gave the BIND server for "a file named ..." | Fixed: the word is out of the list, BIND is found by its product |
+| Product | Low | A few right names are no longer found, for example "Linux" in "SELinux" | Accepted: "No product named" is honest, a wrong name is not |
+| Product | Low | "Movable Type" stood among the websites only by such an accident | Fixed: it is in the list by its own name |
+| Security | None | No new input, no new request; names stay text | Checked |
+| Code | None | Product and package names keep the old match: there a part of a word is often right ("postgresql", "openlitespeed") | Checked over all products of 2026 |
+
 ## Unreleased: "next" in the overview, 2026-12-26
 
 Maintainer review from the three seats, computed with a full snapshot (206 CVEs qualify in the week, 870 in the month, 7,516 in the year).

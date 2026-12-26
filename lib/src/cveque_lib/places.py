@@ -12,6 +12,24 @@ that they compile.
 import re
 
 
+def _whole_words(pattern, text, limit):
+    """The first match of a pattern in the first `limit` characters of a
+    sentence that starts and ends at a word, or None. A name inside a
+    longer word is another word: "crafted" is not Craft, "Unified" is not
+    Unifi. A plural s may follow ("routers")."""
+    for match in pattern.finditer(text[:limit]):
+        start, end = match.span()
+        if start and text[start - 1].isalnum() and text[start].isalnum():
+            continue
+        rest = text[end:end + 2]
+        if rest[:1].isalnum() and text[end - 1].isalnum() and not (
+            rest[0] == "s" and not rest[1:].isalnum()
+        ):
+            continue
+        return match.group(0)
+    return None
+
+
 class Places:
     """The compiled places data of one environment."""
 
@@ -66,7 +84,7 @@ class Places:
         the kinds, the packages against the jobs and the kinds, the
         product against the jobs, "lib" when there are packages, and
         finally the first 150 characters of the description against the
-        kinds. The description never makes something a library with a
+        kinds, whole words only. The description never makes something a library with a
         job: a kind is what the product is, not where someone put it.
         Null is an honest answer."""
         # the entities go first: a product there has the kind of its role
@@ -97,11 +115,10 @@ class Places:
             return "lib", package_list[0]
         # the description: a kind, never a job
         if isinstance(text, str) and text:
-            head = text[:150]
             for row_id, pattern in self._kinds:
-                match = pattern.search(head)
-                if match:
-                    return row_id, match.group(0)
+                hit = _whole_words(pattern, text, 150)
+                if hit:
+                    return row_id, hit
         return None, None
 
     def product_name(self, kev_vendor, kev_product, cve_vendor, cve_product):

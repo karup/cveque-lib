@@ -103,8 +103,33 @@ def test_description_is_a_kind_never_a_job():
     assert places.place("", [], "a log4j flaw") == (None, None)
     assert places.place("", [], "flaw in Tomcat today") == ("web", "Tomcat")
     # and only the first 150 characters are searched
-    assert places.place("", [], "x" * 149 + "tomcat") == (None, None)
-    assert places.place("", [], "x" * 100 + "tomcat") == ("web", "tomcat")
+    assert places.place("", [], "x" * 149 + " tomcat") == (None, None)
+    assert places.place("", [], "x" * 100 + " tomcat") == ("web", "tomcat")
+
+
+def test_description_counts_whole_words_only():
+    places = Places({"kinds": [
+        {"id": "net", "name": "N", "patterns": ["unifi|router|d-link"]},
+        {"id": "cms", "name": "C", "patterns": ["craft|roller"]},
+        {"id": "calls", "name": "P", "patterns": ["micollab"]},
+    ]}, [])
+
+    def named(text):
+        return places.place("", [], text)
+
+    # a name inside a longer word is another word
+    assert named("NuPoint Unified Messaging of Mitel MiCollab") == (
+        "calls", "MiCollab")
+    assert named("a crafted request to the controller") == (None, None)
+    # a longer word first does not hide the name behind it
+    assert named("a crafted request to Craft CMS") == ("cms", "Craft")
+    # signs and the ends of the text are ends of a word, a plural s too
+    assert named("Unifi") == ("net", "Unifi")
+    assert named("in unifi_os (D-Link)") == ("net", "unifi")
+    assert named("some routers, old") == ("net", "router")
+    assert named("a routersx") == (None, None)
+    # the product's own name still answers with a part of a word
+    assert places.place("unifios", [], "") == ("net", "unifi")
 
 
 def test_broken_pattern_is_skipped():

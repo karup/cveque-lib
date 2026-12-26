@@ -18,7 +18,7 @@
    "id": "network",
    "name": "Network",
    "patterns": [
-    "cisco (ios|catalyst|sd-wan|nx|identity services|small business|wireless)|routeros|mikrotik|juniper|arista|velocloud|versa concerto|gs1900|unifi|d-link|dd-wrt|tp-link|netgear|draytek|tenda|totolink|edimax|trendnet|extensible operating|isc bind|named|dns|net-snmp|router"
+    "cisco (ios|catalyst|sd-wan|nx|identity services|small business|wireless)|routeros|mikrotik|juniper|arista|velocloud|versa concerto|gs1900|unifi|d-link|dd-wrt|tp-link|netgear|draytek|tenda|totolink|edimax|trendnet|extensible operating|isc bind|dns|net-snmp|router"
    ]
   },
   {
@@ -116,7 +116,7 @@
    "id": "cms",
    "name": "Web apps and CMS",
    "patterns": [
-    "wordpress|drupal|joomla|joomlack|joomshaper|craft|typo3|kentico|liferay|experience manager|strapi|ghost|vbulletin|metinfo|balbooa|icagenda|page builder|wp media|modular ds|roller|elementor|contact form|forms? .*plugin|plugin for|cpanel|dotnetnuke|sharepoint|confluence|atlassian"
+    "wordpress|drupal|joomla|joomlack|joomshaper|craft|typo3|kentico|liferay|experience manager|strapi|ghost|vbulletin|metinfo|balbooa|icagenda|page builder|wp media|modular ds|roller|movable type|elementor|contact form|forms? .*plugin|plugin for|cpanel|dotnetnuke|sharepoint|confluence|atlassian"
    ]
   },
   {
@@ -172,7 +172,7 @@
    "id": "data",
    "name": "Database and queue",
    "patterns": [
-    "sql server|mongodb|mysql|postgres|redis|activemq|rabbitmq|kafka|elasticsearch|couchdb|solr|clickhouse|oracle database"
+    "sql server|mongodb|mysql|postgres(?:ql)?|redis|activemq|rabbitmq|kafka|elasticsearch|couchdb|solr|clickhouse|oracle database"
    ]
   },
   {

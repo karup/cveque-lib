@@ -517,6 +517,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A CVE without a named product took its name from inside longer words of its
+  description: "crafted" became "Craft", "modify" became "Dify", "controller"
+  became "Roller" and "Unified" became "Unifi". Only whole words count now, and
+  "named" in a sentence is no longer the BIND server.
+
 - A version in another numbering (a build such as `11305` against the version `11.3` it is a build of) is a maybe, never a wrong "no"; a build number is no update candidate for a version, a leading `build` or `version` word is removed, letter case no longer decides a comparison, and the version texts an answer gives out lose the CPE backslashes and a trailing separator.
 - The nearest update in the same version line is the one that repairs the most CVEs, also when a CVE names several exact versions.
 - One odd record no longer stops every later export: the import checks
