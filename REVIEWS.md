@@ -3,6 +3,16 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: the security header knows the three hosts of "Check repos", 2026-12-26
+
+Maintainer review from the three seats. Without this the page's new check would work on a static host and be refused here.
+
+| Seat | Severity | Finding | Result |
+|---|---|---|---|
+| Product | None | The page asks only after a press of its button, and says who sees what | Checked in the page's own proof of requests |
+| Security | Low | A script smuggled into the page could send something to these three hosts, where before it could reach none | Accepted: scripts come only from this server, and the header names exact hosts over https, no wildcard |
+| Code | None | One constant; the recorded answers of the API changed in this header only | Checked |
+
 ## Unreleased: the same update advice in every run, 2026-12-25
 
 Found by the page's comparison with new reference answers, fixed by the maintainer in the library, which owns the rule.

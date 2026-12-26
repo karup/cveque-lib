@@ -25,9 +25,12 @@ DEFAULT_ALLOWED_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 # not starting or ending with a dot or a hyphen.
 _HOST_NAME_RE = re.compile(r"^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$")
 
+# The other hosts the page may ask: only its "Check repos" does, after a press
+# of its button, straight from the browser. This server never asks them.
 CONTENT_SECURITY_POLICY = (
     "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; "
-    "img-src 'self' data:; connect-src 'self'; base-uri 'none'; "
+    "img-src 'self' data:; connect-src 'self' https://api.github.com "
+    "https://raw.githubusercontent.com https://api.osv.dev; base-uri 'none'; "
     "form-action 'none'; frame-ancestors 'none'"
 )
 

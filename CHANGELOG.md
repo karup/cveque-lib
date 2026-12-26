@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The security header lets the page ask `api.github.com`,
+  `raw.githubusercontent.com` and `api.osv.dev`: its "Check repos" asks them
+  from the browser after a press of its button. This server never asks them
+  for it, and every other host stays refused.
 - Task 68: the fact "an exploit is public". A CVE's `facts` gain
   `exploit`: true when CISA's SSVC assessment says the exploitation is
   `poc` or `active`, or when an NVD reference is tagged `Exploit`, else
