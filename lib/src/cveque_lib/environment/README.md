@@ -166,6 +166,12 @@ wildcards. The checker refuses a name that is not one exact `vendor:product`
 id, an id used twice, a product in two `same` groups or a `see` that points
 at itself or at another `see`.
 
+Join two names only when they are one product with one way of counting its
+versions: the myPRO Manager is not myPRO, and Kerberos under `mit:kerberos`
+writes `5-1.16` where `mit:kerberos_5` writes `1.16`. A group whose product
+names really differ also has to be named in `lib/tests/test_joined.py`, so
+somebody has looked at it.
+
 The lookup widens a system's products by their group before it judges
 anything; the 40-product limit still counts the products asked for. The
 exported environment file carries `joined` with the `cves` of each group, so

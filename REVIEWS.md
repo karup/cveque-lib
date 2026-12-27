@@ -3,6 +3,32 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: the second names of a product, 2026-12-27
+
+A review of the page typed "VLC 3.0.18" and saw no CVE. NVD keeps an old name, `videolan:vlc`, beside `videolan:vlc_media_player`, and the
+search gave the old one first. 240 common product names were then tried.
+
+| Seat | Severity | Finding | Result |
+|---|---|---|---|
+| Product | High | Known products answered with nothing or little: VLC 0 of 10 affected, VirtualBox 7.0.10 0 of 23, Roundcube 1.6.5 0 of 62, MySQL 8.4.0 65 of 250 | Fixed: 513 groups of names instead of 129. Most pairs come from `reported_names.json`, learned from CVEs that carry both names |
+| Product | High | A wrong pair would show somebody the CVEs of another product | Each group whose product names really differ was read by hand and is written out in the test; myPRO Manager, FortiClient for one system, Dynamics 365 and others were left out |
+| Product | Medium | `mit:kerberos` writes `5-1.16`, `mit:kerberos_5` writes `1.16` | A near relative (`see`), which can only say "check by hand" |
+| Security | None | Public names in a data file; the check refuses anything that is not one plain id | Checked, it refused one name with two colons |
+| Code | Low | A lookup judges more rows | 240 searches take 8 seconds over the full snapshot, as before |
+
+## Unreleased: old records without versions, 2026-12-27
+
+The same review saw CVE-2004-0399 ("Exim before 4") as P1 for Exim 4.98. The record names the product and no version at all, which was read as
+"every version".
+
+| Seat | Severity | Finding | Result |
+|---|---|---|---|
+| Product | High | 8,710 pairs of an old CVE and a product claimed every version | Fixed: a CVE id below 2018 gives "check by hand". Compared over the full snapshot: 8,709 became so, none was lost, no pair from 2018 on changed |
+| Product | Medium | An attacked CVE could look less urgent | It keeps its priority, and "check by hand" with an attack leads the headline of the page |
+| Product | Low | 2018 is our choice, NVD names no such year | Said so in the code: from about then on half of the CVEs carry a range |
+| Security | None | No new input, no new request | Checked |
+| Code | Low | An old snapshot would keep the old rows | Schema version 8, so every year is imported once more; tested |
+
 ## Unreleased: versions with a patch, "9.7p1" and "2.4.7-p3", 2026-12-27
 
 Found while a review of the page was checked: `9.7p1`, as OpenSSH writes its versions, could not be compared with `9.6`, so flaws repaired

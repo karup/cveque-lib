@@ -1,808 +1,515 @@
-{
- "version": 1,
- "joined": [
-  {
-   "id": "sudo_project:sudo",
-   "same": [
-    "todd_miller:sudo",
-    "sudo:sudo"
-   ]
-  },
-  {
-   "id": "haxx:curl",
-   "same": [
-    "haxx:libcurl"
-   ]
-  },
-  {
-   "id": "oracle:jre",
-   "same": [
-    "sun:jre"
-   ]
-  },
-  {
-   "id": "oracle:jdk",
-   "same": [
-    "sun:jdk"
-   ]
-  },
-  {
-   "id": "oracle:openjdk",
-   "same": [
-    "sun:openjdk"
-   ]
-  },
-  {
-   "id": "oracle:solaris",
-   "same": [
-    "sun:solaris"
-   ]
-  },
-  {
-   "id": "oracle:weblogic_server",
-   "same": [
-    "bea:weblogic_server",
-    "bea_systems:weblogic_server"
-   ]
-  },
-  {
-   "id": "synacor:zimbra_collaboration_suite",
-   "same": [
-    "zimbra:zimbra_collaboration_suite",
-    "synocor:zimbra_collaboration_suite",
-    "zimbra:collaboration"
-   ]
-  },
-  {
-   "id": "adobe:commerce",
-   "same": [
-    "adobe:magento",
-    "adobe:magento_open_source",
-    "magento:magento",
-    "magentocommerce:magento",
-    "magentocommerc:magento"
-   ]
-  },
-  {
-   "id": "adobe:coldfusion",
-   "same": [
-    "macromedia:coldfusion",
-    "allaire:coldfusion"
-   ]
-  },
-  {
-   "id": "adobe:flash_player",
-   "same": [
-    "macromedia:flash_player"
-   ]
-  },
-  {
-   "id": "trendmicro:officescan",
-   "same": [
-    "trend_micro:officescan"
-   ]
-  },
-  {
-   "id": "php:php",
-   "same": [
-    "php_group:php"
-   ]
-  },
-  {
-   "id": "exim:exim",
-   "same": [
-    "university_of_cambridge:exim"
-   ]
-  },
-  {
-   "id": "solarwinds:web_help_desk",
-   "same": [
-    "webhelpdesk:web_help_desk"
-   ]
-  },
-  {
-   "id": "n-able:n-central",
-   "same": [
-    "solarwinds:n-central"
-   ]
-  },
-  {
-   "id": "solarwinds:serv-u",
-   "same": [
-    "cat_soft:serv-u",
-    "rhinosoft:serv-u"
-   ]
-  },
-  {
-   "id": "beyondtrust:remote_support",
-   "same": [
-    "bomgar:remote_support"
-   ]
-  },
-  {
-   "id": "dnnsoftware:dotnetnuke",
-   "same": [
-    "dotnetnuke:dotnetnuke"
-   ]
-  },
-  {
-   "id": "sysaid:sysaid",
-   "same": [
-    "ilient:sysaid"
-   ]
-  },
-  {
-   "id": "veritas:backup_exec",
-   "same": [
-    "symantec_veritas:backup_exec",
-    "symantec:backup_exec"
-   ]
-  },
-  {
-   "id": "rejetto:http_file_server",
-   "same": [
-    "hfs:http_file_server"
-   ]
-  },
-  {
-   "id": "nodejs:node.js",
-   "same": [
-    "joyent:node.js"
-   ]
-  },
-  {
-   "id": "vbulletin:vbulletin",
-   "same": [
-    "jelsoft:vbulletin"
-   ]
-  },
-  {
-   "id": "elastic:elasticsearch",
-   "same": [
-    "elasticsearch:elasticsearch"
-   ]
-  },
-  {
-   "id": "elastic:kibana",
-   "same": [
-    "elasticsearch:kibana"
-   ]
-  },
-  {
-   "id": "vercel:next.js",
-   "same": [
-    "zeit:next.js"
-   ]
-  },
-  {
-   "id": "progress:whatsup_gold",
-   "same": [
-    "ipswitch:whatsup_gold"
-   ]
-  },
-  {
-   "id": "sangoma:freepbx",
-   "same": [
-    "freepbx:freepbx",
-    "coalescent_systems:freepbx"
-   ]
-  },
-  {
-   "id": "progress:loadmaster",
-   "same": [
-    "kemptechnologies:loadmaster"
-   ]
-  },
-  {
-   "id": "progress:moveit_transfer",
-   "same": [
-    "ipswitch:moveit_transfer",
-    "progess:moveit_transfer"
-   ]
-  },
-  {
-   "id": "progress:ws_ftp_server",
-   "same": [
-    "ipswitch:ws_ftp_server"
-   ]
-  },
-  {
-   "id": "fortra:goanywhere_managed_file_transfer",
-   "same": [
-    "helpsystems:goanywhere_managed_file_transfer"
-   ]
-  },
-  {
-   "id": "polkit_project:polkit",
-   "same": [
-    "freedesktop:polkit"
-   ]
-  },
-  {
-   "id": "glpi-project:glpi",
-   "same": [
-    "teclib-edition:glpi"
-   ]
-  },
-  {
-   "id": "cacti:cacti",
-   "same": [
-    "the_cacti_group:cacti"
-   ]
-  },
-  {
-   "id": "artifex:ghostscript",
-   "same": [
-    "ghostscript:ghostscript",
-    "aladdin_enterprises:ghostscript"
-   ]
-  },
-  {
-   "id": "freedesktop:poppler",
-   "same": [
-    "poppler:poppler"
-   ]
-  },
-  {
-   "id": "xpdfreader:xpdf",
-   "same": [
-    "xpdf:xpdf",
-    "foolabs:xpdf",
-    "xpdf_project:xpdf",
-    "glyphandcog:xpdf"
-   ]
-  },
-  {
-   "id": "torproject:tor",
-   "same": [
-    "tor:tor",
-    "tor_project:tor"
-   ]
-  },
-  {
-   "id": "ruby-lang:ruby",
-   "same": [
-    "yukihiro_matsumoto:ruby"
-   ]
-  },
-  {
-   "id": "vmware:spring_framework",
-   "same": [
-    "pivotal_software:spring_framework",
-    "springsource:spring_framework"
-   ]
-  },
-  {
-   "id": "traefik:traefik",
-   "same": [
-    "containous:traefik"
-   ]
-  },
-  {
-   "id": "git-scm:git",
-   "same": [
-    "git:git",
-    "git_project:git"
-   ]
-  },
-  {
-   "id": "puppet:puppet",
-   "same": [
-    "puppetlabs:puppet",
-    "reductivelabs:puppet"
-   ]
-  },
-  {
-   "id": "puppet:puppet_enterprise",
-   "same": [
-    "puppetlabs:puppet_enterprise"
-   ]
-  },
-  {
-   "id": "redis:redis",
-   "same": [
-    "redislabs:redis"
-   ]
-  },
-  {
-   "id": "eclipse:jetty",
-   "same": [
-    "mortbay:jetty",
-    "mortbay_jetty:jetty",
-    "jetty:jetty"
-   ]
-  },
-  {
-   "id": "pulsesecure:pulse_connect_secure",
-   "same": [
-    "juniper:pulse_connect_secure"
-   ]
-  },
-  {
-   "id": "argoproj:argo_cd",
-   "same": [
-    "linuxfoundation:argo-cd"
-   ]
-  },
-  {
-   "id": "gogs:gogs",
-   "same": [
-    "gogits:gogs"
-   ]
-  },
-  {
-   "id": "proftpd:proftpd",
-   "same": [
-    "proftpd_project:proftpd"
-   ]
-  },
-  {
-   "id": "igniterealtime:openfire",
-   "same": [
-    "ignite_realtime:openfire"
-   ]
-  },
-  {
-   "id": "openidentityplatform:openam",
-   "same": [
-    "forgerock:openam"
-   ]
-  },
-  {
-   "id": "f5:nginx",
-   "same": [
-    "nginx:nginx",
-    "f5:nginx_open_source"
-   ]
-  },
-  {
-   "id": "mdaemon:mdaemon",
-   "same": [
-    "alt-n:mdaemon",
-    "altn:mdaemon"
-   ]
-  },
-  {
-   "id": "notepad-plus-plus:notepad++",
-   "same": [
-    "notepad++:notepad++",
-    "don_ho:notepad++"
-   ]
-  },
-  {
-   "id": "varnish_cache_project:varnish_cache",
-   "same": [
-    "varnish-software:varnish_cache",
-    "varnish-cache:varnish_cache"
-   ]
-  },
-  {
-   "id": "7-zip:7-zip",
-   "same": [
-    "igor_pavlov:7-zip"
-   ]
-  },
-  {
-   "id": "osgeo:geoserver",
-   "same": [
-    "geoserver:geoserver"
-   ]
-  },
-  {
-   "id": "caddyserver:caddy",
-   "same": [
-    "caddy_project:caddy"
-   ]
-  },
-  {
-   "id": "cisco:nx-os",
-   "same": [
-    "cisco:nx_os"
-   ]
-  },
-  {
-   "id": "opensuse:leap",
-   "same": [
-    "opensuse_project:leap",
-    "novell:leap"
-   ]
-  },
-  {
-   "id": "opensuse:opensuse",
-   "same": [
-    "opensuse_project:opensuse",
-    "suse:opensuse"
-   ]
-  },
-  {
-   "id": "canonical:ubuntu_linux",
-   "same": [
-    "ubuntu:ubuntu_linux"
-   ]
-  },
-  {
-   "id": "webkitgtk:webkitgtk+",
-   "same": [
-    "webkit:webkitgtk+"
-   ]
-  },
-  {
-   "id": "mozilla:firefox_esr",
-   "see": [
-    "mozilla:firefox"
-   ]
-  },
-  {
-   "id": "mozilla:thunderbird_esr",
-   "see": [
-    "mozilla:thunderbird"
-   ]
-  },
-  {
-   "id": "dlink:dcm-604_firmware",
-   "same": [
-    "d-link:dcm-604_firmware"
-   ]
-  },
-  {
-   "id": "dlink:dcm-704_firmware",
-   "same": [
-    "d-link:dcm-704_firmware"
-   ]
-  },
-  {
-   "id": "dlink:dcs-2102_firmware",
-   "same": [
-    "d-link:dcs-2102_firmware"
-   ]
-  },
-  {
-   "id": "dlink:dcs-2121_firmware",
-   "same": [
-    "d-link:dcs-2121_firmware"
-   ]
-  },
-  {
-   "id": "dlink:dcs-5000l_firmware",
-   "same": [
-    "d-link:dcs-5000l_firmware"
-   ]
-  },
-  {
-   "id": "dlink:dcs-5222l_firmware",
-   "same": [
-    "d-link:dcs-5222l_firmware"
-   ]
-  },
-  {
-   "id": "dlink:dcs-825l_firmware",
-   "same": [
-    "d-link:dcs-825l_firmware"
-   ]
-  },
-  {
-   "id": "dlink:di-524_firmware",
-   "same": [
-    "d-link:di-524_firmware"
-   ]
-  },
-  {
-   "id": "dlink:dir-600l_firmware",
-   "same": [
-    "d-link:dir-600l_firmware"
-   ]
-  },
-  {
-   "id": "dlink:dir-600m_firmware",
-   "same": [
-    "d-link:dir-600m_firmware"
-   ]
-  },
-  {
-   "id": "dlink:dir-605l_firmware",
-   "same": [
-    "d-link:dir-605l_firmware"
-   ]
-  },
-  {
-   "id": "dlink:dir-615_firmware",
-   "same": [
-    "d-link:dir-615_firmware"
-   ]
-  },
-  {
-   "id": "dlink:dir-615_t1_firmware",
-   "same": [
-    "d-link:dir-615_t1_firmware"
-   ]
-  },
-  {
-   "id": "dlink:dir-619l_firmware",
-   "same": [
-    "d-link:dir-619l_firmware"
-   ]
-  },
-  {
-   "id": "dlink:dir-620_firmware",
-   "same": [
-    "d-link:dir-620_firmware"
-   ]
-  },
-  {
-   "id": "dlink:dir-655_firmware",
-   "same": [
-    "d-link:dir-655_firmware"
-   ]
-  },
-  {
-   "id": "dlink:dir-816_a2_firmware",
-   "same": [
-    "d-link:dir-816_a2_firmware"
-   ]
-  },
-  {
-   "id": "dlink:dir-818l(w)_firmware",
-   "same": [
-    "d-link:dir-818l(w)_firmware"
-   ]
-  },
-  {
-   "id": "dlink:dir-818lw_firmware",
-   "same": [
-    "d-link:dir-818lw_firmware"
-   ]
-  },
-  {
-   "id": "dlink:dir-822_firmware",
-   "same": [
-    "d-link:dir-822_firmware"
-   ]
-  },
-  {
-   "id": "dlink:dir-823_firmware",
-   "same": [
-    "d-link:dir-823_firmware"
-   ]
-  },
-  {
-   "id": "dlink:dir-823g_firmware",
-   "same": [
-    "d-link:dir-823g_firmware"
-   ]
-  },
-  {
-   "id": "dlink:dir-846_firmware",
-   "same": [
-    "d-link:dir-846_firmware"
-   ]
-  },
-  {
-   "id": "dlink:dir-850l_firmare",
-   "same": [
-    "d-link:dir-850l_firmare"
-   ]
-  },
-  {
-   "id": "dlink:dir-860l_firmware",
-   "same": [
-    "d-link:dir-860l_firmware"
-   ]
-  },
-  {
-   "id": "dlink:dir-866l_firmware",
-   "same": [
-    "d-link:dir-866l_firmware"
-   ]
-  },
-  {
-   "id": "dlink:dir-867_firmware",
-   "same": [
-    "d-link:dir-867_firmware"
-   ]
-  },
-  {
-   "id": "dlink:dir-868l_firmware",
-   "same": [
-    "d-link:dir-868l_firmware"
-   ]
-  },
-  {
-   "id": "dlink:dir-878_firmware",
-   "same": [
-    "d-link:dir-878_firmware"
-   ]
-  },
-  {
-   "id": "dlink:dir-880l_firmware",
-   "same": [
-    "d-link:dir-880l_firmware"
-   ]
-  },
-  {
-   "id": "dlink:dir-882_firmware",
-   "same": [
-    "d-link:dir-882_firmware"
-   ]
-  },
-  {
-   "id": "dlink:dir-885l_firmware",
-   "same": [
-    "d-link:dir-885l_firmware"
-   ]
-  },
-  {
-   "id": "dlink:dir-890l_firmware",
-   "same": [
-    "d-link:dir-890l_firmware"
-   ]
-  },
-  {
-   "id": "dlink:dir-895l_firmware",
-   "same": [
-    "d-link:dir-895l_firmware"
-   ]
-  },
-  {
-   "id": "dlink:dnr-326_firmware",
-   "same": [
-    "d-link:dnr-326_firmware"
-   ]
-  },
-  {
-   "id": "dlink:dns-320l_firmware",
-   "same": [
-    "d-link:dns-320l_firmware"
-   ]
-  },
-  {
-   "id": "dlink:dns-320lw_firmware",
-   "same": [
-    "d-link:dns-320lw_firmware"
-   ]
-  },
-  {
-   "id": "dlink:dns-322l_firmware",
-   "same": [
-    "d-link:dns-322l_firmware"
-   ]
-  },
-  {
-   "id": "dlink:dns-325_firmware",
-   "same": [
-    "d-link:dns-325_firmware"
-   ]
-  },
-  {
-   "id": "dlink:dns-327l_firmware",
-   "same": [
-    "d-link:dns-327l_firmware"
-   ]
-  },
-  {
-   "id": "dlink:dns-345_firmware",
-   "same": [
-    "d-link:dns-345_firmware"
-   ]
-  },
-  {
-   "id": "dlink:dsl-2640b_firmware",
-   "same": [
-    "d-link:dsl-2640b_firmware"
-   ]
-  },
-  {
-   "id": "dlink:dsl-2640u_firmware",
-   "same": [
-    "d-link:dsl-2640u_firmware"
-   ]
-  },
-  {
-   "id": "dlink:dsl-3782_firmware",
-   "same": [
-    "d-link:dsl-3782_firmware"
-   ]
-  },
-  {
-   "id": "dlink:dwr-116_firmware",
-   "same": [
-    "d-link:dwr-116_firmware"
-   ]
-  },
-  {
-   "id": "tenda:a301_firmware",
-   "same": [
-    "tendacn:a301_firmware"
-   ]
-  },
-  {
-   "id": "tenda:ac10_firmware",
-   "same": [
-    "tendacn:ac10_firmware"
-   ]
-  },
-  {
-   "id": "tenda:ac10u_firmware",
-   "same": [
-    "tendacn:ac10u_firmware"
-   ]
-  },
-  {
-   "id": "tenda:ac15_firmware",
-   "same": [
-    "tendacn:ac15_firmware"
-   ]
-  },
-  {
-   "id": "tenda:ac18_firmware",
-   "same": [
-    "tendacn:ac18_firmware"
-   ]
-  },
-  {
-   "id": "tenda:ac6_firmware",
-   "same": [
-    "tendacn:ac6_firmware"
-   ]
-  },
-  {
-   "id": "tenda:ac7_firmware",
-   "same": [
-    "tendacn:ac7_firmware"
-   ]
-  },
-  {
-   "id": "tenda:ac9_firmware",
-   "same": [
-    "tendacn:ac9_firmware"
-   ]
-  },
-  {
-   "id": "tenda:cp3_firmware",
-   "same": [
-    "tendacn:cp3_firmware"
-   ]
-  },
-  {
-   "id": "tenda:f1202_firmware",
-   "same": [
-    "tendacn:f1202_firmware"
-   ]
-  },
-  {
-   "id": "tenda:fh1201_firmware",
-   "same": [
-    "tendacn:fh1201_firmware"
-   ]
-  },
-  {
-   "id": "tenda:fh1202_firmware",
-   "same": [
-    "tendacn:fh1202_firmware"
-   ]
-  },
-  {
-   "id": "tenda:g1_firmware",
-   "same": [
-    "tendacn:g1_firmware"
-   ]
-  },
-  {
-   "id": "tenda:g3_firmware",
-   "same": [
-    "tendacn:g3_firmware"
-   ]
-  },
-  {
-   "id": "tenda:i29_firmware",
-   "same": [
-    "tendacn:i29_firmware"
-   ]
-  },
-  {
-   "id": "tenda:n301_firmware",
-   "same": [
-    "tendacn:n301_firmware"
-   ]
-  }
- ]
-}
+{"version": 1, "joined": [
+  {"id": "sudo_project:sudo", "same": ["todd_miller:sudo", "sudo:sudo"]},
+  {"id": "haxx:curl", "same": ["haxx:libcurl", "curl:curl", "daniel_stenberg:curl", "curl_project:curl", "curl:libcurl", "libcurl:libcurl"]},
+  {"id": "oracle:jre", "same": ["sun:jre"]},
+  {"id": "oracle:jdk", "same": ["sun:jdk"]},
+  {"id": "oracle:openjdk", "same": ["sun:openjdk"]},
+  {"id": "oracle:solaris", "same": ["sun:solaris"]},
+  {"id": "oracle:weblogic_server", "same": ["bea:weblogic_server", "bea_systems:weblogic_server"]},
+  {"id": "synacor:zimbra_collaboration_suite", "same": ["zimbra:zimbra_collaboration_suite", "synocor:zimbra_collaboration_suite", "zimbra:collaboration"]},
+  {"id": "adobe:commerce", "same": ["adobe:magento", "adobe:magento_open_source", "magento:magento", "magentocommerce:magento", "magentocommerc:magento", "adobe:magento_commerce"]},
+  {"id": "adobe:coldfusion", "same": ["macromedia:coldfusion", "allaire:coldfusion"]},
+  {"id": "adobe:flash_player", "same": ["macromedia:flash_player", "adobe:flash"]},
+  {"id": "trendmicro:officescan", "same": ["trend_micro:officescan"]},
+  {"id": "php:php", "same": ["php_group:php"]},
+  {"id": "exim:exim", "same": ["university_of_cambridge:exim"]},
+  {"id": "solarwinds:web_help_desk", "same": ["webhelpdesk:web_help_desk"]},
+  {"id": "n-able:n-central", "same": ["solarwinds:n-central"]},
+  {"id": "solarwinds:serv-u", "same": ["cat_soft:serv-u", "rhinosoft:serv-u"]},
+  {"id": "beyondtrust:remote_support", "same": ["bomgar:remote_support"]},
+  {"id": "dnnsoftware:dotnetnuke", "same": ["dotnetnuke:dotnetnuke"]},
+  {"id": "sysaid:sysaid", "same": ["ilient:sysaid"]},
+  {"id": "veritas:backup_exec", "same": ["symantec_veritas:backup_exec", "symantec:backup_exec"]},
+  {"id": "rejetto:http_file_server", "same": ["hfs:http_file_server"]},
+  {"id": "nodejs:node.js", "same": ["joyent:node.js", "nodejs:nodejs"]},
+  {"id": "vbulletin:vbulletin", "same": ["jelsoft:vbulletin"]},
+  {"id": "elastic:elasticsearch", "same": ["elasticsearch:elasticsearch"]},
+  {"id": "elastic:kibana", "same": ["elasticsearch:kibana"]},
+  {"id": "vercel:next.js", "same": ["zeit:next.js"]},
+  {"id": "progress:whatsup_gold", "same": ["ipswitch:whatsup_gold"]},
+  {"id": "sangoma:freepbx", "same": ["freepbx:freepbx", "coalescent_systems:freepbx"]},
+  {"id": "progress:loadmaster", "same": ["kemptechnologies:loadmaster"]},
+  {"id": "progress:moveit_transfer", "same": ["ipswitch:moveit_transfer", "progess:moveit_transfer"]},
+  {"id": "progress:ws_ftp_server", "same": ["ipswitch:ws_ftp_server", "progress_software:ws_ftp_server"]},
+  {"id": "fortra:goanywhere_managed_file_transfer", "same": ["helpsystems:goanywhere_managed_file_transfer"]},
+  {"id": "polkit_project:polkit", "same": ["freedesktop:polkit"]},
+  {"id": "glpi-project:glpi", "same": ["teclib-edition:glpi"]},
+  {"id": "cacti:cacti", "same": ["the_cacti_group:cacti"]},
+  {"id": "artifex:ghostscript", "same": ["ghostscript:ghostscript", "aladdin_enterprises:ghostscript", "artifex_software:ghostscript", "artifex_software_inc.:ghostscript"]},
+  {"id": "freedesktop:poppler", "same": ["poppler:poppler"]},
+  {"id": "xpdfreader:xpdf", "same": ["xpdf:xpdf", "foolabs:xpdf", "xpdf_project:xpdf", "glyphandcog:xpdf"]},
+  {"id": "torproject:tor", "same": ["tor:tor", "tor_project:tor"]},
+  {"id": "ruby-lang:ruby", "same": ["yukihiro_matsumoto:ruby", "ruby_lang:ruby"]},
+  {"id": "vmware:spring_framework", "same": ["pivotal_software:spring_framework", "springsource:spring_framework"]},
+  {"id": "traefik:traefik", "same": ["containous:traefik"]},
+  {"id": "git-scm:git", "same": ["git:git", "git_project:git"]},
+  {"id": "puppet:puppet", "same": ["puppetlabs:puppet", "reductivelabs:puppet"]},
+  {"id": "puppet:puppet_enterprise", "same": ["puppetlabs:puppet_enterprise"]},
+  {"id": "redis:redis", "same": ["redislabs:redis"]},
+  {"id": "eclipse:jetty", "same": ["mortbay:jetty", "mortbay_jetty:jetty", "jetty:jetty"]},
+  {"id": "pulsesecure:pulse_connect_secure", "same": ["juniper:pulse_connect_secure"]},
+  {"id": "argoproj:argo_cd", "same": ["linuxfoundation:argo-cd"]},
+  {"id": "gogs:gogs", "same": ["gogits:gogs"]},
+  {"id": "proftpd:proftpd", "same": ["proftpd_project:proftpd"]},
+  {"id": "igniterealtime:openfire", "same": ["ignite_realtime:openfire"]},
+  {"id": "openidentityplatform:openam", "same": ["forgerock:openam"]},
+  {"id": "f5:nginx", "same": ["nginx:nginx", "f5:nginx_open_source"]},
+  {"id": "mdaemon:mdaemon", "same": ["alt-n:mdaemon", "altn:mdaemon"]},
+  {"id": "notepad-plus-plus:notepad++", "same": ["notepad++:notepad++", "don_ho:notepad++"]},
+  {"id": "varnish_cache_project:varnish_cache", "same": ["varnish-software:varnish_cache", "varnish-cache:varnish_cache", "varnish-cache:varnish", "varnish.projects.linpro:varnish", "varnish_software:varnish_cache"]},
+  {"id": "7-zip:7-zip", "same": ["igor_pavlov:7-zip", "7-zip:7zip"]},
+  {"id": "osgeo:geoserver", "same": ["geoserver:geoserver"]},
+  {"id": "caddyserver:caddy", "same": ["caddy_project:caddy"]},
+  {"id": "cisco:nx-os", "same": ["cisco:nx_os"]},
+  {"id": "opensuse:leap", "same": ["opensuse_project:leap", "novell:leap"]},
+  {"id": "opensuse:opensuse", "same": ["opensuse_project:opensuse", "suse:opensuse"]},
+  {"id": "canonical:ubuntu_linux", "same": ["ubuntu:ubuntu_linux"]},
+  {"id": "webkitgtk:webkitgtk+", "same": ["webkit:webkitgtk+", "webkitgtk:webkitgtk", "the_webkitgtk_team:webkitgtk"]},
+  {"id": "mozilla:firefox_esr", "see": ["mozilla:firefox"]},
+  {"id": "mozilla:thunderbird_esr", "see": ["mozilla:thunderbird"]},
+  {"id": "dlink:dcm-604_firmware", "same": ["d-link:dcm-604_firmware"]},
+  {"id": "dlink:dcm-704_firmware", "same": ["d-link:dcm-704_firmware"]},
+  {"id": "dlink:dcs-2102_firmware", "same": ["d-link:dcs-2102_firmware"]},
+  {"id": "dlink:dcs-2121_firmware", "same": ["d-link:dcs-2121_firmware"]},
+  {"id": "dlink:dcs-5000l_firmware", "same": ["d-link:dcs-5000l_firmware"]},
+  {"id": "dlink:dcs-5222l_firmware", "same": ["d-link:dcs-5222l_firmware"]},
+  {"id": "dlink:dcs-825l_firmware", "same": ["d-link:dcs-825l_firmware"]},
+  {"id": "dlink:di-524_firmware", "same": ["d-link:di-524_firmware"]},
+  {"id": "dlink:dir-600l_firmware", "same": ["d-link:dir-600l_firmware"]},
+  {"id": "dlink:dir-600m_firmware", "same": ["d-link:dir-600m_firmware"]},
+  {"id": "dlink:dir-605l_firmware", "same": ["d-link:dir-605l_firmware"]},
+  {"id": "dlink:dir-615_firmware", "same": ["d-link:dir-615_firmware"]},
+  {"id": "dlink:dir-615_t1_firmware", "same": ["d-link:dir-615_t1_firmware"]},
+  {"id": "dlink:dir-619l_firmware", "same": ["d-link:dir-619l_firmware"]},
+  {"id": "dlink:dir-620_firmware", "same": ["d-link:dir-620_firmware"]},
+  {"id": "dlink:dir-655_firmware", "same": ["d-link:dir-655_firmware"]},
+  {"id": "dlink:dir-816_a2_firmware", "same": ["d-link:dir-816_a2_firmware"]},
+  {"id": "dlink:dir-818l(w)_firmware", "same": ["d-link:dir-818l(w)_firmware"]},
+  {"id": "dlink:dir-818lw_firmware", "same": ["d-link:dir-818lw_firmware"]},
+  {"id": "dlink:dir-822_firmware", "same": ["d-link:dir-822_firmware"]},
+  {"id": "dlink:dir-823_firmware", "same": ["d-link:dir-823_firmware"]},
+  {"id": "dlink:dir-823g_firmware", "same": ["d-link:dir-823g_firmware"]},
+  {"id": "dlink:dir-846_firmware", "same": ["d-link:dir-846_firmware"]},
+  {"id": "dlink:dir-850l_firmare", "same": ["d-link:dir-850l_firmare"]},
+  {"id": "dlink:dir-860l_firmware", "same": ["d-link:dir-860l_firmware"]},
+  {"id": "dlink:dir-866l_firmware", "same": ["d-link:dir-866l_firmware"]},
+  {"id": "dlink:dir-867_firmware", "same": ["d-link:dir-867_firmware"]},
+  {"id": "dlink:dir-868l_firmware", "same": ["d-link:dir-868l_firmware"]},
+  {"id": "dlink:dir-878_firmware", "same": ["d-link:dir-878_firmware"]},
+  {"id": "dlink:dir-880l_firmware", "same": ["d-link:dir-880l_firmware"]},
+  {"id": "dlink:dir-882_firmware", "same": ["d-link:dir-882_firmware"]},
+  {"id": "dlink:dir-885l_firmware", "same": ["d-link:dir-885l_firmware"]},
+  {"id": "dlink:dir-890l_firmware", "same": ["d-link:dir-890l_firmware"]},
+  {"id": "dlink:dir-895l_firmware", "same": ["d-link:dir-895l_firmware"]},
+  {"id": "dlink:dnr-326_firmware", "same": ["d-link:dnr-326_firmware"]},
+  {"id": "dlink:dns-320l_firmware", "same": ["d-link:dns-320l_firmware"]},
+  {"id": "dlink:dns-320lw_firmware", "same": ["d-link:dns-320lw_firmware"]},
+  {"id": "dlink:dns-322l_firmware", "same": ["d-link:dns-322l_firmware"]},
+  {"id": "dlink:dns-325_firmware", "same": ["d-link:dns-325_firmware"]},
+  {"id": "dlink:dns-327l_firmware", "same": ["d-link:dns-327l_firmware"]},
+  {"id": "dlink:dns-345_firmware", "same": ["d-link:dns-345_firmware"]},
+  {"id": "dlink:dsl-2640b_firmware", "same": ["d-link:dsl-2640b_firmware"]},
+  {"id": "dlink:dsl-2640u_firmware", "same": ["d-link:dsl-2640u_firmware"]},
+  {"id": "dlink:dsl-3782_firmware", "same": ["d-link:dsl-3782_firmware"]},
+  {"id": "dlink:dwr-116_firmware", "same": ["d-link:dwr-116_firmware"]},
+  {"id": "tenda:a301_firmware", "same": ["tendacn:a301_firmware"]},
+  {"id": "tenda:ac10_firmware", "same": ["tendacn:ac10_firmware"]},
+  {"id": "tenda:ac10u_firmware", "same": ["tendacn:ac10u_firmware"]},
+  {"id": "tenda:ac15_firmware", "same": ["tendacn:ac15_firmware"]},
+  {"id": "tenda:ac18_firmware", "same": ["tendacn:ac18_firmware"]},
+  {"id": "tenda:ac6_firmware", "same": ["tendacn:ac6_firmware"]},
+  {"id": "tenda:ac7_firmware", "same": ["tendacn:ac7_firmware"]},
+  {"id": "tenda:ac9_firmware", "same": ["tendacn:ac9_firmware"]},
+  {"id": "tenda:cp3_firmware", "same": ["tendacn:cp3_firmware"]},
+  {"id": "tenda:f1202_firmware", "same": ["tendacn:f1202_firmware"]},
+  {"id": "tenda:fh1201_firmware", "same": ["tendacn:fh1201_firmware"]},
+  {"id": "tenda:fh1202_firmware", "same": ["tendacn:fh1202_firmware"]},
+  {"id": "tenda:g1_firmware", "same": ["tendacn:g1_firmware"]},
+  {"id": "tenda:g3_firmware", "same": ["tendacn:g3_firmware"]},
+  {"id": "tenda:i29_firmware", "same": ["tendacn:i29_firmware"]},
+  {"id": "tenda:n301_firmware", "same": ["tendacn:n301_firmware"]},
+  {"id": "acquia:mautic", "same": ["mautic:mautic"]},
+  {"id": "admerc:event_management_system", "same": ["itsourcecode:event_management_system"]},
+  {"id": "admerc:online_cake_ordering_system", "same": ["itsourcecode:online_cake_ordering_system"]},
+  {"id": "adobe:creative_cloud", "same": ["adobe:creative_cloud_desktop_application"]},
+  {"id": "adonesevangelista:online_blood_bank_management_system", "same": ["itsourcecode:online_blood_bank_management_system"]},
+  {"id": "advantech:webaccess", "same": ["advantech:advantech_webaccess"]},
+  {"id": "air_cargo_management_system_project:air_cargo_management_system", "same": ["sourcecodester:air_cargo_management_system"]},
+  {"id": "ami:megarac_sp-x", "same": ["ami:megarac_spx"]},
+  {"id": "amttgroup:hibos", "same": ["amtt:hotel_broadband_operation_system"]},
+  {"id": "angeljudesuarez:airline_reservation_system", "same": ["itsourcecode:airline_reservation_system"]},
+  {"id": "angeljudesuarez:insurance_management_system", "same": ["itsourcecode:insurance_management_system"]},
+  {"id": "angeljudesuarez:online_clinic_management_system", "same": ["itsourcecode:online_clinic_management_system"]},
+  {"id": "anonproxyserver:anon_proxy_server", "same": ["anon_proxy_server:anon_proxy_server"]},
+  {"id": "anti-virus:vba32", "same": ["virusblokada:vba32_antivirus"]},
+  {"id": "anyscale:ray", "same": ["ray_project:ray"]},
+  {"id": "anysphere:cursor", "same": ["cursor:cursor", "anysphere_inc.:cursor"]},
+  {"id": "apache:openoffice", "same": ["openoffice:openoffice", "openoffice:openoffice.org", "sun:openoffice.org", "apache:openoffice.org"]},
+  {"id": "apache:spamassassin", "same": ["spamassassin:spamassassin"]},
+  {"id": "apache:subversion", "same": ["subversion:subversion", "collabnet:subversion"]},
+  {"id": "apache:virtual_computing_lab", "same": ["apache:vcl"]},
+  {"id": "apereo:opencast", "same": ["opencast:opencast"]},
+  {"id": "apple:cups", "same": ["easy_software_products:cups", "openprinting:cups", "cups:cups"]},
+  {"id": "apple:ipados", "same": ["apple:ipad_os"]},
+  {"id": "apple:macos", "same": ["apple:mac_os"]},
+  {"id": "apple:tvos", "same": ["apple:tv_os"]},
+  {"id": "apple:watchos", "same": ["apple:watch_os"]},
+  {"id": "apport_project:apport", "same": ["apport:apport"]},
+  {"id": "arm:valhall_gpu_kernel_driver", "same": ["arm_ltd:valhall_gpu_kernel_driver"]},
+  {"id": "artica:pandora_fms", "same": ["pandorafms:pandora_fms", "pandora_fms:pandora_fms"]},
+  {"id": "artifex:mujs", "same": ["artifex_software:mujs"]},
+  {"id": "asynchttpclient:async_http_client", "same": ["asynchttpclient_project:async-http-client", "async-http-client_project:async-http-client"]},
+  {"id": "atisoluciones:ciges", "same": ["ciges:cigesv2"]},
+  {"id": "atlassian:bamboo", "same": ["atlassian:bamboo_data_center"]},
+  {"id": "audiofile:audiofile", "same": ["audio_file_project:audio_file"]},
+  {"id": "averta:shortcodes_and_extra_features_for_phlox_theme", "same": ["averta_ltd:shortcodes_and_extra_features_for_phlox_theme"]},
+  {"id": "aveva:aveva_edge", "same": ["aveva:edge"]},
+  {"id": "axiosys:bento4", "same": ["bento4:bento4"]},
+  {"id": "backdropcms:backdrop_cms", "same": ["backdropcms:backdrop"]},
+  {"id": "bestpractical:request_tracker", "same": ["bestpractical:rt", "best_practical:request_tracker"]},
+  {"id": "bitrix24:bitrix24", "same": ["bitrix:bitrix24"]},
+  {"id": "blackberry:qnx_software_development_platform", "same": ["blackberry_ltd:qnx_software_development_platform"]},
+  {"id": "blinko:blinko", "same": ["blinkospace:blinko"]},
+  {"id": "bluez:bluez", "same": ["bluez_project:bluez"]},
+  {"id": "bold-themes:bold_page_builder", "same": ["bold_themes:bold_page_builder"]},
+  {"id": "boldgrid:w3_total_cache", "same": ["bold_grid:w3_total_cache"]},
+  {"id": "botan_project:botan", "same": ["randombit:botan"]},
+  {"id": "broadcom:fabric_operating_system", "same": ["brocade:fabric_os"]},
+  {"id": "broadcom:rabbitmq_server", "same": ["pivotal_software:rabbitmq", "vmware:rabbitmq"]},
+  {"id": "broadcom:reactor_netty", "same": ["pivotal:reactor_netty"]},
+  {"id": "broadcom:vmware_avi_load_balancer", "same": ["vmware:vmware_avi_load_balancer"]},
+  {"id": "ca:unified_infrastructure_management", "same": ["ca_technologies:unified_infrastructure_management"]},
+  {"id": "calibre-ebook:calibre", "same": ["calibre:calibre"]},
+  {"id": "capgo:capgo", "same": ["cap_go:capgo", "cap_go:cap_go"]},
+  {"id": "casbin:casdoor", "same": ["casdoor:casdoor"]},
+  {"id": "celestialsoftware:absolutetelnet", "same": ["celestial_software:absolutetelnet"]},
+  {"id": "centreon:centreon", "same": ["merethis:centreon"]},
+  {"id": "centreon:centreon_web", "same": ["centreon:web"]},
+  {"id": "cerulean_studios:trillian", "same": ["ceruleanstudios:trillian"]},
+  {"id": "checkmk:checkmk", "same": ["check_mk_project:check_mk", "tribe29:checkmk"]},
+  {"id": "clamav:clamav", "same": ["clam_anti-virus:clamav", "clamavs:clamav", "cisco:clamav"]},
+  {"id": "cloudfoundry:cf-deployment", "same": ["cloud_foundry:cf_deployment"]},
+  {"id": "cmsmadesimple:cms_made_simple", "same": ["cms_made_simple:cms_made_simple", "cmsmadesimple:cmsmadesimple"]},
+  {"id": "code-atlantic:popup_maker", "same": ["code_atlantic_llc:popup_maker"]},
+  {"id": "connectwise:screenconnect", "same": ["connectwise:control"]},
+  {"id": "contest-gallery:contest_gallery", "same": ["contest_gallery:contest_gallery"]},
+  {"id": "contiki-ng:contiki-ng", "same": ["contiki-ng:contiki-ng.", "contiki-ng_project:contiki-ng"]},
+  {"id": "coollabs:coolify", "same": ["coollabsio:coolify"]},
+  {"id": "cpanel:cpanel", "same": ["webpros:cpanel"]},
+  {"id": "cszcms:csz_cms", "same": ["csz_cms:csz_cms", "cszcms:cszcms"]},
+  {"id": "cyberpower:powerpanel", "same": ["cyberpower:powerpanel_business"]},
+  {"id": "cyrus:imap", "same": ["cyrusimap:cyrus_imap"]},
+  {"id": "david_lingren:media_library_assistant", "same": ["davidlingren:media_library_assistant"]},
+  {"id": "davidanderson:redux_framework", "same": ["david_anderson:redux_framework"]},
+  {"id": "deepwisdom:metagpt", "same": ["foundationagents:metagpt"]},
+  {"id": "dell:data_domain_operating_system", "same": ["dell:powerprotect_data_domain"]},
+  {"id": "didi:super-jacoco", "same": ["didi:super_jacoco"]},
+  {"id": "digium:asterisk", "same": ["asterisk:asterisk", "sangoma:asterisk"]},
+  {"id": "digium:certified_asterisk", "same": ["asterisk:certified_asterisk", "sangoma:certified_asterisk"]},
+  {"id": "dinky:dinky", "same": ["datalinkdc:dinky"]},
+  {"id": "djangoproject:django", "same": ["django_project:django"]},
+  {"id": "docker:docker_desktop", "same": ["docker_inc.:docker_desktop"]},
+  {"id": "dokuwiki:dokuwiki", "same": ["andreas_gohr:dokuwiki"]},
+  {"id": "dolibarr:dolibarr_erp/crm", "same": ["dolibarr:dolibarr", "dolibarr:erp_crm", "dolibarr:erp"]},
+  {"id": "dompdf_project:dompdf", "same": ["dompdf:dompdf"]},
+  {"id": "e107:e107", "same": ["e107:e107_cms"]},
+  {"id": "easy_address_book_web_server_project:easy_address_book_web_server", "same": ["efs_software:easy_address_book_web_server"]},
+  {"id": "easy_chat_server_project:easy_chat_server", "same": ["efs_software:easy_chat_server"]},
+  {"id": "easyappointments:easyappointments", "same": ["easy_appointments:easy_appointments", "easy-appointments:easy_appointments", "easyappointments:easy_appointments"]},
+  {"id": "elastic:logstash", "same": ["elasticsearch:logstash"]},
+  {"id": "electronjs:electron", "same": ["electron:electron"]},
+  {"id": "elizsoftware:panel", "same": ["eliz_software:panel"]},
+  {"id": "elog_project:elog", "same": ["elog:elog"]},
+  {"id": "emiloimagtolis:online_discussion_forum", "same": ["online_discussion_forum_project:online_discussion_forum"]},
+  {"id": "enhancesoft:osticket", "same": ["osticket:osticket", "enhancesoft_llc:osticket"]},
+  {"id": "envoyproxy:envoy", "same": ["envoy:envoy"]},
+  {"id": "eosphoros-ai:db-gpt", "same": ["eosphoros_ai:db_gpt"]},
+  {"id": "eset:nod32_antivirus", "same": ["eset_software:nod32_antivirus"]},
+  {"id": "eskooly:eskooly", "same": ["eskooly:web_product"]},
+  {"id": "ethereal_group:ethereal", "same": ["ethereal:ethereal"]},
+  {"id": "expresstech:quiz_and_survey_master", "same": ["expresstech_systems:quiz_and_survey_master"]},
+  {"id": "f5:njs", "same": ["nginx:njs"]},
+  {"id": "fedoraproject:389_directory_server", "same": ["redhat:389_directory_server"]},
+  {"id": "fedoraproject:sssd", "same": ["fedorahosted:sssd"]},
+  {"id": "filebrowser:filebrowser", "same": ["filebrowser:file_browser", "filebrowser_project:filebrowser"]},
+  {"id": "filemanagerpro:file_manager", "same": ["mndpsingh287:file_manager"]},
+  {"id": "filezilla-project:filezilla_client", "same": ["filezilla:filezilla"]},
+  {"id": "finecms_project:finecms", "same": ["finecms:finecms"]},
+  {"id": "firefly-iii:firefly_iii", "same": ["firefly_iii:firefly_iii"]},
+  {"id": "fit2cloud:jumpserver", "same": ["jumpserver:jumpserver"]},
+  {"id": "formwork_project:formwork", "same": ["getformwork:formwork"]},
+  {"id": "fossies:gawk", "same": ["gnu:gawk"]},
+  {"id": "foxit:pdf_editor", "same": ["foxitsoftware:pdf_editor"]},
+  {"id": "foxit:pdf_reader", "same": ["foxitsoftware:pdf_reader"]},
+  {"id": "foxitsoftware:phantompdf", "same": ["foxit:phantompdf"]},
+  {"id": "freeimage_project:freeimage", "same": ["freeimage:freeimage"]},
+  {"id": "freescout:freescout", "same": ["freescout_helpdesk:freescout"]},
+  {"id": "freeswitch:freeswitch", "same": ["signalwire:freeswitch"]},
+  {"id": "frogcms_project:frogcms", "same": ["frog_cms_project:frog_cms"]},
+  {"id": "g5plus:essential_real_estate", "same": ["g5theme:essential_real_estate"]},
+  {"id": "geeklog:geeklog", "same": ["geeklog_project:geeklog"]},
+  {"id": "get-simple:getsimple_cms", "same": ["get-simple:getsimplecms", "get-simple.:getsimplecms"]},
+  {"id": "ggml:llama.cpp", "same": ["llama.cpp:llama.cpp", "ggml-org:llama.cpp"]},
+  {"id": "gilacms:gila_cms", "same": ["gila_cms:gila_cms"]},
+  {"id": "gimp:gimp", "same": ["gnome:gimp"]},
+  {"id": "gnu:gnutls", "same": ["gnutls_project:gnutls"]},
+  {"id": "google:mcp_toolbox_for_databases", "same": ["google:mcp_toolbox_for_databases_googleapis_mcp_toolbox"]},
+  {"id": "gpac:gpac", "same": ["gpac_project:gpac"]},
+  {"id": "gradio_project:gradio", "same": ["gradio:gradio"]},
+  {"id": "gravity_forms:gravity_forms", "same": ["gravityforms:gravity_forms"]},
+  {"id": "h2o:h2o", "same": ["h2o_project:h2o"]},
+  {"id": "hex:hexpm", "same": ["hexpm:hexpm"]},
+  {"id": "hosting_controller:hosting_controller", "same": ["hostingcontroller:hosting_controller"]},
+  {"id": "hp:hp-ux", "same": ["hp:hpux"]},
+  {"id": "hp:tru64", "same": ["compaq:tru64"]},
+  {"id": "htmldoc_project:htmldoc", "same": ["htmldoc:htmldoc"]},
+  {"id": "huawei:usg9500_firmware", "same": ["huawei:usg9500"]},
+  {"id": "huayi-tec:jeewms", "same": ["jeewms:jeewms"]},
+  {"id": "ibm:bigfix_platform", "same": ["hcltech:bigfix_platform"]},
+  {"id": "ibm:concert", "same": ["ibm:concert_software"]},
+  {"id": "ibm:connections", "same": ["hcltech:connections"]},
+  {"id": "ibm:contextforge", "same": ["ibm:contextforge_mcp_gateway"]},
+  {"id": "ibm:devops_deploy", "same": ["ibm:ucd_ibm_devops_deploy"]},
+  {"id": "ibm:domino", "same": ["hcltech:domino", "lotus:domino"]},
+  {"id": "ibm:engineering_lifecycle_optimization_-_engineering_insights", "same": ["ibm:engineering_insights"]},
+  {"id": "ibm:infosphere_biginsights", "same": ["ibm:biginsights"]},
+  {"id": "ibm:iss_blackice_pc_protection", "same": ["iss:blackice_pc_protection"]},
+  {"id": "ibm:notes", "same": ["hcltech:notes"]},
+  {"id": "ibm:qradar_security_information_and_event_manager", "same": ["ibm:qradar"]},
+  {"id": "ibm:sametime", "same": ["hcltech:sametime"]},
+  {"id": "ibm:sterling_secure_proxy", "same": ["ibm:secure_proxy"]},
+  {"id": "ibm:websphere_commerce", "same": ["ibm:websphere_commerce_enterprise"]},
+  {"id": "idccms:idccms", "same": ["idccms_project:idccms"]},
+  {"id": "ikus-soft:rdiffweb", "same": ["ikus_soft:rdiffweb"]},
+  {"id": "insyde:insydeh2o", "same": ["insyde_software:insydeh2o"]},
+  {"id": "iteachyou:dreamer_cms", "same": ["dreamer_cms_project:dreamer_cms"]},
+  {"id": "jdcloud:ax6600_firmware", "same": ["jingdong:jd_cloud_box_ax6600"]},
+  {"id": "jeecg:jeecg_boot", "same": ["jeecgboot:jeecgboot"]},
+  {"id": "jiangmin:jiangmin_antivirus", "same": ["jiangmin:antivirus"]},
+  {"id": "jinher:jinher_oa", "same": ["jinher:oa"]},
+  {"id": "joomla:joomla!", "same": ["joomla:joomla"]},
+  {"id": "jupyter:jupyterlab", "same": ["jupyterlab:jupyterlab"]},
+  {"id": "kimai:kimai", "same": ["kimai_project:kimai"]},
+  {"id": "kodcloud:kodbox", "same": ["kalcaddle:kodbox"]},
+  {"id": "koha:koha", "same": ["koha_community:koha"]},
+  {"id": "kreaturamedia:layerslider", "same": ["layerslider:layerslider"]},
+  {"id": "langchain:langchain-experimental", "same": ["langchain:langchain_experimental"]},
+  {"id": "langgenius:dify", "same": ["dify:dify"]},
+  {"id": "libarchive:libarchive", "same": ["freebsd:libarchive"]},
+  {"id": "libexif_project:libexif", "same": ["libexif:libexif"]},
+  {"id": "libgit2:libgit2", "same": ["libgit2_project:libgit2"]},
+  {"id": "libpng:libpng", "same": ["greg_roelofs:libpng"]},
+  {"id": "library_management_system_project:library_management_system", "same": ["sourcecodester:library_management_system"]},
+  {"id": "libsndfile_project:libsndfile", "same": ["libsndfile:libsndfile"]},
+  {"id": "libtiff:libtiff", "same": ["simplesystems:libtiff", "remotesensing:libtiff"]},
+  {"id": "libvnc_project:libvncserver", "same": ["libvnc:libvncserver"]},
+  {"id": "liferay:digital_experience_platform", "same": ["liferay:dxp"]},
+  {"id": "linuxfoundation:magma", "same": ["linux_foundation:magma"]},
+  {"id": "linuxfoundation:onnx", "same": ["onnx:onnx"]},
+  {"id": "linuxfoundation:vitess", "same": ["vitessio:vitess"]},
+  {"id": "litellm:litellm", "same": ["berriai:litellm"]},
+  {"id": "llamaindex:llamaindex", "same": ["llamaindex_project:llamaindex"]},
+  {"id": "lmsys:sglang", "same": ["sglang:sglang"]},
+  {"id": "lws:affiliation", "same": ["lws:lws_affiliation"]},
+  {"id": "maddy_project:maddy", "same": ["foxcpp:maddy"]},
+  {"id": "mageia:mageia", "same": ["mageia_project:mageia"]},
+  {"id": "matomo:matomo", "same": ["piwik:piwik"]},
+  {"id": "mattermost:mattermost_server", "same": ["mattermost:mattermost"]},
+  {"id": "mayurik:best_courier_management_system", "same": ["mayuri_k:best_courier_management_system"]},
+  {"id": "mayurik:best_employee_management_system", "same": ["sourcecodester:best_employee_management_system"]},
+  {"id": "mayurik:pet_grooming_management_software", "same": ["sourcecodester:pet_grooming_management_software"]},
+  {"id": "mb_connect_line:mbconnect24", "same": ["mbconnectline:mbconnect24"]},
+  {"id": "mb_connect_line:mymbconnect24", "same": ["mbconnectline:mymbconnect24"]},
+  {"id": "mcp-atlassian:mcp_atlassian", "same": ["sooperset:mcp_atlassian"]},
+  {"id": "mcphubx:mcphub", "same": ["samanhappy:mcphub"]},
+  {"id": "megabip:megabip", "same": ["jan_syski:megabip"]},
+  {"id": "metinfo:metinfo", "same": ["metinfo_project:metinfo"]},
+  {"id": "mi:miui", "same": ["miui:miui"]},
+  {"id": "microsoft:internet_explorer", "same": ["microsoft:ie"]},
+  {"id": "microsoft:windows_11", "same": ["microsoft_inc:windows_11"]},
+  {"id": "midnight_commander:midnight_commander", "same": ["midnight-commander:midnight_commander"]},
+  {"id": "misp-project:misp", "same": ["misp:misp", "misp_project:misp"]},
+  {"id": "monospace:directus", "same": ["directus:directus"]},
+  {"id": "monstra:monstra", "same": ["monstra:monstra_cms"]},
+  {"id": "motorola:mr2600_firmware", "same": ["motorola:mr2600"]},
+  {"id": "mplayer:mplayer", "same": ["mplayerhq:mplayer"]},
+  {"id": "mz-automation:libiec61850", "same": ["mz_automation:libiec61850", "mz_automation_gmbh:libiec61850"]},
+  {"id": "nagios:nagios", "same": ["nagios:nagios_core", "nagios_enterprises_llc.:nagios_core"]},
+  {"id": "nagios:nagios_xi", "same": ["nagios_enterprises_llc.:nagios_xi", "nagios_enterprises_llc:nagios_xi"]},
+  {"id": "nasa:core_flight_system", "same": ["nasa:cfs"]},
+  {"id": "naturalintelligence:fast-xml-parser", "same": ["naturalintelligence:fast_xml_parser"]},
+  {"id": "net-snmp:net-snmp", "same": ["net_snmp:net_snmp"]},
+  {"id": "netbox:netbox", "same": ["netbox_community:netbox"]},
+  {"id": "netentsec:ns-asg_firmware", "same": ["netentsec:application_security_gateway"]},
+  {"id": "netgate:pfsense", "same": ["pfsense:pfsense", "bsdperimeter:pfsense", "bsd_perimeter:pfsense", "netgate:pfsense_ce"]},
+  {"id": "netpbm_project:netpbm", "same": ["netpbm:netpbm"]},
+  {"id": "neutrinolabs:xrdp", "same": ["xrdp:xrdp"]},
+  {"id": "nextchat:nextchat", "same": ["chatgptnextweb:nextchat"]},
+  {"id": "nextcloud:nextcloud_server", "same": ["nextcloud:nextcloud", "nextcloud:server"]},
+  {"id": "njtech:greencms", "same": ["greencms:greencms"]},
+  {"id": "nmap:nmap", "same": ["nmap_project:nmap"]},
+  {"id": "nousresearch:hermes-agent", "same": ["nousresearch:hermes_agent", "nous_research:hermes_agent"]},
+  {"id": "novell:edirectory", "same": ["microfocus:edirectory", "netiq:edirectory"]},
+  {"id": "novell:groupwise", "same": ["microfocus:groupwise"]},
+  {"id": "novell:zenworks_configuration_management", "same": ["microfocus:zenworks_configuration_management"]},
+  {"id": "nozominetworks:cmc", "same": ["nozomi_networks:cmc"]},
+  {"id": "nozominetworks:guardian", "same": ["nozomi_networks:guardian"]},
+  {"id": "nsquared:simply_schedule_appointments", "same": ["n_squared:simply_schedule_appointments"]},
+  {"id": "nvidia:gpu_driver", "same": ["nvidia:gpu_display_driver"]},
+  {"id": "ofcms_project:ofcms", "same": ["ofcms:ofcms"]},
+  {"id": "oisf:suricata", "same": ["suricata-ids:suricata", "openinfosecfoundation:suricata"]},
+  {"id": "onedev_project:onedev", "same": ["theonedev:onedev"]},
+  {"id": "open-emr:openemr", "same": ["openemr:openemr"]},
+  {"id": "open-xchange:ox_app_suite", "same": ["open_xchange_gmbh:ox_app_suite"]},
+  {"id": "open_ises:tickets", "same": ["openises:tickets"]},
+  {"id": "open_xchange_gmbh:ox_dovecot_pro", "same": ["open-xchange:ox_dovecot_pro"]},
+  {"id": "openatom:openharmony", "same": ["openharmony:openharmony"]},
+  {"id": "openeclass:openeclass", "same": ["gunet:open_eclass_platform"]},
+  {"id": "openexr:openexr", "same": ["ilm:openexr"]},
+  {"id": "opensc_project:opensc", "same": ["opensc:opensc"]},
+  {"id": "openzeppelin:contracts", "same": ["openzeppelin:openzeppelin_contracts"]},
+  {"id": "opera:opera_browser", "same": ["opera:opera", "opera_software:opera", "opera_software:opera_web_browser"]},
+  {"id": "opnsense:opnsense", "same": ["deciso:opnsense", "deciso_b.v.:opnsense", "opnsense_project:opnsense"]},
+  {"id": "oracle:customer_relationship_management_technical_foundation", "same": ["oracle:crm_technical_foundation"]},
+  {"id": "oracle:database_server", "same": ["oracle:database", "oracle:oracle_database"]},
+  {"id": "oracle:java_se", "same": ["sun:java_se"]},
+  {"id": "oracle:mysql", "same": ["mysql:mysql", "oracle:mysql_server", "mysql:mysql_server", "mysql_project:mysql"]},
+  {"id": "oracle:opensolaris", "same": ["sun:opensolaris"]},
+  {"id": "oracle:peoplesoft_enterprise_peopletools", "same": ["oracle:peoplesoft_enterprise_pt_peopletools"]},
+  {"id": "oracle:vm_virtualbox", "same": ["oracle:virtualbox", "sun:virtualbox"]},
+  {"id": "oretnom23:car_driving_school_management_system", "same": ["sourcecodester:car_driving_school_management_system"]},
+  {"id": "oretnom23:cosmetics_and_beauty_product_online_store", "same": ["cosmetics_and_beauty_product_online_store_project:cosmetics_and_beauty_product_online_store"]},
+  {"id": "oretnom23:human_resource_management_system", "same": ["sourcecodester:human_resource_management_system"]},
+  {"id": "oretnom23:student_grading_system", "same": ["sourcecodester:student_grading_system"]},
+  {"id": "orthanc-server:orthanc", "same": ["orthanc:dicom_server"]},
+  {"id": "osgeo:mapserver", "same": ["umn:mapserver", "university_of_minnesota:mapserver"]},
+  {"id": "paessler:prtg_network_monitor", "same": ["paessler_gmbh:prtg_network_monitor"]},
+  {"id": "pagelayer:pagelayer", "same": ["pagelayer_team:pagelayer"]},
+  {"id": "paloaltonetworks:cortex_xdr_agent", "same": ["palo_alto_networks:cortex_xdr_agent"]},
+  {"id": "paloaltonetworks:globalprotect", "same": ["palo_alto_networks:globalprotect_app"]},
+  {"id": "paloaltonetworks:pan-os", "same": ["palo_alto_networks:pan-os"]},
+  {"id": "parseplatform:parse-server", "same": ["parse_community:parse_server"]},
+  {"id": "payloadcms:payload", "same": ["payload_cms:payload"]},
+  {"id": "perforce:akana_api", "same": ["akana:akana_api_platform"]},
+  {"id": "perl:perl", "same": ["larry_wall:perl"]},
+  {"id": "pexip:pexip_infinity", "same": ["pexip:infinity"]},
+  {"id": "pgbouncer:pgbouncer", "same": ["pgbouncer_project:pgbouncer"]},
+  {"id": "php-fusion:php-fusion", "same": ["php_fusion:php_fusion", "php-fusion:phpfusion", "php_fusion:phpfusion"]},
+  {"id": "phpbb_group:phpbb", "same": ["phpbb:phpbb"]},
+  {"id": "phpgurukul:auto/taxi_stand_management_system", "same": ["phpgurukul:auto_taxi_stand_management_system"]},
+  {"id": "phpgurukul:user_registration_&_login_and_user_management_system", "same": ["phpgurukul:user_registration_login_and_user_management_system"]},
+  {"id": "phpnuke:php-nuke", "same": ["php-nuke:php-nuke"]},
+  {"id": "pivotal_software:cloud_foundry_elastic_runtime", "same": ["pivotal:cloud_foundry_elastic_runtime"]},
+  {"id": "plane:plane", "same": ["makeplane:plane"]},
+  {"id": "postfix:postfix", "same": ["wietse_venema:postfix"]},
+  {"id": "powerdns:recursor", "same": ["powerdns:powerdns_recursor"]},
+  {"id": "pretix:pretix", "same": ["pretix_gmbh:pretix"]},
+  {"id": "properfraction:profilepress", "same": ["proper_fraction:profilepress"]},
+  {"id": "putty:putty", "same": ["simon_tatham:putty"]},
+  {"id": "python:python", "same": ["python_software_foundation:python", "python_software_foundation:cpython"]},
+  {"id": "qt:qt", "same": ["digia:qt", "trolltech:qt"]},
+  {"id": "rack:rack", "same": ["rack_project:rack"]},
+  {"id": "radare:radare2", "same": ["radareorg:radare2"]},
+  {"id": "rapid7:velociraptor", "same": ["symantec:velociraptor"]},
+  {"id": "ratpack_project:ratpack", "same": ["ratpack:ratpack"]},
+  {"id": "redhat:keycloak", "same": ["keycloak:keycloak"]},
+  {"id": "redhat:libvirt", "same": ["libvirt:libvirt"]},
+  {"id": "remyandrade:student_grades_management_system", "same": ["sourcecodester:student_grades_management_system"]},
+  {"id": "revive-adserver:revive_adserver", "same": ["revive:adserver", "revive_adserver:revive_adserver"]},
+  {"id": "rocket.chat:rocket.chat", "same": ["rocketchat:rocket.chat"]},
+  {"id": "roundcube:webmail", "same": ["roundcube:roundcube", "roundcube:roundcube_webmail"]},
+  {"id": "royal-elementor-addons:royal_elementor_addons", "same": ["royal_elementor_addons:royal_elementor_addons"]},
+  {"id": "rsa:archer", "same": ["archerirm:archer"]},
+  {"id": "rsshub:rsshub", "same": ["diygod:rsshub"]},
+  {"id": "rubyonrails:rails", "same": ["rails:rails"]},
+  {"id": "ruijienetworks:reyee_os", "same": ["ruijie:reyee_os"]},
+  {"id": "salesagility:suitecrm", "same": ["suitecrm:suitecrm"]},
+  {"id": "saltstack:salt", "same": ["vmware:salt", "salt_project:salt"]},
+  {"id": "samba:rsync", "same": ["andrew_tridgell:rsync", "rsync:rsync"]},
+  {"id": "sapplica:sentrifugo", "same": ["sentrifugo:sentrifugo"]},
+  {"id": "seacms:seacms", "same": ["seacms_project:seacms"]},
+  {"id": "sem-cms:semcms", "same": ["semcms:semcms"]},
+  {"id": "semantic-mediawiki:semantic_mediawiki", "same": ["semantic_mediawiki:semantic_mediawiki"]},
+  {"id": "sendmail:sendmail", "same": ["eric_allman:sendmail"]},
+  {"id": "sensiolabs:symfony", "same": ["symfony:symfony"]},
+  {"id": "seopanel:seo_panel", "same": ["seo_panel:seo_panel", "seopanel:seopanel"]},
+  {"id": "shopex:ecshop", "same": ["ecshop:ecshop"]},
+  {"id": "siamonhasan:warehouse_inventory_system", "same": ["oswapp:warehouse_inventory_system"]},
+  {"id": "simple_machines:simple_machines_forum", "same": ["simplemachines:simple_machines_forum"]},
+  {"id": "simple_student_information_system_project:simple_student_information_system", "same": ["campcodes:simple_student_information_system", "sourcecodester:simple_student_information_system"]},
+  {"id": "sixapart:movable_type", "same": ["six_apart:movable_type", "sixapart:movabletype", "six_apart_ltd:movable_type"]},
+  {"id": "sonatype:nexus_repository_manager", "same": ["sonatype:nexus"]},
+  {"id": "squid-cache:squid", "same": ["squid:squid"]},
+  {"id": "statamic:statamic", "same": ["statamic:cms"]},
+  {"id": "stepsecurity:harden-runner", "same": ["step_security:harden_runner"]},
+  {"id": "sunshinephotocart:sunshine_photo_cart", "same": ["sunshine_photo_cart:sunshine_photo_cart"]},
+  {"id": "suse:rancher", "same": ["rancher:rancher"]},
+  {"id": "symfony:twig", "same": ["twig_development_team:twig"]},
+  {"id": "synology:photo_station", "same": ["synology:synology_photo_station"]},
+  {"id": "tcpdf_project:tcpdf", "same": ["tecnick:tcpdf"]},
+  {"id": "tcpdump:tcpdump", "same": ["lbl:tcpdump"]},
+  {"id": "team-alembic:ash_authentication", "same": ["team_alembic:ash_authentication"]},
+  {"id": "technitium:dnsserver", "same": ["technitium:dns_server"]},
+  {"id": "teluu:pjsip", "same": ["pjsip:pjsip"]},
+  {"id": "tenable:nessus", "same": ["nessus:nessus"]},
+  {"id": "testlink:testlink", "same": ["teamst:testlink"]},
+  {"id": "thecodingmachine:gotenberg", "same": ["gotenberg:gotenberg"]},
+  {"id": "theforeman:foreman", "same": ["the_foreman:foreman"]},
+  {"id": "thekelleys:dnsmasq", "same": ["dnsmasq:dnsmasq", "the_kelleys:dnsmasq"]},
+  {"id": "thenewsletterplugin:newsletter", "same": ["newsletter:newsletter"]},
+  {"id": "tiny:tinymce", "same": ["tinymce:tinymce"]},
+  {"id": "torchbox:wagtail", "same": ["wagtail:wagtail"]},
+  {"id": "tosei-corporation:online_store_management_system", "same": ["tosei:online_store_management_system"]},
+  {"id": "totolink:a3100r_firmware", "same": ["totolink:a3100r"]},
+  {"id": "totolink:cp450_firmware", "same": ["totolink:cp450"]},
+  {"id": "totolink:ex1200l_firmware", "same": ["totolink:ex1200l"]},
+  {"id": "totolink:ex200_firmware", "same": ["totolink:ex200"]},
+  {"id": "totolink:t8_firmware", "same": ["totolink:ac1200_t8"]},
+  {"id": "trend_micro:serverprotect", "same": ["trendmicro:serverprotect"]},
+  {"id": "trendmicro:control_manager", "same": ["trend_micro:control_manager"]},
+  {"id": "trendmicro:mobile_security", "same": ["trend_micro:mobile_security"]},
+  {"id": "trendmicro:worry-free_business_security", "same": ["trend_micro:worry_free_business_security"]},
+  {"id": "tribulant:newsletters", "same": ["tribulant_software:newsletters"]},
+  {"id": "trudesk_project:trudesk", "same": ["polonel:trudesk"]},
+  {"id": "trustedfirmware:mbed_tls", "same": ["arm:mbed_tls"]},
+  {"id": "ultimatemember:ultimate_member", "same": ["ultimate_member:ultimate_member", "ultimatemember:ultimatemember"]},
+  {"id": "unlimited-elements:unlimited_elements_for_elementor", "same": ["unlimited_elements:unlimited_elements_for_elementor"]},
+  {"id": "uvnc:ultravnc", "same": ["ultravnc:ultravnc"]},
+  {"id": "veeam:veeam_service_provider_console", "same": ["veeam:service_provider_console"]},
+  {"id": "videolan:vlc_media_player", "same": ["videolan:vlc"]},
+  {"id": "viloliving:vilo_5_firmware", "same": ["viloliving:vilo_5_mesh_wifi_system_firmware"]},
+  {"id": "vim:vim", "same": ["vim_development_group:vim", "vim_project:vim"]},
+  {"id": "vllm:vllm", "same": ["vllm-project:vllm"]},
+  {"id": "vmware:spring_security", "same": ["pivotal_software:spring_security"]},
+  {"id": "w1.fi:wpa_supplicant", "same": ["wpa_supplicant:wpa_supplicant"]},
+  {"id": "we-con:levistudiou", "same": ["wecon:levistudiou"]},
+  {"id": "weblate:weblate", "same": ["weblateorg:weblate"]},
+  {"id": "webmin:usermin", "same": ["usermin:usermin"]},
+  {"id": "webtechnologies:changedetection", "same": ["dgtlmoon:changedetection.io"]},
+  {"id": "wolfssl:wolfssl", "same": ["wolfssl_inc.:wolfssl"]},
+  {"id": "woo:product_vendors", "same": ["woocommerce:product_vendors"]},
+  {"id": "wordpress:wordpress", "same": ["automattic:wordpress"]},
+  {"id": "wp_directory_kit:wp_directory_kit", "same": ["wpdirectorykit:wp_directory_kit"]},
+  {"id": "wp_user_manager:wp_user_manager", "same": ["wpusermanager:wp_user_manager"]},
+  {"id": "wpchill:download_monitor", "same": ["wp_chill:download_monitor"]},
+  {"id": "wpdevart:gallery", "same": ["wpdevart:responsive_image_gallery_gallery_album"]},
+  {"id": "wpexperts:mycred", "same": ["mycred:mycred"]},
+  {"id": "wpjobportal:wp_job_portal", "same": ["wp_job_portal:wp_job_portal"]},
+  {"id": "wpwebelite:woocommerce_pdf_vouchers", "same": ["wpweb:woocommerce_pdf_vouchers"]},
+  {"id": "wuzhicms:wuzhicms", "same": ["wuzhi_cms_project:wuzhi_cms", "wuzhicms:wuzhi_cms"]},
+  {"id": "x.org:x_server", "same": ["x.org:xserver", "xorg:xserver"]},
+  {"id": "x.org:xwayland", "same": ["xorg:xwayland"]},
+  {"id": "xen:xen", "same": ["xensource_inc:xen", "xensource:xen"]},
+  {"id": "xmldom:xmldom", "same": ["xmldom_project:xmldom"]},
+  {"id": "xmlsoft:libxml2", "same": ["gnome:libxml2"]},
+  {"id": "xstream:xstream", "same": ["x-stream:x-stream", "x_stream:xstream"]},
+  {"id": "xwiki:pdf_viewer_macro", "same": ["xwikisas:macro_pdfviewer"]},
+  {"id": "yokogawa:fast/tools", "same": ["yokogawa_electric_corporation:fast_tools"]},
+  {"id": "yungifez:skuul", "same": ["yungifez:skuul_school_management_system"]},
+  {"id": "zen-cart:zen_cart", "same": ["zen_cart:zen_cart", "zencart:zencart"]},
+  {"id": "zeromq:libzmq", "same": ["zeromq:zeromq"]},
+  {"id": "zohocorp:manageengine_adaudit_plus", "same": ["manageengine:adaudit_plus"]},
+  {"id": "zohocorp:manageengine_desktop_central", "same": ["manageengine:desktop_central"]},
+  {"id": "zoneland:o2oa", "same": ["o2oa:o2oa"]},
+  {"id": "mit:kerberos", "see": ["mit:kerberos_5"]}
+]}

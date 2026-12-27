@@ -11480,8 +11480,8 @@
    "name": "environment",
    "status": 200,
    "headers": {
-    "etag": "\"e3421a720d8ea062438ae4053cdbd6a1f76e9bc3ed62b340214decbfe62a3280\"",
-    "content-length": "66104",
+    "etag": "\"234f7a02a188480a3ddfc50308a7ae227af2c993d8b94638eb7b27ce307faaf8\"",
+    "content-length": "66149",
     "content-type": "application/json",
     "vary": "Accept-Encoding",
     "x-content-type-options": "nosniff",
@@ -13174,6 +13174,9 @@
       "id": "apache",
       "name": "Apache HTTP",
       "role": "webserver",
+      "aliases": [
+       "httpd"
+      ],
       "image": [
        "httpd",
        "apache2"
@@ -14568,6 +14571,9 @@
       "id": "netscaler",
       "name": "NetScaler",
       "role": "lb",
+      "aliases": [
+       "citrix adc"
+      ],
       "cpe": [
        "citrix:netscaler_gateway",
        "citrix:netscaler_application_delivery_controller",
@@ -17084,8 +17090,8 @@
    "name": "environment_head",
    "status": 200,
    "headers": {
-    "etag": "\"e3421a720d8ea062438ae4053cdbd6a1f76e9bc3ed62b340214decbfe62a3280\"",
-    "content-length": "66104",
+    "etag": "\"234f7a02a188480a3ddfc50308a7ae227af2c993d8b94638eb7b27ce307faaf8\"",
+    "content-length": "66149",
     "content-type": "application/json",
     "vary": "Accept-Encoding",
     "x-content-type-options": "nosniff",
@@ -17102,7 +17108,7 @@
    "name": "environment_304",
    "status": 304,
    "headers": {
-    "etag": "\"e3421a720d8ea062438ae4053cdbd6a1f76e9bc3ed62b340214decbfe62a3280\"",
+    "etag": "\"234f7a02a188480a3ddfc50308a7ae227af2c993d8b94638eb7b27ce307faaf8\"",
     "x-content-type-options": "nosniff",
     "referrer-policy": "no-referrer",
     "x-frame-options": "DENY",
@@ -17117,8 +17123,8 @@
    "name": "environment_bad_etag",
    "status": 200,
    "headers": {
-    "etag": "\"e3421a720d8ea062438ae4053cdbd6a1f76e9bc3ed62b340214decbfe62a3280\"",
-    "content-length": "66104",
+    "etag": "\"234f7a02a188480a3ddfc50308a7ae227af2c993d8b94638eb7b27ce307faaf8\"",
+    "content-length": "66149",
     "content-type": "application/json",
     "vary": "Accept-Encoding",
     "x-content-type-options": "nosniff",
@@ -18811,6 +18817,9 @@
       "id": "apache",
       "name": "Apache HTTP",
       "role": "webserver",
+      "aliases": [
+       "httpd"
+      ],
       "image": [
        "httpd",
        "apache2"
@@ -20205,6 +20214,9 @@
       "id": "netscaler",
       "name": "NetScaler",
       "role": "lb",
+      "aliases": [
+       "citrix adc"
+      ],
       "cpe": [
        "citrix:netscaler_gateway",
        "citrix:netscaler_application_delivery_controller",

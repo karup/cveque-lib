@@ -517,6 +517,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The second names of a product lead to the product: "vlc" once found
+  `videolan:vlc`, an old name with 10 CVEs, and showed none of those of
+  VLC Media Player. `joined.json` now holds 513 groups of names instead of 129,
+  among them VirtualBox, Nextcloud, Roundcube, Dolibarr, Joomla, Oracle
+  Database and MySQL. "httpd" finds Apache HTTP and "citrix adc" finds
+  NetScaler.
+- An old record that names no versions is "check by hand",
+  not "affected". A CVE id below 2018 whose CPE match has `"*"` as its
+  version, no range and no update ("Exim before 4", CVE-2004-0399) only
+  means nobody wrote the versions down, so the row becomes `"-"` and a
+  lookup answers maybe, with the priority unchanged; a CVE never becomes
+  "not affected" by it. From 2018 on the same shape is written on
+  purpose, for "all versions, no repair", and stays affected. The schema
+  version goes from 7 to 8, so every feed year is imported once more.
 - Versions with a patch are compared: `9.7p1` is newer than `9.6`, and
   `4.2.8p15`, `2.4.7-p3` or `13.2-p4` are read against rows that name a
   patch. A patch below the one a row names stays "check by hand".

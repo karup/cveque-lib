@@ -6,21 +6,111 @@ joins products of different product names except the few the task writes
 out. The firewall test checks that a web answerer (Jenkins) stays reachable
 past a firewall that lets only web traffic through. No network, no snapshot.
 """
+import re
+
 import pytest
 
 from cveque_lib import environment
 
-# The groups the task writes with a member whose product part (the text
-# after the colon) differs from the id's: a sold company under a new name,
-# a typo, a vendor's own spelling of the same product.
-_PRODUCT_PART_EXCEPTIONS = {
-    "haxx:curl",                            # haxx:libcurl
-    "adobe:commerce",                       # adobe:magento and the magento names
-    "synacor:zimbra_collaboration_suite",   # zimbra:collaboration
-    "argoproj:argo_cd",                     # linuxfoundation:argo-cd
-    "cisco:nx-os",                          # cisco:nx_os
-    "f5:nginx",                             # f5:nginx_open_source
+# The groups with a member whose product name really differs from the id's
+# (a sold company, a short name, a vendor's own spelling): each one was read
+# by hand. Spelling alone ("nx-os", "nx_os") is no difference. A new group of
+# this kind fails the test until somebody has looked at it and added it here.
+_PRODUCT_NAME_EXCEPTIONS = {
+    "haxx:curl",
+    "synacor:zimbra_collaboration_suite",
+    "adobe:commerce",
+    "adobe:flash_player",
+    "f5:nginx",
+    "varnish_cache_project:varnish_cache",
+    "adobe:creative_cloud",
+    "advantech:webaccess",
+    "amttgroup:hibos",
+    "anti-virus:vba32",
+    "apache:openoffice",
+    "apache:virtual_computing_lab",
+    "atisoluciones:ciges",
+    "atlassian:bamboo",
+    "aveva:aveva_edge",
+    "backdropcms:backdrop_cms",
+    "bestpractical:request_tracker",
+    "broadcom:fabric_operating_system",
+    "broadcom:rabbitmq_server",
+    "centreon:centreon_web",
+    "connectwise:screenconnect",
+    "cyberpower:powerpanel",
+    "cyrus:imap",
+    "dell:data_domain_operating_system",
+    "dolibarr:dolibarr_erp/crm",
+    "e107:e107",
+    "eskooly:eskooly",
+    "filezilla-project:filezilla_client",
+    "google:mcp_toolbox_for_databases",
+    "huawei:usg9500_firmware",
+    "ibm:concert",
+    "ibm:contextforge",
+    "ibm:devops_deploy",
+    "ibm:engineering_lifecycle_optimization_-_engineering_insights",
+    "ibm:infosphere_biginsights",
+    "ibm:iss_blackice_pc_protection",
+    "ibm:qradar_security_information_and_event_manager",
+    "ibm:sterling_secure_proxy",
+    "ibm:websphere_commerce",
+    "jdcloud:ax6600_firmware",
+    "jiangmin:jiangmin_antivirus",
+    "jinher:jinher_oa",
+    "liferay:digital_experience_platform",
+    "lws:affiliation",
+    "matomo:matomo",
+    "mattermost:mattermost_server",
+    "microsoft:internet_explorer",
+    "monstra:monstra",
+    "motorola:mr2600_firmware",
+    "nagios:nagios",
+    "nasa:core_flight_system",
+    "netentsec:ns-asg_firmware",
+    "netgate:pfsense",
+    "nextcloud:nextcloud_server",
+    "nvidia:gpu_driver",
+    "openeclass:openeclass",
+    "openzeppelin:contracts",
+    "opera:opera_browser",
+    "oracle:customer_relationship_management_technical_foundation",
+    "oracle:database_server",
+    "oracle:mysql",
+    "oracle:peoplesoft_enterprise_peopletools",
+    "oracle:vm_virtualbox",
+    "orthanc-server:orthanc",
+    "paloaltonetworks:globalprotect",
+    "perforce:akana_api",
+    "pexip:pexip_infinity",
+    "powerdns:recursor",
+    "python:python",
+    "revive-adserver:revive_adserver",
+    "roundcube:webmail",
+    "sonatype:nexus_repository_manager",
+    "statamic:statamic",
+    "synology:photo_station",
+    "totolink:a3100r_firmware",
+    "totolink:cp450_firmware",
+    "totolink:ex1200l_firmware",
+    "totolink:ex200_firmware",
+    "totolink:t8_firmware",
+    "veeam:veeam_service_provider_console",
+    "videolan:vlc_media_player",
+    "viloliving:vilo_5_firmware",
+    "webtechnologies:changedetection",
+    "wpdevart:gallery",
+    "xwiki:pdf_viewer_macro",
+    "yungifez:skuul",
+    "zeromq:libzmq",
+    "zohocorp:manageengine_adaudit_plus",
+    "zohocorp:manageengine_desktop_central",
 }
+
+
+def _product_name(product_id):
+    return re.sub("[^a-z0-9]", "", product_id.partition(":")[2])
 
 
 @pytest.fixture(scope="module")
@@ -67,17 +157,29 @@ def test_joined_a_product_stands_in_one_same_group(joined):
 
 def test_joined_same_groups_keep_one_product_name(joined):
     """Every `same` group joins products of the same product name, except
-    the groups the task writes out."""
-    differing = set()
-    for group in joined["joined"]:
-        if "same" not in group:
-            continue
-        id_part = group["id"].partition(":")[2]
-        for name in group["same"]:
-            if name.partition(":")[2] != id_part:
-                differing.add(group["id"])
-                break
-    assert differing == _PRODUCT_PART_EXCEPTIONS
+    the groups written out above."""
+    differing = {
+        group["id"]
+        for group in joined["joined"]
+        for name in group.get("same", [])
+        if _product_name(name) != _product_name(group["id"])
+    }
+    assert differing == _PRODUCT_NAME_EXCEPTIONS
+
+
+@pytest.mark.parametrize("typed, main", [
+    ("videolan:vlc", "videolan:vlc_media_player"),
+    ("oracle:virtualbox", "oracle:vm_virtualbox"),
+    ("nextcloud:nextcloud", "nextcloud:nextcloud_server"),
+    ("roundcube:roundcube", "roundcube:webmail"),
+    ("dolibarr:dolibarr", "dolibarr:dolibarr_erp/crm"),
+    ("oracle:database", "oracle:database_server"),
+])
+def test_a_second_name_leads_to_the_product(typed, main):
+    """The names a person finds first once led to an empty answer."""
+    maps = environment.joined_maps(environment.load_environment())
+    assert maps["same_of"][typed] == main
+    assert maps["same_of"][main] == main
 
 
 # ---------------------------------------------------------------- part 2
