@@ -447,7 +447,7 @@ cannot be compared safely. It never raises. Letter case never decides
    | `nl` | digits then letters | `1rc`, `2a` |
    | `ln` | letters then digits | `rc1`, `x64` |
    | `l` | letters only | `rc`, `beta` |
-   | `x` | anything else | `1a2`, `1!` |
+   | `x` | anything else | `3f2a1b`, `1!` |
 
    A digit token too long to fit an integer (more than 4300 digits, the
    limit of Python's `int()`) is `x`, not comparable. In JavaScript such
