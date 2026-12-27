@@ -7,7 +7,7 @@ import json
 
 import pytest
 
-from cveque_lib import environment, operations, service, store
+from cveque_lib import environment, operations, service, sources, store
 
 
 @pytest.fixture
@@ -772,6 +772,170 @@ def test_lookup_applies_the_more_precise_exact_exception(tmp_path):
         assert sysans["not_affected"] == 1
         assert sysans["affected"] == []
         assert sysans["maybe"] == []
+    finally:
+        conn.close()
+
+
+# ------------------------------------------------- old records without versions
+
+
+def _nvd_cve(cve_id, *criteria, **match):
+    """One NVD 2.0 CVE object with one vulnerable software match per
+    criteria (the match carries `match`, a range limit or the like), a
+    CVSS 9.8 from NVD and a description."""
+    return {
+        "id": cve_id,
+        "vulnStatus": "Analyzed",
+        "published": f"{cve_id[4:8]}-01-01T00:00:00Z",
+        "descriptions": [{"lang": "en", "value": f"about {cve_id}"}],
+        "metrics": {"cvssMetricV31": [{
+            "source": "nvd@nist.gov", "type": "Primary",
+            "cvssData": {
+                "version": "3.1",
+                "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+                "baseScore": 9.8,
+            },
+        }]},
+        "configurations": {"nodes": [{"operator": "OR", "cpeMatch": [
+            {"criteria": c, "vulnerable": True, **match} for c in criteria
+        ]}]},
+    }
+
+
+def _imported_cve(conn, cve):
+    """One CVE through the import path: `sources.cve_row` and
+    `sources.affects_rows` into the snapshot, the way a refresh fills it."""
+    store.insert_cves(conn, [sources.cve_row(cve, 2024)])
+    rows, broken = sources.affects_rows(cve)
+    assert broken == 0
+    numbers = {}
+    entries = []
+    for row in rows:
+        num = store.product_number(
+            conn, numbers, row["vendor"], row["product"])
+        entries.append((
+            num, cve["id"], row["version"], row["version_update"],
+            row["start"], row["start_incl"], row["end"], row["end_incl"],
+            row["platform"],
+        ))
+    store.insert_affects(conn, entries)
+    store.finish_products(conn)
+    conn.commit()
+
+
+def _lookup_product(conn, product, version=None):
+    """The public lookup of one product at one version."""
+    systems = operations.lookup_systems([
+        {"ref": "t", "products": [product], "version": version},
+    ])
+    return service.lookup(
+        conn, systems, cvss_threshold=6.0, epss_threshold=0.2,
+        cvss_version=3,
+    )
+
+
+def test_lookup_old_record_without_versions_is_a_maybe(tmp_path):
+    # task 109: Exim 4.98 and CVE-2004-0399, whose text says "Exim
+    # before 4": the row is "-", so a lookup with a version and one
+    # without both list the CVE under maybe, not under affected, and its
+    # priority does not change (the CVSS 9.8 and the EPSS 0.5 give P1,
+    # whatever the verdict)
+    conn = store.connect_new(tmp_path / "build.db")
+    try:
+        _imported_cve(conn, _nvd_cve(
+            "CVE-2004-0399", "cpe:2.3:a:exim:exim:*:*:*:*:*:*:*:*"))
+        store.replace_epss(conn, [("CVE-2004-0399", 0.5, 0.5)])
+        for version in ("4.98", None):
+            answer = _lookup_product(conn, "exim:exim", version)
+            sysans = answer["systems"][0]
+            assert sysans["affected"] == []
+            assert [e["cve"] for e in sysans["maybe"]] == ["CVE-2004-0399"]
+            assert sysans["maybe"][0]["why"] == "version"
+            assert sysans["not_affected"] == 0
+            result = answer["results"][0]
+            assert result["cve"] == "CVE-2004-0399"
+            assert result["priority"] == "P1"
+    finally:
+        conn.close()
+
+
+def test_lookup_new_records_with_star_are_affected(tmp_path):
+    # task 109: the same record with a CVE id of 2018 and of 2024 keeps
+    # "every version": affected, as today, with and without a version
+    conn = store.connect_new(tmp_path / "build.db")
+    try:
+        _imported_cve(conn, _nvd_cve(
+            "CVE-2018-0001", "cpe:2.3:a:exim:exim:*:*:*:*:*:*:*:*"))
+        _imported_cve(conn, _nvd_cve(
+            "CVE-2024-0001", "cpe:2.3:a:exim:exim:*:*:*:*:*:*:*:*"))
+        for version in ("4.98", None):
+            answer = _lookup_product(conn, "exim:exim", version)
+            sysans = answer["systems"][0]
+            assert sorted(e["cve"] for e in sysans["affected"]) == [
+                "CVE-2018-0001", "CVE-2024-0001"
+            ]
+            assert sysans["maybe"] == []
+            assert sysans["not_affected"] == 0
+    finally:
+        conn.close()
+
+
+def test_lookup_old_record_with_a_range_is_unchanged(tmp_path):
+    # task 109: 2017 with versionEndExcluding keeps its range: a version
+    # below the end is affected, one above is not affected
+    conn = store.connect_new(tmp_path / "build.db")
+    try:
+        _imported_cve(conn, _nvd_cve(
+            "CVE-2017-0001", "cpe:2.3:a:exim:exim:*:*:*:*:*:*:*:*",
+            versionEndExcluding="4.0"))
+        answer = _lookup_product(conn, "exim:exim", "3.35")
+        assert [e["cve"] for e in answer["systems"][0]["affected"]] == [
+            "CVE-2017-0001"
+        ]
+        answer = _lookup_product(conn, "exim:exim", "4.98")
+        sysans = answer["systems"][0]
+        assert sysans["affected"] == []
+        assert sysans["maybe"] == []
+        assert sysans["not_affected"] == 1
+    finally:
+        conn.close()
+
+
+def test_lookup_old_record_star_and_exact_row(tmp_path):
+    # task 109: "*" becomes "-" and the exact row (3.35) stays: 3.35 is
+    # affected, 4.98 is maybe (the "-" row cannot decide)
+    conn = store.connect_new(tmp_path / "build.db")
+    try:
+        _imported_cve(conn, _nvd_cve(
+            "CVE-2004-0399",
+            "cpe:2.3:a:exim:exim:*:*:*:*:*:*:*:*",
+            "cpe:2.3:a:exim:exim:3.35:*:*:*:*:*:*:*:*"))
+        answer = _lookup_product(conn, "exim:exim", "3.35")
+        assert [e["cve"] for e in answer["systems"][0]["affected"]] == [
+            "CVE-2004-0399"
+        ]
+        answer = _lookup_product(conn, "exim:exim", "4.98")
+        sysans = answer["systems"][0]
+        assert sysans["affected"] == []
+        assert [e["cve"] for e in sysans["maybe"]] == ["CVE-2004-0399"]
+        assert sysans["maybe"][0]["why"] == "version"
+    finally:
+        conn.close()
+
+
+def test_lookup_old_record_maybe_promises_no_repair(tmp_path):
+    # task 109: a system whose only maybe is such an old CVE gets no
+    # update advice: nothing is promised to repair it
+    conn = store.connect_new(tmp_path / "build.db")
+    try:
+        _imported_cve(conn, _nvd_cve(
+            "CVE-2004-0399", "cpe:2.3:a:exim:exim:*:*:*:*:*:*:*:*"))
+        answer = _lookup_product(conn, "exim:exim", "4.98")
+        sysans = answer["systems"][0]
+        assert [e["cve"] for e in sysans["maybe"]] == ["CVE-2004-0399"]
+        assert sysans["affected"] == []
+        assert sysans["update"] is None
+        assert sysans["near"] is None
     finally:
         conn.close()
 

@@ -32,6 +32,14 @@ readable file. The schema itself is unchanged.
 SCHEMA_VERSION 7: an affected range whose start
 equals its exclusive end reads as "everything before it", so rows change
 again.
+
+SCHEMA_VERSION 8: an old record (a CVE id below 2018) that names no
+versions - a CPE match with "*" as its version, no range and no update -
+becomes a "-" row ("check by hand") instead of an "every version" row,
+so the values of the rows change although the columns do not. The
+version is raised so the next refresh rebuilds every year once, from the
+feeds it already has; an old snapshot stays a readable file until the new
+one is swapped in. The schema itself is unchanged.
 """
 
 import json
@@ -39,7 +47,7 @@ import re
 import sqlite3
 from pathlib import Path
 
-SCHEMA_VERSION = "7"
+SCHEMA_VERSION = "8"
 
 # Lookups are chunked to at most this many bound parameters per statement.
 LOOKUP_CHUNK = 500

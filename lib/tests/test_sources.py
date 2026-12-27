@@ -604,8 +604,8 @@ def _and_group(*children):
     return {"operator": "AND", "nodes": list(children)}
 
 
-def _cve(*nodes):
-    return {"id": "CVE-2024-0001", "configurations": {"nodes": list(nodes)}}
+def _cve(*nodes, cve_id="CVE-2024-0001"):
+    return {"id": cve_id, "configurations": {"nodes": list(nodes)}}
 
 
 def test_affects_rows_one_row_per_vulnerable_software_match():
@@ -681,6 +681,76 @@ def test_affects_rows_version_dash_stays_and_star_goes():
     # "-" says the data names no version; "*" says every version
     assert rows[0]["version"] == "-"
     assert rows[1]["version"] == ""
+
+
+def test_affects_rows_old_record_without_versions_becomes_a_dash_row():
+    # task 109: an old record (a CVE id below 2018) that names no
+    # versions - "*" and no range - is "check by hand", not "affected":
+    # the row's version becomes "-", the text versions.py reads as "no
+    # version information"
+    rows, broken = sources.affects_rows(_cve(_node(
+        _match("cpe:2.3:a:exim:exim:*:*:*:*:*:*:*:*"),
+    ), cve_id="CVE-2004-0399"))
+    assert broken == 0
+    assert rows[0]["version"] == "-"
+    assert rows[0]["version_update"] == ""
+    assert rows[0]["start"] == "" and rows[0]["end"] == ""
+
+
+def test_affects_rows_new_records_keep_every_version():
+    # task 109: the same record with a CVE id of 2018 and of 2024 keeps
+    # "every version", as today
+    for cve_id in ("CVE-2018-0001", "CVE-2024-0001"):
+        rows, broken = sources.affects_rows(_cve(_node(
+            _match("cpe:2.3:a:exim:exim:*:*:*:*:*:*:*:*"),
+        ), cve_id=cve_id))
+        assert broken == 0
+        assert rows[0]["version"] == "", cve_id
+
+
+def test_affects_rows_old_record_with_a_range_is_unchanged():
+    # task 109: a range decides, whatever the year; 2017 with
+    # versionEndExcluding keeps its row as it is
+    rows, broken = sources.affects_rows(_cve(_node(
+        _match("cpe:2.3:a:exim:exim:*:*:*:*:*:*:*:*",
+               versionEndExcluding="4.0"),
+    ), cve_id="CVE-2017-0001"))
+    assert broken == 0
+    assert rows[0]["version"] == ""
+    assert (rows[0]["end"], rows[0]["end_incl"]) == ("4.0", 0)
+
+
+def test_affects_rows_old_record_with_an_update_is_unchanged():
+    # task 109: an update names something, so "*" with an update (sp1)
+    # stays as it is
+    rows, broken = sources.affects_rows(_cve(_node(
+        _match("cpe:2.3:a:exim:exim:*:sp1:*:*:*:*:*:*"),
+    ), cve_id="CVE-2004-0399"))
+    assert broken == 0
+    assert rows[0]["version"] == ""
+    assert rows[0]["version_update"] == "sp1"
+
+
+def test_affects_rows_id_with_no_readable_year_is_unchanged():
+    # task 109: an id whose year cannot be read is treated as new, the
+    # row stays as it is
+    for cve_id in ("not-a-cve", "CVE-24-0399", "", None):
+        rows, broken = sources.affects_rows(_cve(_node(
+            _match("cpe:2.3:a:exim:exim:*:*:*:*:*:*:*:*"),
+        ), cve_id=cve_id))
+        assert broken == 0
+        assert rows[0]["version"] == "", cve_id
+
+
+def test_affects_rows_old_record_star_beside_an_exact_row():
+    # task 109: "*" becomes "-" and the exact row (3.35) stays; the two
+    # rows are different
+    rows, broken = sources.affects_rows(_cve(_node(
+        _match("cpe:2.3:a:exim:exim:*:*:*:*:*:*:*:*"),
+        _match("cpe:2.3:a:exim:exim:3.35:*:*:*:*:*:*:*:*"),
+    ), cve_id="CVE-2004-0399"))
+    assert broken == 0
+    assert [row["version"] for row in rows] == ["-", "3.35"]
 
 
 def test_affects_rows_update_field():

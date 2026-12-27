@@ -448,6 +448,19 @@ _CPE_ANY = ("", "*")
 # An update field of "*", "-" or "" names no update.
 _CPE_NO_UPDATE = ("", "*", "-")
 
+# A CVE id below this year is an old record: a cpeMatch with "*" as its
+# version and no range there mostly means that nobody wrote down which
+# versions are affected ("Exim before 4"), so its row becomes "-" (the text
+# versions.py reads as "no version information"), a "check by hand", never
+# an "affected". Later records mostly mean it ("all versions, no repair")
+# and stay "every version". The year is our choice, not a rule of NVD: from
+# about then on half of the CVEs carry a range.
+_OLD_RECORD_YEAR = 2018
+
+# The version text of a row that names no version: the one versions.py
+# knows as `_NO_VERSION`, so judge answers maybe ("check by hand").
+_NO_VERSION = "-"
+
 
 class FeedItem(NamedTuple):
     """One CVE of a feed: its cves row, its product rows, unreadable CPEs
@@ -567,8 +580,22 @@ def _match_fields(match: dict):
     )
 
 
-def _collect_node(node, platform, rows, broken):
-    """Append one row per vulnerable software match of this node and below."""
+def _record_year(cve_id):
+    """The year of a CVE id, or None when the id is no CVE id of the
+    contract (CVE_ID_RE) and its year cannot be read. A record whose year
+    cannot be read is treated as new: its rows stay as they are."""
+    if not isinstance(cve_id, str) or not CVE_ID_RE.fullmatch(cve_id):
+        return None
+    return int(cve_id[4:8])
+
+
+def _collect_node(node, platform, rows, broken, old_record):
+    """Append one row per vulnerable software match of this node and below.
+
+    `old_record` is True when the CVE id names a year below
+    `_OLD_RECORD_YEAR`: there a match with "*" as its version, no range
+    limit and no update names no versions (nobody wrote them down), so
+    its row becomes "-" instead of "every version" (task 109)."""
     if str(node.get("operator") or "").upper() == "AND":
         # everything under an AND group that also names software which is
         # not vulnerable applies only together with it
@@ -590,6 +617,16 @@ def _collect_node(node, platform, rows, broken):
         end, end_incl = _range_limit(
             match, "versionEndIncluding", "versionEndExcluding"
         )
+        if (
+            old_record
+            and version == ""
+            and not update
+            and not start
+            and not end
+        ):
+            # an old record that names no versions is "check by hand",
+            # not "affected" (task 109)
+            version = _NO_VERSION
         rows.append(
             {
                 "vendor": vendor,
@@ -604,7 +641,7 @@ def _collect_node(node, platform, rows, broken):
             }
         )
     for child in _node_children(node):
-        _collect_node(child, platform, rows, broken)
+        _collect_node(child, platform, rows, broken, old_record)
 
 
 def _any_cpe_match(configurations) -> bool:
@@ -633,15 +670,23 @@ def affects_rows(cve: dict):
     which the store adds. `negate: true` anywhere in the CVE makes every
     row of it a platform condition, as the task asks.
 
+    A match of an old record (a CVE id below `_OLD_RECORD_YEAR`) with "*"
+    as its version, no range limit and no update names no versions, so
+    its row becomes "-" ("check by hand"), not "every version"; a match
+    with a range, an exact version or of a record from 2018 on stays as
+    it is, and the reporter's rows are never touched by it.
+
     A CVE whose configurations hold no cpeMatch at all takes its rows from
     the reporter's `affected` field instead (the `reported`
     module); a rejected CVE gets none of those."""
     configurations = _configurations(cve)
     platform = any(_has_negate(item) for item in configurations)
+    year = _record_year(cve.get("id"))
+    old_record = year is not None and year < _OLD_RECORD_YEAR
     rows = []
     broken = [0]
     for configuration in configurations:
-        _collect_node(configuration, platform, rows, broken)
+        _collect_node(configuration, platform, rows, broken, old_record)
     if (
         not _any_cpe_match(configurations)
         and map_vuln_status(cve.get("vulnStatus")) != "rejected"

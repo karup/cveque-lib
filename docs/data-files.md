@@ -409,7 +409,11 @@ Rejected CVEs keep their rows here; a lookup leaves them out through the
 
 The rows come from NVD's CPE matches. A CVE whose configurations hold no
 cpeMatch takes them from the reporter's `affected` field of the same feed
-instead, so it is still named; a rejected CVE gets none of those.
+instead, so it is still named; a rejected CVE gets none of those. An old
+NVD record (a CVE id below 2018) that names no versions at all, a cpeMatch
+with `"*"` as its version, no range and no update, becomes a `"-"` row
+("check by hand"), not an every-version one: from 2018 on such a match is
+written on purpose, for "all versions, no repair".
 
 `version_update` is `""` for most rows and carries one more value,
 `"package"`. A reporter `affected` entry that would be a single unsure row,

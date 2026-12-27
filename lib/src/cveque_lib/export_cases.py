@@ -276,6 +276,12 @@ _STRUCTURAL_JUDGEMENTS = [
     (_row(version=""), "9.9"),
     (_row(version=""), None),
     (_row(version=""), "abc"),           # every version wins over odd texts
+    # task 109: the two kinds a "*" CPE match becomes - an old record
+    # (a CVE id below 2018) names no versions, so its row is "-" (a
+    # maybe); a new record means every version, its row is "" (an
+    # affected), for the same version the user gave
+    (_row(version="-"), "4.98"),
+    (_row(version=""), "4.98"),
     (_row(version="1.2.3"), "1.2.3"),
     (_row(version="1.2.3"), None),
     (_row(version="1.2.3"), "abc"),      # not comparable: maybe-version

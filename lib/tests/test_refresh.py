@@ -383,6 +383,54 @@ def test_old_schema_version_forces_full_rebuild(tmp_path, monkeypatch):
     assert summary["cves_imported"] == 1  # rebuilt fully, not fast-pathed
 
 
+def test_schema_version_7_snapshot_is_rebuilt_from_the_cached_feeds(tmp_path, monkeypatch):
+    # task 109: a snapshot of schema version 7 holds the rows the old
+    # import wrote (a pre-2018 CVE with "*" and no range kept ""); the
+    # next refresh must rebuild it from the feeds it already has, not
+    # fast-path it and not download the feeds again
+    monkeypatch.setattr(refresh, "FULL_BUILD_START_YEAR", 2024)
+    cve = product_cve("CVE-2004-0399", "exim", "exim", "*")
+    session = feeds_session({2024: [cve]})
+    refresh.refresh(tmp_path, session=session)
+
+    # make it a version 7 snapshot: the old schema and the rows the old
+    # import wrote
+    db = current_db(tmp_path)
+    conn = sqlite3.connect(db)
+    conn.execute("UPDATE meta SET value = '7' WHERE key = 'schema_version'")
+    conn.execute("UPDATE affects SET version = '' WHERE cve = 'CVE-2004-0399'")
+    conn.commit()
+    conn.close()
+
+    # only .meta, EPSS and KEV are served: a feed download would fail
+    meta_only = FakeSession({
+        url: body for url, body in session.routes.items()
+        if url.endswith(".meta") or url in (sources.EPSS_URL, sources.KEV_URL)
+    })
+    summary = refresh.refresh(tmp_path, session=meta_only)
+    assert summary["fast"] is False
+    assert summary["cves_imported"] == 1  # the year imported again
+
+    conn = store.open_read(current_db(tmp_path))
+    try:
+        meta = store.get_meta(conn)
+        assert meta["schema_version"] == store.SCHEMA_VERSION
+        numbers = store.lookup_product_numbers(conn, ["exim:exim"])
+        rows = rows_by_product(conn, numbers.values())
+        assert rows[numbers["exim:exim"]][0]["version"] == "-"
+    finally:
+        conn.close()
+
+    # the old snapshot is untouched and still readable, as before
+    old_conn = store.open_read(db)
+    try:
+        numbers = store.lookup_product_numbers(old_conn, ["exim:exim"])
+        old_rows = rows_by_product(old_conn, numbers.values())
+        assert old_rows[numbers["exim:exim"]][0]["version"] == ""
+    finally:
+        old_conn.close()
+
+
 def test_read_pointer_only_accepts_plain_threat_names(tmp_path):
     for name in ("..\\outside.db", "../outside.db", "sub/threat-20261222T000000Z.db",
                  "other.db", "threat-20261222T000000Z.db.exe", ""):
@@ -837,6 +885,35 @@ def test_affects_rows_hold_the_range_the_update_and_the_platform(tmp_path, monke
         log4j = rows["apache:log4j"]
         assert (log4j["version"], log4j["version_update"]) == ("2.0", "beta9")
         assert log4j["platform"] == 0
+    finally:
+        conn.close()
+
+
+def test_an_old_record_star_and_dash_row_stay_one_row(tmp_path, monkeypatch):
+    # task 109: a 2004 CVE whose matches name "*" and "-" for one product
+    # both become "-" rows; the equal row is ignored by the store's key
+    # (INSERT OR IGNORE), so the table keeps one row, as before
+    monkeypatch.setattr(refresh, "FULL_BUILD_START_YEAR", 2024)
+    cve = {
+        "id": "CVE-2004-0399",
+        "vulnStatus": "Analyzed",
+        "published": "2004-01-01T00:00:00Z",
+        "descriptions": [{"lang": "en", "value": "Exim before 4"}],
+        "metrics": {},
+        "configurations": {"nodes": [{"operator": "OR", "cpeMatch": [
+            {"criteria": "cpe:2.3:a:exim:exim:*:*:*:*:*:*:*:*",
+             "vulnerable": True},
+            {"criteria": "cpe:2.3:a:exim:exim:-:*:*:*:*:*:*:*",
+             "vulnerable": True},
+        ]}]},
+    }
+    refresh.refresh(tmp_path, session=feeds_session({2024: [cve]}))
+    conn = store.open_read(current_db(tmp_path))
+    try:
+        numbers = store.lookup_product_numbers(conn, ["exim:exim"])
+        rows = rows_by_product(conn, numbers.values())
+        assert len(rows[numbers["exim:exim"]]) == 1
+        assert rows[numbers["exim:exim"]][0]["version"] == "-"
     finally:
         conn.close()
 
