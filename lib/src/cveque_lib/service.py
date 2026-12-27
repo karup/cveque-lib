@@ -393,6 +393,28 @@ def _exact_versions(rows):
     return out
 
 
+def _named_patch_bases(rows):
+    """The set of version texts a CVE names a patch for: the `version` of
+    every row that carries no range and an update of the form p<n> or
+    patch<n>. `versions.judge` reads this for its base-and-patch rule: an
+    exact row whose version is the base and has no update is outside when
+    this set holds the base. One place, so every caller of `judge` that has
+    the rows of a CVE can hand it over."""
+    out = set()
+    for row in rows:
+        if versions._text(row.get("start")) is not None:
+            continue
+        if versions._text(row.get("end")) is not None:
+            continue
+        field = versions._text(row.get("version"))
+        if field is None:
+            continue
+        up = versions._update_patch(versions._text(row.get("version_update")))
+        if up is not None and up[0] == "p":
+            out.add(field)
+    return out
+
+
 def _judge_system(conn, nums, version, forms_by_number=None):
     """cve -> its best Judgement for one set of products and one version.
 
@@ -425,9 +447,11 @@ def _judge_system(conn, nums, version, forms_by_number=None):
         )
         fits_by_num[num] = fits
         used_by_num[num] = used
-    # a first light pass gathers the exact versions each CVE names, so the
-    # more-precise-exact exception can be applied on the second
+    # a first light pass gathers the exact versions and the patch bases each
+    # CVE names, so the more-precise-exact exception and the base-and-patch
+    # rule can be applied on the second
     exact_by_cve = {}
+    patched_by_cve = {}
     for row in store.iter_affects(conn, nums):
         if (
             versions._text(row.get("start")) is None
@@ -440,6 +464,11 @@ def _judge_system(conn, nums, version, forms_by_number=None):
                     exact_by_cve[row["cve"]] = {field}
                 else:
                     bucket.add(field)
+                up = versions._update_patch(
+                    versions._text(row.get("version_update"))
+                )
+                if up is not None and up[0] == "p":
+                    patched_by_cve.setdefault(row["cve"], set()).add(field)
     best = {}
     for row in store.iter_affects(conn, nums):
         cve_id = row["cve"]
@@ -453,6 +482,7 @@ def _judge_system(conn, nums, version, forms_by_number=None):
             judgement = versions.judge(
                 row, used_by_num.get(row["product"], version),
                 exact_by_cve.get(cve_id),
+                patched_bases=patched_by_cve.get(cve_id),
             )
         current = best.get(cve_id)
         best[cve_id] = (
@@ -725,17 +755,20 @@ def _rejudge(rows_by_cve, cand_version, later_than):
     and an excluding start at it does.
     This is the exact count the difference array only estimates, so the
     answer never rests on the estimate. The exact versions each CVE names go
-    to `versions.judge` as `precise_exact`, so the more-precise-exact
-    exception answers here exactly as it does in the lookup."""
+    to `versions.judge` as `precise_exact`, and the patch bases it names as
+    `patched_bases`, so the more-precise-exact exception and the
+    base-and-patch rule answer here exactly as they do in the lookup."""
     repairs = 0
     maybe = 0
     repaired_ids = set()
     for cve, rows in rows_by_cve.items():
         precise = _exact_versions(rows)
+        patched = _named_patch_bases(rows)
         best = None
         for row in rows:
             judged = versions.judge(
-                row, cand_version, precise, past=later_than
+                row, cand_version, precise, past=later_than,
+                patched_bases=patched,
             )
             best = judged if best is None else versions.better(best, judged)
         verdict = versions.NO if best is None else best.verdict

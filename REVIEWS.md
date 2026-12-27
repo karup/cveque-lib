@@ -3,6 +3,18 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: versions with a patch, "9.7p1" and "2.4.7-p3", 2026-12-27
+
+Found while a review of the page was checked: `9.7p1`, as OpenSSH writes its versions, could not be compared with `9.6`, so flaws repaired
+years before stood as "check by hand". By hand before and after: OpenSSH 9.7p1 17 and 8, 10.6p2 38 and 9, NTP 4.2.8p15 98 and 23.
+
+| Seat | Severity | Finding | Result |
+|---|---|---|---|
+| Product | High | The first rule called a patch below the one a row names "not affected": NTP 4.2.8p1 for flaws "before 4.2.8p9", stored as p6, p7, p8 | Fixed before the commit: below is "check by hand". All patch versions the data names were asked (497 products, 120,000 answers): none cleared while a row names it or a later patch |
+| Product | Low | Forms like `8.0ip11` or `6.9.1cp1` stay "check by hand" | Accepted: only a plain `p` surely means a patch |
+| Security | Medium | 5,000 digits after the `p` raised an error | Fixed: at most 9 digits are a patch number, tested |
+| Code | Low | The rule needs the other rows of a CVE | One function gives them to the lookup and the update advice alike |
+
 ## Unreleased: the repo of a product, 2026-12-26
 
 A tester added `php/php-src` to the page and saw no CVE of PHP. Products now name the GitHub repos that hold their own code.

@@ -73,25 +73,50 @@ class Judgement(NamedTuple):
     last_affected: str | None
 
 
+# A number with a mark: digits, 1 to 6 letters, digits ("7p1", "4rc1",
+# "0u3"). OpenSSH writes its releases so (9.7p1), sudo (1.9.5p2) and NTP
+# (4.2.8p15). A token with more parts ("3f2a1b", a commit) is not of this
+# kind, and neither is a number with a letter only ("1k", "1rc").
+_MARK_RE = re.compile(r"^(\d+)([A-Za-z]{1,6})(\d+)$")
+
+
+def _cmp_whole(a, b):
+    """Two digit strings read as whole numbers, of any length: -1, 0 or 1.
+    No int(), so a very long run of digits never raises."""
+    a = a.lstrip("0") or "0"
+    b = b.lstrip("0") or "0"
+    if len(a) != len(b):
+        return -1 if len(a) < len(b) else 1
+    if a == b:
+        return 0
+    return -1 if a < b else 1
+
+
 def _classify(tok):
-    """One token as (kind, number, letters); "x" means not comparable."""
+    """One token as (kind, number, letters, marks); "x" means not comparable.
+    `number` is an int for "n", "nl" and "ln", None for the rest. `marks` is
+    the (leading, trailing) digit strings of a number with a mark ("7p1"),
+    kept as text so any length reads, and "" for every other kind."""
     if tok.isdigit():
         try:
-            return ("n", int(tok), "")
+            return ("n", int(tok), "", "")
         except ValueError:
             # More digits than int() takes (Python's limit is 4300 by
             # default). Such a token is not comparable, like any other odd
             # one; never let it raise.
-            return ("x", None, "")
+            return ("x", None, "", "")
+    m = _MARK_RE.match(tok)
+    if m:
+        return ("nm", None, m.group(2).lower(), (m.group(1), m.group(3)))
     m = re.match(r"^(\d+)([A-Za-z]+)$", tok)
     if m:
-        return ("nl", int(m.group(1)), m.group(2).lower())
+        return ("nl", int(m.group(1)), m.group(2).lower(), "")
     m = re.match(r"^([A-Za-z]+)(\d+)$", tok)
     if m:
-        return ("ln", int(m.group(2)), m.group(1).lower())
+        return ("ln", int(m.group(2)), m.group(1).lower(), "")
     if tok.isalpha():
-        return ("l", None, tok.lower())
-    return ("x", None, "")
+        return ("l", None, tok.lower(), "")
+    return ("x", None, "", "")
 
 
 def compare_versions(a, b):
@@ -113,11 +138,49 @@ def compare_versions(a, b):
     n = max(len(ta), len(tb))
     ta += ["0"] * (n - len(ta))
     tb += ["0"] * (n - len(tb))
+    seen_equal = False  # an earlier token pair was compared and equal
     for x, y in zip(ta, tb):
         if x == y:
+            seen_equal = True
             continue
         cx, cy = _classify(x), _classify(y)
         kx, ky = cx[0], cy[0]
+        if kx == "nm" or ky == "nm":
+            # A number with a mark ("7p1") against a number with a mark, a
+            # whole number or a number with a letter ("1k").
+            other = ky if kx == "nm" else kx
+            if other not in ("nm", "n", "nl") or not seen_equal:
+                # As the first token, or against a kind this does not cover
+                # ("ln", "l", "x"), it stays None: another numbering (a
+                # Windows "22h2" against "10.0.19045"), nobody knows.
+                return None
+            found = _cmp_whole(
+                cx[3][0] if kx == "nm" else str(cx[1]),
+                cy[3][0] if ky == "nm" else str(cy[1]),
+            )
+            if found != 0:
+                # The leading numbers differ: they decide. "9.7p1" > "9.6",
+                # "9.7p1" < "9.8", "3.4rc1" > "3.3", "6.0u3" < "6.5".
+                return found
+            if kx == "nm" and ky == "nm":
+                if cx[2] != cy[2]:
+                    # Different marks ("3.4rc1" against "3.4p1"): nobody
+                    # knows here whether the mark means before or after.
+                    return None
+                found = _cmp_whole(cx[3][1], cy[3][1])
+                if found != 0:
+                    # The leading numbers are equal and the letters are the
+                    # same: the last numbers decide. "9.7p1" < "9.7p2".
+                    return found
+                # The last numbers are equal too ("7p1" and "7p01"): the two
+                # tokens are one number, like "01" and "1".
+                seen_equal = True
+                continue
+            # A mark against a whole number or a number with a letter, with
+            # equal leading numbers ("9.7p1" against "9.7", "3.4rc1" against
+            # "3.4"): stays None, the exact row "9.3, update p1" must keep
+            # fitting "9.3p1".
+            return None
         if kx in ("n", "nl") and ky in ("n", "nl"):
             if cx[1] != cy[1]:
                 return -1 if cx[1] < cy[1] else 1
@@ -136,6 +199,9 @@ def compare_versions(a, b):
                 return -1 if cx[1] < cy[1] else 1
         else:
             return None
+        # The two tokens differ as text but are one number ("01" and "1"):
+        # that pair was compared and equal, so go on.
+        seen_equal = True
     return 0
 
 
@@ -487,7 +553,104 @@ def _last_affected(text, end):
     return None
 
 
-def judge(row, version, precise_exact=None, past=False):
+# The letter p in a version mark always means "patch, after the plain
+# version": OpenSSH 9.7p1, sudo 1.9.5p2, NTP 4.2.8p15, FreeBSD 13.2-p4,
+# Adobe Commerce 2.4.7-p3. rc, u, b, sp, r and the rest stay as they are.
+# A version is "base and patch" when it ends in a number, the letter p and a
+# number; the base is the part before and the patch the number after the p.
+_BASE_PATCH_RE = re.compile(r"^(.*\d)[._+\-~()]*p(\d{1,9})$", re.IGNORECASE)
+
+# A row's update that names a patch of the base: p<n> or patch<n> ("p"), or
+# p<n>-<something> ("s", a release candidate and the like).
+# At most 9 digits in both: a longer run is no patch number, and int() would
+# raise on a very long one.
+_UPDATE_PATCH_RE = re.compile(r"^(p|patch)(\d{1,9})(-.+)?$", re.IGNORECASE)
+
+
+def _base_and_patch(text):
+    """(base, patch) when `text` is "base p<number>" - the letter p in any
+    case, any or no separator before it, the base ending in a number - and
+    None otherwise. "9.7p1" is ("9.7", 1), "4.2.8p15" ("4.2.8", 15),
+    "2.4.7-p3" ("2.4.7", 3), "13.2-P4" ("13.2", 4). A token with more parts
+    is not of this form, and neither is a mark whose letters are not p."""
+    if not isinstance(text, str):
+        return None
+    m = _BASE_PATCH_RE.match(text.strip())
+    if m is None:
+        return None
+    return (m.group(1), int(m.group(2)))
+
+
+def _update_patch(update):
+    """("p", n) when a row's update is p<n> or patch<n> (any case, zeros
+    ignored), ("s", n) when it is p<n>-<something> ("p2-rc1", "p1-beta1"),
+    and None when it names no patch."""
+    if not isinstance(update, str):
+        return None
+    m = _UPDATE_PATCH_RE.match(update.strip())
+    if m is None:
+        return None
+    return ("s" if m.group(3) else "p", int(m.group(2)))
+
+
+def _patch_exact(field, update, base_patch, patched_bases):
+    """The answer of the patch rule for an exact row (no range) whose version
+    is the base of a "base and patch" version, as (inside, update_ok), or
+    None when the rule does not reach this row and today's rules answer.
+
+    - the version equal to the base and an update p<n>/patch<n>: the same
+      number is inside (and the update is the patch the version carries),
+      the user's number above it is outside, the user's number below it is a
+      maybe (reason update): the row can mean "before p<n+1>", and a lower
+      patch is then affected, so it is never a wrong "no";
+    - an update p<n>-<something>: the user's number above it is outside, the
+      same or a lower number a maybe, as today;
+    - no update: outside when the CVE names a patch of this base in a row of
+      its own (`patched_bases`), else a maybe, as today;
+    - any other update, or a version that is not the base: None, as today."""
+    base, patch = base_patch
+    if _compare(base, field) != 0:
+        return None  # the row's version is not the base: as today
+    if update is None:
+        if patched_bases and field in patched_bases:
+            return (False, False)
+        return (None, False)
+    up = _update_patch(update)
+    if up is None:
+        return None  # any other update: as today
+    kind, number = up
+    if kind == "p":
+        if number == patch:
+            return (True, True)
+        if patch > number:
+            return (False, False)  # the user's patch is above: outside
+        return (None, False)  # below: a maybe, reason update
+    # p<n>-<something>: above outside, same or below maybe
+    return (False, False) if patch > number else (None, False)
+
+
+def _patch_low(text, start, base_patch, past):
+    """The lower limit of a range for a version that may be base and patch:
+    a start equal to the base is met (base+patch is above the base), else
+    today's `_limit`."""
+    if (base_patch is not None and start is not None
+            and _compare(base_patch[0], start[0]) == 0):
+        return True
+    return _limit(text, start, lower=True, past=past)
+
+
+def _patch_high(text, end, base_patch, past):
+    """The upper limit of a range for a version that may be base and patch:
+    an excluded end equal to the base is outside (base+patch comes after it),
+    an included end equal to the base a maybe, as today; else today's
+    `_limit`."""
+    if base_patch is not None and end is not None:
+        if _compare(base_patch[0], end[0]) == 0:
+            return False if not end[1] else None
+    return _limit(text, end, lower=False, past=past)
+
+
+def judge(row, version, precise_exact=None, past=False, patched_bases=None):
     """One `affects` row against one version.
 
     `row` is a mapping with the affects columns; `version` is the text the
@@ -502,6 +665,14 @@ def judge(row, version, precise_exact=None, past=False):
     maybe, but when the CVE also names a more precise exact version in the
     same line, that beginning is outside and the answer is "no".
 
+    `patched_bases` is the set of version texts the same CVE names a patch
+    (`p<n>`, `patch<n>`) for, in an exact row of its own (or None). It is
+    read for a version that is "base and patch" ("9.7p1", the letter p a
+    patch after the plain version): an exact row whose version is the base
+    and has no update is outside when this set holds the base, else a maybe.
+    The other patch rules (an update p<n>, a range end or start at the base)
+    need no other rows.
+
     `past` judges the range limits for a version just after `version` (an
     update "later than 5.2.14"), so an inclusive end there is outside."""
     text = _text(version)
@@ -511,14 +682,19 @@ def judge(row, version, precise_exact=None, past=False):
         update = None  # "*" and "-" name no update
     start = _bound(row.get("start"), row.get("start_incl"))
     end = _bound(row.get("end"), row.get("end_incl"))
+    # a version that is "base and patch" ("9.7p1"): the letter p is a patch
+    # after the plain version, so a row is read against the base and the
+    # patch number, before today's rules
+    base_patch = _base_and_patch(text)
+    patch_update_ok = False  # the row's update is the patch the version has
 
     if start is not None or end is not None:
         # a range decides; the version field of the CPE names nothing here
         if text is None:
             inside = None
         else:
-            low = _limit(text, start, lower=True, past=past)
-            high = _limit(text, end, lower=False, past=past)
+            low = _patch_low(text, start, base_patch, past)
+            high = _patch_high(text, end, base_patch, past)
             if low is False or high is False:
                 # one limit already says outside, whatever the other says
                 inside = False
@@ -536,27 +712,33 @@ def judge(row, version, precise_exact=None, past=False):
         elif text is None:
             inside = None
         else:
-            found = _compare(text, field)
-            if found is None:
-                inside = None
-            elif found == 0:
-                inside = True
-            elif begins_whole(text, field) or begins_whole(field, text):
-                # one version is only the beginning of the other, so the
-                # data cannot put the version outside: a maybe, unless the
-                # CVE names a more precise exact version in this line
-                inside = (
-                    False if _named_more_precisely(field, precise_exact)
-                    else None
-                )
-            elif other_numbering(text, field):
-                # a version in another numbering is a maybe, never a wrong
-                # "no"; unless this row's update is exactly the text typed,
-                # which names the version and fits the update: affected
-                inside = True if (update is not None and text == update) \
-                    else None
+            answer = None
+            if base_patch is not None:
+                answer = _patch_exact(field, update, base_patch, patched_bases)
+            if answer is not None:
+                inside, patch_update_ok = answer
             else:
-                inside = False
+                found = _compare(text, field)
+                if found is None:
+                    inside = None
+                elif found == 0:
+                    inside = True
+                elif begins_whole(text, field) or begins_whole(field, text):
+                    # one version is only the beginning of the other, so the
+                    # data cannot put the version outside: a maybe, unless the
+                    # CVE names a more precise exact version in this line
+                    inside = (
+                        False if _named_more_precisely(field, precise_exact)
+                        else None
+                    )
+                elif other_numbering(text, field):
+                    # a version in another numbering is a maybe, never a wrong
+                    # "no"; unless this row's update is exactly the text typed,
+                    # which names the version and fits the update: affected
+                    inside = True if (update is not None and text == update) \
+                        else None
+                else:
+                    inside = False
 
     fix = _fixed_in(text, end)
     last = _last_affected(text, end)
@@ -564,7 +746,10 @@ def judge(row, version, precise_exact=None, past=False):
         return Judgement(NO, None, None, None)
     if platform:
         return Judgement(MAYBE, WHY_PLATFORM, fix, last)
-    if update is not None and not (text is not None and text.endswith(update)):
+    if (update is not None and not patch_update_ok
+            and not (text is not None and text.endswith(update))):
+        # the row's update is the patch the version carries (patch_update_ok)
+        # it is not a second update to be unsure of
         return Judgement(MAYBE, WHY_UPDATE, fix, last)
     if inside is None:
         return Judgement(MAYBE, WHY_VERSION, fix, last)

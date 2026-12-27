@@ -636,3 +636,395 @@ def test_judge_no_version_is_unchanged_by_another_numbering():
         == (versions.MAYBE, versions.WHY_VERSION, None, None)
     assert versions.judge(row(start="1.0", start_incl=1, end="2.0"), None) \
         == (versions.MAYBE, versions.WHY_VERSION, None, None)
+
+
+# ------------------------------------------------------------ the number with a mark
+#
+# A token of digits, 1 to 6 letters, digits ("7p1", "4rc1", "0u3") is a
+# number with a mark. Where two tokens differ and at least one is of this
+# kind and the other is of this kind, a whole number or a number with a
+# letter, the rule below decides, but only after an earlier pair of tokens
+# was compared and equal.
+
+
+@pytest.mark.parametrize(
+    "a, b, expected",
+    [
+        # rule 2: the leading numbers differ, they decide
+        ("9.7p1", "9.6", 1),
+        ("9.6", "9.7p1", -1),
+        ("9.7p1", "9.8", -1),
+        ("9.8", "9.7p1", 1),
+        ("3.4rc1", "3.3", 1),
+        ("6.0u3", "6.5", -1),
+        ("4.2.8p15", "4.2.8p9", 1),   # NTP: a two-digit mark still orders
+        # rule 3: equal leading numbers and the same letters, the last decides
+        ("9.7p1", "9.7p2", -1),
+        ("9.7p2", "9.7p1", 1),
+        ("9.7p1", "9.7p10", -1),      # 1 before 10, as whole numbers
+        # rule 4: everything else stays None
+        ("9.7p1", "9.7", None),       # a mark against a whole number
+        ("9.7", "9.7p1", None),
+        ("3.4rc1", "3.4", None),
+        ("3.4rc1", "3.4p1", None),    # different marks
+        ("9.7p1", "9.7rc1", None),
+        # rule 1: as the first token it stays None (another numbering)
+        ("22h2", "10.0.19045", None),
+        ("10.0.19045", "22h2", None),
+        ("7p1", "7p2", None),         # a mark as the first token, no earlier pair
+        # a mark against a letter-only or letters-then-digits token is not covered
+        ("9.7p1", "9.beta", None),
+        ("9.7p1", "9.rc1", None),
+        # a token with more parts is not of this kind, so it stays None
+        ("9.3f2a1b", "9.3", None),
+        # letter case never decides the mark either
+        ("9.7P1", "9.6", 1),
+        ("9.7p1", "9.6", 1),
+        # a mark in a later token, after an equal earlier pair, still decides
+        ("1.7p1", "1.6", 1),
+        ("2.0u3", "2.1", -1),       # leading 0 < 1, after the equal "2"
+    ],
+)
+def test_compare_versions_number_with_a_mark(a, b, expected):
+    assert versions.compare_versions(a, b) == expected
+
+
+def test_compare_versions_mark_against_a_plain_number_in_a_later_place():
+    # the mark decides on its leading number, but only against the token in
+    # the same place; a mark against a plain number with an equal leading
+    # number stays None even when a third token follows
+    assert versions.compare_versions("2.0u3", "2.0") is None     # equal leading 0
+    assert versions.compare_versions("2.0u3", "2.1") == -1       # 0 < 1
+    assert versions.compare_versions("2.0u3", "2.0.1") is None   # "0u3" vs "0" first
+
+
+def test_compare_versions_mark_is_antisymmetric_over_a_mixed_list():
+    texts = [
+        "9.7p1", "9.6", "9.8", "9.7", "9.7p2", "3.4rc1", "3.4", "6.0u3",
+        "6.5", "4.2.8p15", "22h2", "10.0.19045", "1.25.3", "1.1.1k",
+        "16.1-rc1", "0", "10", "1.0", "8u301", "2023.0.6", "11305",
+    ]
+    for a in texts:
+        for b in texts:
+            first = versions.compare_versions(a, b)
+            second = versions.compare_versions(b, a)
+            if first is None:
+                assert second is None, (a, b)
+            else:
+                assert second == -first, (a, b)
+            # a text is always equal to itself
+            assert versions.compare_versions(a, a) == 0
+
+
+def test_compare_versions_mark_reads_very_long_numbers_without_raising():
+    # the leading and last numbers are whole numbers of any length; a very
+    # long run of digits must not raise and must still order
+    huge = "9" * 5000
+    assert versions.compare_versions("1." + huge + "p1", "1.10") == 1
+    assert versions.compare_versions("1.10", "1." + huge + "p1") == -1
+    assert versions.compare_versions("1.7p" + huge, "1.7p10") == 1
+    assert versions.compare_versions("1.7p10", "1.7p" + huge) == -1
+    # equal length, differing digit: still ordered, no int() overflow
+    long_a = "1.7p" + "9" * 4301
+    long_b = "1.7p" + "9" * 4300 + "8"
+    assert versions.compare_versions(long_a, long_b) == 1
+    assert versions.compare_versions(long_b, long_a) == -1
+    # a plain digit token too long for int() is still not comparable
+    assert versions.compare_versions("1." + huge, "1.10") is None
+
+
+# ------------------------------------------------- judge with the real rows
+#
+# The rows below are the real affects rows of the snapshot for the named
+# CVEs (openbsd:openssh, sudo_project:sudo). They are folded with `better`
+# exactly as the lookup folds them, so each verdict is what a user gets.
+
+
+def _patched_bases(rows):
+    """The version texts these rows name a patch (p<n>, patch<n>) for, in an
+    exact row of their own; the same set the lookup hands `judge`."""
+    out = set()
+    for r in rows:
+        if r.get("start") or r.get("end"):
+            continue
+        field = versions._text(r.get("version"))
+        if field is None:
+            continue
+        up = versions._update_patch(versions._text(r.get("version_update")))
+        if up is not None and up[0] == "p":
+            out.add(field)
+    return out
+
+
+def _fold(rows, version, **kw):
+    patched = _patched_bases(rows)
+    best = versions.Judgement(versions.NO, None, None, None)
+    for r in rows:
+        best = versions.better(
+            best, versions.judge(r, version, patched_bases=patched, **kw)
+        )
+    return best
+
+
+_SSH_38408 = [
+    row(end="9.3", end_incl=0),                                  # before 9.3
+    row(version="9.3"),                                          # exact 9.3
+    row(version="9.3", version_update="p1"),                     # 9.3 update p1
+]
+_SSH_6387 = [
+    row(end="4.4", end_incl=0),                                  # before 4.4
+    row(start="8.6", start_incl=1, end="9.8", end_incl=0),       # 8.6 to 9.8
+    row(version="4.4"),                                          # exact 4.4
+    row(version="8.5", version_update="p1"),                     # 8.5 update p1
+]
+_SSH_123158 = [
+    row(end="10.6", end_incl=0, platform=1),                     # platform, before 10.6
+    row(version="10.6", platform=1),                             # exact 10.6
+    row(version="10.6", version_update="p1", platform=1),        # 10.6 update p1
+]
+_SUDO_3156 = [
+    row(start="1.8.2", start_incl=1, end="1.8.32", end_incl=0),
+    row(start="1.9.0", start_incl=1, end="1.9.5", end_incl=0),
+    row(version="1.9.5"),                                        # exact 1.9.5
+    row(version="1.9.5", version_update="patch1"),               # 1.9.5 patch1
+    row(version="1.9.5", version_update="-"),                    # 1.9.5, no update
+]
+
+
+def test_cve_2023_38408_mark_versions():
+    # 9.3p1 is the version the "9.3, update p1" row names: the patch number
+    # is the same, so inside, affected
+    verdict = _fold(_SSH_38408, "9.3p1")
+    assert verdict.verdict == versions.AFFECTED
+    # 9.2p1 is below the 9.3 end: affected, fixed in 9.3
+    verdict = _fold(_SSH_38408, "9.2p1")
+    assert verdict.verdict == versions.AFFECTED
+    assert verdict.fixed_in == "9.3"
+    # 9.7p1 is above every row: no
+    assert _fold(_SSH_38408, "9.7p1").verdict == versions.NO
+    # 9.3p2 is the next patch, not the one the row names, and the CVE names a
+    # patch of 9.3, so the plain 9.3 row is outside too: no
+    assert _fold(_SSH_38408, "9.3p2").verdict == versions.NO
+
+
+def test_cve_2024_6387_mark_versions():
+    # 9.7p1 is inside 8.6 to 9.8: affected, fixed in 9.8
+    verdict = _fold(_SSH_6387, "9.7p1")
+    assert verdict.verdict == versions.AFFECTED
+    assert verdict.fixed_in == "9.8"
+    # 9.8p1 is a patch after 9.8, and the range ends (exclusively) at 9.8, so
+    # it is outside: no
+    assert _fold(_SSH_6387, "9.8p1").verdict == versions.NO
+    # 8.4p1 is below every row: no
+    assert _fold(_SSH_6387, "8.4p1").verdict == versions.NO
+    # 8.5p1 is the version the "8.5, update p1" row names: the patch number
+    # is the same, so inside, affected
+    assert _fold(_SSH_6387, "8.5p1").verdict == versions.AFFECTED
+
+
+def test_cve_2026_123158_mark_version_is_a_platform_maybe():
+    verdict = _fold(_SSH_123158, "9.7p1")
+    assert verdict.verdict == versions.MAYBE
+    assert verdict.why == versions.WHY_PLATFORM
+    # 10.6p2 is a patch after 10.6; the range ends (exclusively) at 10.6 and
+    # the CVE names a patch of 10.6, so it is outside even on a platform row
+    assert _fold(_SSH_123158, "10.6p2").verdict == versions.NO
+
+
+def test_cve_2021_3156_sudo_mark_versions():
+    # 1.9.4p2 is inside 1.9.0 to 1.9.5: affected, fixed in 1.9.5
+    verdict = _fold(_SUDO_3156, "1.9.4p2")
+    assert verdict.verdict == versions.AFFECTED
+    assert verdict.fixed_in == "1.9.5"
+    # 1.9.5p1 is the version the "1.9.5, update patch1" row names: the patch
+    # number is the same, so inside, affected
+    assert _fold(_SUDO_3156, "1.9.5p1").verdict == versions.AFFECTED
+    # 1.9.5p2 is the next patch, not the one the row names: no
+    assert _fold(_SUDO_3156, "1.9.5p2").verdict == versions.NO
+    # 1.9.6p1 is above every row: no
+    assert _fold(_SUDO_3156, "1.9.6p1").verdict == versions.NO
+
+
+# ------------------------------------------------- the base-and-patch rule
+#
+# The letter p in a version mark always means "patch, after the plain
+# version" (OpenSSH 9.7p1, sudo 1.9.5p2, NTP 4.2.8p15, FreeBSD 13.2-p4,
+# Adobe Commerce 2.4.7-p3). A version is "base and patch" when it ends in a
+# number, the letter p and a number. One test per line of the rule table.
+
+
+def test_patch_update_p_or_patch_n_same_inside_above_outside_below_maybe():
+    # table line 1 (corrected): exact version equal to the base, update
+    # p<n>/patch<n>: the same number is inside; the user's number above the
+    # row's is outside; the user's number below it is a maybe (reason update)
+    assert versions.judge(row(version="9.3", version_update="p1"),
+                          "9.3p1").verdict == versions.AFFECTED
+    # patch<n> is the same patch as p<n>, any case, zeros ignored
+    assert versions.judge(row(version="9.3", version_update="patch1"),
+                          "9.3p1").verdict == versions.AFFECTED
+    assert versions.judge(row(version="9.3", version_update="P1"),
+                          "9.3p1").verdict == versions.AFFECTED
+    assert versions.judge(row(version="9.3", version_update="p01"),
+                          "9.3p1").verdict == versions.AFFECTED
+    # the user's patch above the row's: outside
+    assert versions.judge(row(version="9.3", version_update="p1"),
+                          "9.3p2").verdict == versions.NO
+    # the user's patch below the row's: a maybe, reason update. The row can
+    # mean "before p2", and p1 is then affected, so it is never a wrong "no"
+    verdict = versions.judge(row(version="9.3", version_update="p2"),
+                             "9.3p1")
+    assert verdict.verdict == versions.MAYBE
+    assert verdict.why == versions.WHY_UPDATE
+
+
+def test_patch_update_with_a_suffix_above_outside_same_or_below_maybe():
+    # table line 2 (corrected): update p<n>-<something> ("p2-rc1",
+    # "p1-beta1"): the user's number above the row's is outside; the same or
+    # a lower number a maybe, as today
+    # above: outside
+    assert versions.judge(row(version="9.3", version_update="p1-rc1"),
+                          "9.3p2").verdict == versions.NO
+    assert versions.judge(row(version="9.3", version_update="p1-beta1"),
+                          "9.3p2").verdict == versions.NO
+    # same: maybe, as today
+    assert versions.judge(row(version="9.3", version_update="p1-rc1"),
+                          "9.3p1").verdict == versions.MAYBE
+    assert versions.judge(row(version="9.3", version_update="p1-beta1"),
+                          "9.3p1").verdict == versions.MAYBE
+    # below: maybe
+    assert versions.judge(row(version="9.3", version_update="p2-rc1"),
+                          "9.3p1").verdict == versions.MAYBE
+    assert versions.judge(row(version="9.3", version_update="p2-beta1"),
+                          "9.3p1").verdict == versions.MAYBE
+
+
+def test_patch_exact_row_no_update_reads_the_other_rows():
+    # table line 3: exact version equal to the base, no update: outside when
+    # the CVE names a patch of this base in a row of its own, else a maybe
+    assert versions.judge(row(version="9.3"), "9.3p1",
+                          patched_bases={"9.3"}).verdict == versions.NO
+    # a patch of another base does not make this row outside
+    assert versions.judge(row(version="9.3"), "9.3p1",
+                          patched_bases={"9.5"}).verdict == versions.MAYBE
+    # no patch named at all: a maybe, as today
+    assert versions.judge(row(version="9.3"), "9.3p1").verdict == versions.MAYBE
+
+
+def test_patch_exact_row_any_other_update_is_as_today():
+    # table line 4: any other update, as today (a maybe, reason update)
+    verdict = versions.judge(row(version="9.3", version_update="sp1"), "9.3p1")
+    assert verdict.verdict == versions.MAYBE
+    assert verdict.why == versions.WHY_UPDATE
+
+
+def test_patch_range_end_at_the_base_excluded_is_outside():
+    # table line 5: an excluded end equal to the base: 10.6p2 comes after
+    # 10.6, so it is outside; a platform row stays maybe unless outside, and
+    # here it is outside
+    assert versions.judge(row(end="10.6", end_incl=0),
+                          "10.6p2").verdict == versions.NO
+    assert versions.judge(row(end="10.6", end_incl=0, platform=1),
+                          "10.6p2").verdict == versions.NO
+
+
+def test_patch_range_end_at_the_base_included_is_a_maybe():
+    # table line 6: an included end equal to the base: maybe, as today
+    assert versions.judge(row(end="10.6", end_incl=1),
+                          "10.6p2").verdict == versions.MAYBE
+
+
+def test_patch_range_start_at_the_base_is_met():
+    # table line 7: a start equal to the base, inclusive or excluded, is met
+    assert versions.judge(row(start="10.6", start_incl=1),
+                          "10.6p2").verdict == versions.AFFECTED
+    assert versions.judge(row(start="10.6", start_incl=0),
+                          "10.6p2").verdict == versions.AFFECTED
+
+
+def test_patch_row_that_carries_the_patch_is_as_compared():
+    # table line 8: an exact row whose version itself carries the patch is
+    # compared as today; the patch rule does not reach it
+    assert versions.judge(row(version="4.2.8p15"),
+                          "4.2.8p15").verdict == versions.AFFECTED
+    assert versions.judge(row(version="4.2.8p15"),
+                          "4.2.8p1").verdict == versions.NO
+
+
+# The correction's real rows: "before 4.2.8pN" is stored as rows naming the
+# patches under the fix, so a patch below them is affected (a maybe) and a
+# patch above them is past the fix (no).
+_NTP_7427 = [
+    row(version="4.2.8", version_update="p6"),
+    row(version="4.2.8", version_update="p7"),
+    row(version="4.2.8", version_update="p8"),
+]
+_NTP_15025 = [
+    row(start="4.3.97", start_incl=1, end="4.3.101", end_incl=0),
+    row(version="4.2.8", version_update="p11"),
+    row(version="4.2.8", version_update="p12"),
+    row(version="4.2.8", version_update="p13"),
+    row(version="4.2.8", version_update="p14"),
+]
+_NTP_1548 = [row(version="4.2.8", version_update="p4")]
+
+
+def test_ntp_patch_below_a_named_patch_is_maybe_above_is_no():
+    # CVE-2016-7427 "before 4.2.8p9", CVE-2020-15025 "before 4.2.8p15",
+    # CVE-2016-1548 "4.2.8p4 and earlier". 4.2.8p1 is below every named
+    # patch, so it is affected (a maybe, reason update); 4.2.8p15 is above
+    # them, so it is past the fix (no).
+    for rows in (_NTP_7427, _NTP_15025, _NTP_1548):
+        low = _fold(rows, "4.2.8p1")
+        assert low.verdict == versions.MAYBE, low
+        assert low.why == versions.WHY_UPDATE, low
+        high = _fold(rows, "4.2.8p15")
+        assert high.verdict == versions.NO, high
+
+
+def test_ntp_patch_between_two_named_patches_is_maybe():
+    # rows name p4 and p7, the user is on p5: above p4 (outside) but below
+    # p7 (a maybe), so the CVE folds to a maybe, never a wrong "no"
+    between = [row(version="4.2.8", version_update="p4"),
+               row(version="4.2.8", version_update="p7")]
+    verdict = _fold(between, "4.2.8p5")
+    assert verdict.verdict == versions.MAYBE
+    assert verdict.why == versions.WHY_UPDATE
+
+
+_NTP_3405 = [
+    row(version="4.2.8", version_update="p1"),
+    row(version="4.2.8", version_update="p2"),
+    row(version="4.2.8", version_update="p2-rc1"),
+    row(version="4.3.0"),
+]
+
+
+def test_plain_versions_answer_as_before_over_the_fixtures():
+    # the base-and-patch rule reaches only a version that ends in a number,
+    # the letter p and a number. A plain version takes the path of today and
+    # answers exactly as it did before the rule; these verdicts were checked
+    # against the tree before this change over these same rows.
+    ssh = _SSH_38408 + _SSH_6387
+    for version, verdict in (
+        ("9.3", versions.AFFECTED), ("9.7", versions.AFFECTED),
+        ("10.6", versions.NO), ("8.5", versions.AFFECTED),
+        ("9.8", versions.NO), ("4.4", versions.AFFECTED),
+    ):
+        assert _fold(ssh, version).verdict == verdict, version
+    for version, verdict in (
+        ("4.2.8", versions.MAYBE), ("4.3.0", versions.AFFECTED),
+        ("4.2.7", versions.NO),
+    ):
+        assert _fold(_NTP_3405, version).verdict == verdict, version
+    for version, verdict in (
+        ("1.9.5", versions.AFFECTED), ("1.9.4", versions.AFFECTED),
+        ("1.8.31", versions.AFFECTED), ("1.9.6", versions.NO),
+    ):
+        assert _fold(_SUDO_3156, version).verdict == verdict, version
+
+
+def test_a_patch_number_of_any_length_never_raises():
+    row = {"version": "9.7", "version_update": "p1"}
+    long_row = {"version": "9.7", "version_update": "p" + "1" * 5000}
+    assert versions.judge(row, "9.7p" + "1" * 5000).verdict != versions.AFFECTED
+    assert versions.judge(long_row, "9.7p1").verdict == versions.MAYBE

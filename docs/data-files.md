@@ -443,6 +443,7 @@ cannot be compared safely. It never raises. Letter case never decides
    | kind | pattern | example |
    | --- | --- | --- |
    | `n` | digits only | `12` |
+   | `nm` | digits, 1 to 6 letters, digits | `7p1`, `4rc1`, `0u3` |
    | `nl` | digits then letters | `1rc`, `2a` |
    | `ln` | letters then digits | `rc1`, `x64` |
    | `l` | letters only | `rc`, `beta` |
@@ -451,10 +452,25 @@ cannot be compared safely. It never raises. Letter case never decides
    A digit token too long to fit an integer (more than 4300 digits, the
    limit of Python's `int()`) is `x`, not comparable. In JavaScript such
    a token must be treated as `x` too, even though `BigInt` could read
-   it.
+   it. A number with a mark is different: its leading and last numbers are
+   read as whole numbers of any length (by the digits themselves, never by
+   `int()`), so a very long run of digits neither raises nor turns `x`. A
+   token with more parts (`3f2a1b`, a commit) is not `nm`.
 
    Then, for the two kinds:
 
+   - at least one `nm` and the other `nm`, `n` or `nl`: **only when at
+     least one earlier token pair was compared and equal**; as the first
+     token it is `null` (another numbering, a Windows `22h2` against
+     `10.0.19045`). The leading numbers decide when they differ (`9.7p1` >
+     `9.6`, `9.7p1` < `9.8`, `3.4rc1` > `3.3`, `6.0u3` < `6.5`). When the
+     leading numbers are equal and both are `nm` with the same letters, the
+     last numbers decide (`9.7p1` < `9.7p2`). Everything else is `null`: a
+     mark against a whole number or a number with a letter with equal
+     leading numbers (`9.7p1` against `9.7`, `3.4rc1` against `3.4`), or
+     different marks (`3.4rc1` against `3.4p1`) - nobody knows here whether
+     the mark means before or after, and an exact row "9.3, update p1" must
+     keep fitting "9.3p1".
    - `n` or `nl` on both sides: compare the numbers; the first that
      differs decides. When the numbers are equal, compare the letter
      parts: an empty letter part (a plain number) is smaller than any
@@ -468,9 +484,9 @@ cannot be compared safely. It never raises. Letter case never decides
 9. When every token pair matched: `0`.
 
 So `9` < `10` (a number, not a text), `01` = `1`, `1.0` = `1.0.0`
-(padding with `0`), `1.0` < `1.0.1`, `1.0-rc1` < `1.0-rc2`, `v1.0` =
-`1.0` only after normalisation (below), and `1a` vs `1b` compares the
-letters.
+(padding with `0`), `1.0` < `1.0.1`, `1.0-rc1` < `1.0-rc2`, `9.7p1` >
+`9.6`, `v1.0` = `1.0` only after normalisation (below), and `1a` vs
+`1b` compares the letters.
 
 ### The version the user gave
 
@@ -558,6 +574,47 @@ The rules, in order:
 
 The reason is set for a maybe only. The fix candidate comes along with
 `maybe` and `affected`.
+
+### The patch mark: a version that is "base and patch"
+
+The letter `p` in a version mark always means "patch, after the plain
+version": OpenSSH `9.7p1`, sudo `1.9.5p2`, NTP `4.2.8p15`, FreeBSD
+`13.2-p4`, Adobe Commerce `2.4.7-p3`. The letters `rc`, `u`, `b`, `sp`,
+`r` and the rest keep their meaning. A version is "base and patch" when
+it ends in a number, the letter `p` in any case, and a number of at most
+9 digits (the same limit holds for the update); the part
+before is the base and the number after the `p` is the patch. A token
+with more parts (`3f2a1b`) is not of this form, and neither is a mark
+whose letters are not `p`.
+
+`judge` reads such a version against a row before the rules above, and
+only for the letter `p`. With `base` the part before the `p` and `patch`
+the number after it:
+
+- a range whose end equals the base and is excluded ("before 10.6"):
+  outside, base+patch comes after the base (`10.6p2`);
+- a range whose end equals the base and is included: inside unknown, as
+  above;
+- a range whose start equals the base, inclusive or excluded: that limit
+  is met, base+patch is above the base;
+- an exact row (no range) whose `version` equals the base:
+  - update `p<n>` or `patch<n>` (any case, leading zeros ignored): the
+    same number is inside; the user's patch above the row's is outside;
+    the user's patch below it is a maybe, reason `update`, since the row
+    can mean "before `p<n+1>`" and a lower patch is then affected, so it
+    is never a wrong "no";
+  - update `p<n>-<something>` (`p2-rc1`, `p1-beta1`): the user's patch
+    above the row's is outside; the same or a lower number is a maybe,
+    as above;
+  - no update: outside when the same CVE names a patch of this base in an
+    exact row of its own (the lookup passes those bases as
+    `patched_bases`), else inside unknown, as above;
+  - any other update, or a `version` that is not the base: the rules
+    above answer, unchanged;
+- an exact row whose `version` itself carries the patch (`4.2.8p15`):
+  the rules above compare it, the patch rule does not reach it.
+
+A `platform` row stays a maybe unless the patch rule puts it outside.
 
 ### Merging the rows of one CVE
 

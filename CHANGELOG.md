@@ -517,6 +517,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Versions with a patch are compared: `9.7p1` is newer than `9.6`, and
+  `4.2.8p15`, `2.4.7-p3` or `13.2-p4` are read against rows that name a
+  patch. A patch below the one a row names stays "check by hand".
 - A CVE without a named product took its name from inside longer words of its
   description: "crafted" became "Craft", "modify" became "Dify", "controller"
   became "Roller" and "Unified" became "Unifi". Only whole words count now, and
