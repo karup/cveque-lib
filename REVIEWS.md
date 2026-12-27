@@ -3,6 +3,18 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: the repo of a product, 2026-12-26
+
+A tester added `php/php-src` to the page and saw no CVE of PHP. Products now name the GitHub repos that hold their own code.
+
+| Seat | Severity | Finding | Result |
+|---|---|---|---|
+| Product | High | A wrong or loosely related repo would show somebody the CVEs of another product | Only the project's own repo or its own mirror, 61 products by hand; each one was looked up on GitHub, and its last 100 tags were read against `repo_tags` |
+| Product | Medium | Tags of parts of a project look like versions (`api/v1.57.0` in moby, `mysql-cluster-8.0.51`) | `repo_tags` names what may stand before the version; anything else gives no version, so "check by hand" |
+| Product | Low | Kong, Teleport, Boundary and Linkerd have no name to look up in the data | Left out, and the check refuses a repo without a `cpe` |
+| Security | None | Public names in a data file, read as text; no new request | Checked |
+| Code | Low | The same repo under two products, in other letters | The check refuses it, GitHub ignores case |
+
 ## Unreleased: names from the text are whole words, 2026-12-26
 
 Found while the page's "Next up" was tried with real data: a CVE of Mitel MiCollab was listed as "Unifi".

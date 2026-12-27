@@ -91,7 +91,7 @@ conditions, one that is not. `on` is the id of the system that has the flaw.
 
 A product is a brand or a distribution: `id`, `name`, `role` (the entity it
 belongs to), and if known `image` (names of container images), `traits`,
-`goes_with`, `aliases`, `order` and `cpe` (`vendor:product` as NVD writes
+`goes_with`, `aliases`, `order`, `repos`, `repo_tags` and `cpe` (`vendor:product` as NVD writes
 it). Without `image` the id is looked for in image names; use `"image": []`
 for something that never runs as a container. A brand is always a product,
 never an alias. Never guess a `cpe`; leave it out, and a product left out
@@ -106,6 +106,15 @@ have always shared their id with an entity alias).
 releases of one product (the Windows releases) newest first with it, and
 it is used only when everything else is equal. It changes no priority and
 no placement.
+
+`repos` names the GitHub repos that hold the product's own code
+(`["php/php-src"]`), so a person who adds that repo also gets the CVEs of
+the product. Only the project's own repo or its own mirror, checked by hand:
+never a fork, a plugin or a package that only uses the product. `repo_tags`
+says what stands before the version in its release tags (`["php-"]` for
+`php-8.5.14`); a tag that is the version itself always counts. Any other tag
+gives no version, and the answer is then "check by hand", never "not
+affected".
 
 A product may also carry `cpe_not`: a list of `{"cpe": …, "reason": …}` for a
 cpe name the product deliberately does not look up under, with the reason in

@@ -41,7 +41,7 @@ ENTITY_KEYS = frozenset({
 })
 PRODUCT_KEYS = frozenset({
     "id", "name", "role", "image", "traits", "goes_with", "cpe", "tags",
-    "aliases", "cpe_not", "order", "versions",
+    "aliases", "cpe_not", "order", "versions", "repos", "repo_tags",
 })
 # The optional `versions` field of a product: the version forms it uses.
 _VERSIONS_KEYS = frozenset({"starts", "add", "example", "where"})
@@ -54,6 +54,12 @@ _KIND_JOB_ID_RE = re.compile(r"[a-z][a-z0-9_]*(?:-[a-z0-9_]+)*")
 _ICON_RE = re.compile(r"[MmLlHhVvCcSsQqAaZz0-9 .,\-]+")
 _IMAGE_RE = re.compile(r"[a-z0-9][a-z0-9.\-]*")
 _CPE_RE = re.compile(r"[a-z0-9_.\-!]+:[a-z0-9_.\-!]+")
+# A repo on GitHub, "owner/name", with GitHub's own rules for both parts.
+_REPO_RE = re.compile(
+    r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38}[A-Za-z0-9])?/[A-Za-z0-9._-]{1,100}"
+)
+# What stands before the version in a release tag: "php-", "v", "rel/".
+_REPO_TAG_RE = re.compile(r"[A-Za-z0-9._/@-]{1,24}")
 # A tag: what a person types or how a team groups things. Lower case, 2 to
 # 24 characters, letters, digits, space and the three punctuation marks.
 _TAG_RE = re.compile(r"[a-z0-9 .+\-]{2,24}")
@@ -405,6 +411,42 @@ def _check_versions(versions, product_id, problems):
             )
 
 
+def _check_repos(product, repos, problems):
+    """The optional `repos` and `repo_tags` of a product: the GitHub repos
+    that hold its own code, and what stands before the version in their
+    release tags. A repo belongs to one product only, in any case of its
+    letters, or a reader would show the CVEs of the wrong one."""
+    product_id = product["id"]
+    if "repos" in product:
+        listed = product["repos"]
+        if not isinstance(listed, list) or not listed:
+            problems.append(f"{product_id}: repos must be a list of owner/name")
+        if not _list_of(product.get("cpe")):
+            problems.append(
+                f"{product_id}: repos without a cpe, there is nothing to look up"
+            )
+        for repo in _list_of(listed):
+            if not (isinstance(repo, str) and _REPO_RE.fullmatch(repo)):
+                problems.append(f"{product_id}: repo {repo} must be owner/name")
+                continue
+            owner = repos.setdefault(repo.lower(), product_id)
+            if owner != product_id:
+                problems.append(
+                    f"{product_id}: repo {repo} already belongs to {owner}"
+                )
+    if "repo_tags" in product:
+        starts = product["repo_tags"]
+        if "repos" not in product:
+            problems.append(f"{product_id}: repo_tags without repos")
+        if not isinstance(starts, list) or not starts or not all(
+            isinstance(start, str) and _REPO_TAG_RE.fullmatch(start)
+            for start in starts
+        ):
+            problems.append(
+                f"{product_id}: repo_tags must be a list of tag beginnings"
+            )
+
+
 def _check_not_offered(not_offered, problems):
     """entities.json `not_offered`: the names no product offers, each with
     a reason. A name is a prefix of a cpe id, so "qualcomm:" covers a whole
@@ -620,6 +662,7 @@ def _check_entities(entities, products, weakness_groups, problems):
         _check_stops(entity, weakness_groups, problems)
 
     # the products on their own
+    repos = {}  # every repo in lower case and its product
     for product in products:
         product_id = product.get("id")
         if not (isinstance(product_id, str) and product_id in ids):
@@ -673,6 +716,7 @@ def _check_entities(entities, products, weakness_groups, problems):
                 )
         if "versions" in product:
             _check_versions(product.get("versions"), product_id, problems)
+        _check_repos(product, repos, problems)
         _check_tags(product, problems)
         # the aliases of a product: unique across entities and products.
         # The product's own id is not one of them: the Docker and Kubernetes

@@ -463,6 +463,47 @@ def test_product_image_and_cpe_format(valid):
     assert any("must be vendor:product" in p for p in check_one(broken))
 
 
+def test_a_repo_belongs_to_one_product_only(valid):
+    # GitHub reads owner and name in any case, so the check does too; the
+    # wrong product would show the wrong CVEs for somebody's repo
+    assert "php/php-src" in product(valid, "php")["repos"]
+    broken = copy.deepcopy(valid)
+    product(broken, "nginx")["repos"] = ["PHP/php-SRC"]
+    assert any("already belongs to" in p for p in check_one(broken))
+
+
+@pytest.mark.parametrize("repo", [
+    "php-src", "https://github.com/php/php-src", "php/php-src/", "php/", "", 7,
+])
+def test_a_repo_is_owner_and_name(valid, repo):
+    broken = copy.deepcopy(valid)
+    product(broken, "php")["repos"] = [repo]
+    assert any("must be owner/name" in p for p in check_one(broken))
+
+
+@pytest.mark.parametrize("repos", [[], "php/php-src", None])
+def test_repos_must_be_a_list_with_a_repo(valid, repos):
+    broken = copy.deepcopy(valid)
+    product(broken, "php")["repos"] = repos
+    assert any("repos must be a list" in p for p in check_one(broken))
+
+
+def test_repos_need_a_cpe_to_look_up(valid):
+    broken = copy.deepcopy(valid)
+    del product(broken, "php")["cpe"]
+    assert any("repos without a cpe" in p for p in check_one(broken))
+
+
+def test_repo_tags_are_beginnings_and_need_repos(valid):
+    for starts in ([], "php-", [""], ["php "], [3]):
+        broken = copy.deepcopy(valid)
+        product(broken, "php")["repo_tags"] = starts
+        assert any("repo_tags must be" in p for p in check_one(broken)), starts
+    broken = copy.deepcopy(valid)
+    del product(broken, "php")["repos"]
+    assert any("repo_tags without repos" in p for p in check_one(broken))
+
+
 def test_product_with_too_many_cpe_names_is_refused(valid):
     # One system in a lookup may carry at most operations.MAX_PRODUCTS cpe
     # names; the checker reads the same constant and refuses a product with
