@@ -370,6 +370,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   up to three biggest products of the maker, with 10 or more CVEs each,
   stand before small products and before names that only start with the
   word. `cases.json` has cases for the order.
+- The product search reads a query the way people type a maker and a
+  product: "oracle virtualbox" gives VirtualBox, "juniper networks" gives
+  Junos, "red hat openshift" gives OpenShift, "docker desktop" gives
+  Docker Desktop, "trend micro apex one" gives Apex One, "php group php"
+  gives PHP, and "fortinet fortios" is Fortinet's FortiOS, no longer a
+  small Siemens product. The company words (inc, incorporated, corp,
+  corporation, co, company, ltd, limited, llc, gmbh, ag, ab, plc,
+  software, networks, network, systems, technologies, technology, labs,
+  communications, foundation, group, project) fall off the end of a
+  maker's name and off the front of the rest of a query; a one-word query
+  keeps its old answers, only a maker's other spellings may join in.
+  `cases.json` has cases for the new order.
 - A CVE that names "7.0" and "7.0.0" no longer rules out 7.0.2: these are
   one version, not a more precise one. ESXi 7.0.2 was missing
   CVE-2024-22252 and three more.

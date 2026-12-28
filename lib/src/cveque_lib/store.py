@@ -1019,9 +1019,27 @@ def products_of_cves(conn: sqlite3.Connection, ids) -> dict:
 # they are big enough to be what the person meant (at least
 # MAKER_LEAD_MIN_CVES CVEs) and among the biggest few of them
 # (MAKER_LEAD_COUNT), so a small product of somebody else under the maker's
-# name, and a fourth big product, wait their turn.
+# name, and a fourth big product, wait their turn. A maker is found by the
+# way the data spells its name too ("red hat" finds "redhat"), and a query
+# of maker and product ("oracle virtualbox") finds the product under the
+# maker even when no key holds the whole query.
 MAKER_LEAD_MIN_CVES = 10
 MAKER_LEAD_COUNT = 3
+
+# The company words: the kind of business a vendor is, not a part of its
+# name. They fall off the end of a vendor's words and off the front of the
+# rest of a query, so "juniper", "juniper networks" and "juniper inc" all
+# mean the same maker, and "php group php" reads as the maker "php" and
+# the product "php".
+_COMPANY_WORDS = frozenset({
+    "inc", "incorporated", "corp", "corporation", "co", "company", "ltd",
+    "limited", "llc", "gmbh", "ag", "ab", "plc", "software", "networks",
+    "network", "systems", "technologies", "technology", "labs",
+    "communications", "foundation", "group", "project",
+})
+
+# The signs a word loses at both ends: "Inc." is "inc", "(HQ)" is "hq".
+_WORD_SIGNS = ". , ( ) \\"
 
 
 def _own_cves(row):
@@ -1030,32 +1048,137 @@ def _own_cves(row):
     return cves if isinstance(cves, int) else 0
 
 
+def _search_words(text):
+    """The words of a search text: `search_key` split at spaces, "&" as
+    "and", the other words with the signs . , ( ) \\ stripped from both
+    ends, and the empty words left out."""
+    words = []
+    for word in search_key(text).split(" "):
+        if word == "&":
+            word = "and"
+        else:
+            word = word.strip(_WORD_SIGNS)
+        if word:
+            words.append(word)
+    return words
+
+
+def _glue(words):
+    """The words joined without anything between them."""
+    return "".join(words)
+
+
+def _base(words):
+    """The list without its company words at the end; at least one word
+    stays, so a list of nothing but company words keeps itself."""
+    end = len(words)
+    while end > 1 and words[end - 1] in _COMPANY_WORDS:
+        end -= 1
+    return words[:end]
+
+
+def _forms(words):
+    """{glue(words), glue(base(words))}: the two texts a maker's name is
+    met by, however the data spells it."""
+    return {_glue(words), _glue(_base(words))}
+
+
+def _maker_and_product(cuts, v_forms, products, product):
+    """What a row's product is to a query of maker and product: "exact",
+    "part", or None.
+
+    `cuts` holds, per cut of the query, the glued words before the cut
+    (the head), the words after it without their company words at the
+    front (the rest), and the glued rest. A cut is met when its head is
+    one of the vendor's forms. Then the product is exact when its glued
+    words are the glued rest ("juniper" "junos" under "juniper"), and
+    part when every word of the rest begins a word of the product
+    ("virtualbox" under "vm virtualbox"). One exact cut is enough for
+    exact; else one part cut is enough for part. The product's words are
+    worked out once per product, and only when a cut is met.
+    """
+    part = False
+    p_info = None
+    for head, rest, rest_glue in cuts:
+        if head not in v_forms:
+            continue
+        if p_info is None:
+            p_info = products.get(product)
+            if p_info is None:
+                p_words = _search_words(product)
+                p_info = (p_words, _glue(p_words))
+                products[product] = p_info
+        p_words, p_glue = p_info
+        if p_glue == rest_glue:
+            return "exact"
+        if all(any(pw.startswith(word) for pw in p_words) for word in rest):
+            part = True
+    return "part" if part else None
+
+
+def _search_rows(conn, needle, q_words):
+    """The candidate rows of a query, by CVE count and id.
+
+    SQL fetches the rows of today (the vendor or product key holds the
+    whole query) plus the rows whose vendor, without spaces and dots,
+    begins with one of the glued heads of the query. Every glued head is
+    an extension of the first word's glue (the heads are the query's
+    words glued up to each cut, and the glued base is one of them), so a
+    vendor that begins with any of them begins with the first: one
+    condition on the first word fetches exactly those rows. Python below
+    decides the rule, so a head that only looks like a maker adds nothing;
+    "%" and "_" in a query stay plain characters, never wildcards.
+    """
+    plain = _like_escape(needle)
+    sql = (
+        "SELECT id, vendor, product, cves, pkey, vkey FROM products "
+        "WHERE pkey LIKE ? ESCAPE '\\' OR vkey LIKE ? ESCAPE '\\'"
+    )
+    params = ["%" + plain + "%", "%" + plain + "%"]
+    if q_words:
+        sql += (
+            " OR REPLACE(REPLACE(vkey, ' ', ''), '.', '') "
+            "LIKE ? ESCAPE '\\'"
+        )
+        # no dots here either: a vendor may be called "probe.cgi"
+        params.append(_like_escape(q_words[0].replace(".", "")) + "%")
+    names = ("id", "vendor", "product", "cves", "pkey", "vkey")
+    return [
+        dict(zip(names, row))  # any connection, with named rows or without
+        for row in conn.execute(sql + " ORDER BY cves DESC, id", params)
+    ]
+
+
 def _search_group(row, needle, leading):
-    """The first of the five groups of `search_products` the row fits."""
-    if row["pkey"] == needle and _own_cves(row) >= MAKER_LEAD_MIN_CVES:
+    """The first of the six groups of `search_products` the row fits."""
+    big = _own_cves(row) >= MAKER_LEAD_MIN_CVES
+    exact = row["match"] == "exact"
+    part = row["match"] == "part"
+    if big and (row["pkey"] == needle or exact):
         return 0
-    if row["id"] in leading:
+    if big and row["maker"] and row["id"] in leading:
         return 1
-    if row["pkey"] == needle:
+    if big and part:
         return 2
-    if row["pkey"].startswith(needle):
+    if not big and (row["pkey"] == needle or exact):
         return 3
-    return 4
+    if row["pkey"].startswith(needle) or (part and not big):
+        return 4
+    return 5
 
 
 def _search_ordered(rows, needle):
     """The matching rows in the search order: SQLite gives them by CVE
     count and id (the order inside a group), and each moves to its first
     group, stable within a group. The maker's rows that lead (group 1) are
-    the biggest MAKER_LEAD_COUNT rows whose vendor key is the query and
-    whose own count is big enough; equal counts: the lower id first."""
+    the biggest MAKER_LEAD_COUNT rows that are big and makers; equal
+    counts: the lower id first."""
     leading = {
         row["id"]
         for row in sorted(
             (
                 row for row in rows
-                if row["vkey"] == needle
-                and _own_cves(row) >= MAKER_LEAD_MIN_CVES
+                if row["maker"] and _own_cves(row) >= MAKER_LEAD_MIN_CVES
             ),
             key=lambda row: (-_own_cves(row), row["id"]),
         )[:MAKER_LEAD_COUNT]
@@ -1068,23 +1191,48 @@ def _search_ordered(rows, needle):
 def search_products(conn: sqlite3.Connection, query, *, limit, joined=None):
     """The products whose vendor or product holds the query, best first.
 
-    Each matching row gets the first group that fits:
+    A row is found when its product or vendor key holds the whole query
+    (as today), or when it is a maker, or when it is a maker and product:
 
-    0. its product key equals the query and its own `cves` is at least
-       MAKER_LEAD_MIN_CVES;
-    1. its vendor key equals the query, its own `cves` is at least
-       MAKER_LEAD_MIN_CVES, and it is one of the MAKER_LEAD_COUNT such
-       rows with the most CVEs (equal counts: the lower id first);
-    2. its product key equals the query (fewer CVEs than that);
-    3. its product key starts with the query;
-    4. the rest.
+    - maker: the forms of the query and the forms of the vendor's words
+      have a text in common. The forms of a list of words are the words
+      glued ("juniper networks" is "junipernetworks") and the words glued
+      without their company words at the end ("juniper networks" is also
+      "juniper"); the company words are inc, incorporated, corp,
+      corporation, co, company, ltd, limited, llc, gmbh, ag, ab, plc,
+      software, networks, network, systems, technologies, technology,
+      labs, communications, foundation, group and project. So "red hat"
+      finds "redhat" and "juniper networks" finds "juniper".
+
+    - maker and product: a cut of the query whose glued words before the
+      cut are one of the vendor's forms, and the words after the cut,
+      without their company words at the front, not empty; then the
+      product is exact when its glued words are the glued rest, and part
+      when every word of the rest begins a word of the product. So
+      "oracle virtualbox" finds "vm virtualbox" (part) and "mikrotik
+      routeros" finds "routeros" (exact).
+
+    Each matching row gets the first group that fits ("big" is the row's
+    own `cves` at least MAKER_LEAD_MIN_CVES):
+
+    0. big, and its product key equals the query, or maker and product is
+       exact;
+    1. big, a maker, and one of the MAKER_LEAD_COUNT such rows with the
+       most CVEs (equal counts: the lower id first);
+    2. big, and maker and product is part;
+    3. not big, and its product key equals the query, or maker and
+       product is exact;
+    4. its product key starts with the query, or maker and product is
+       part and not big;
+    5. the rest.
 
     Inside a group: most CVEs first, then the id. "Its own `cves`" is the
     number of the row, never the number of a joined group. The order is
     worked out before `limit` cuts, so a maker's products are never cut
-    off by many products that start with the word. SQLite does the
-    matching; "%" and "_" in the query are plain characters, never
-    wildcards.
+    off by many products that start with the word. SQL fetches the rows
+    of today plus the rows whose vendor, without spaces and dots, begins
+    with one of the glued heads of the query; Python decides the rule, so
+    "%" and "_" in the query are plain characters, never wildcards.
 
     The names of one `same` group of `joined` are one hit: the group id, at
     the best place any of its names would have, with `cves` the number of
@@ -1096,19 +1244,42 @@ def search_products(conn: sqlite3.Connection, query, *, limit, joined=None):
     needle = search_key(query)
     if not needle:
         return []
-    plain = _like_escape(needle)
-    sql = (
-        "SELECT id, vendor, product, cves, pkey, vkey FROM products "
-        "WHERE pkey LIKE ? ESCAPE '\\' OR vkey LIKE ? ESCAPE '\\' "
-        "ORDER BY cves DESC, id"
-    )
-    names = ("id", "vendor", "product", "cves", "pkey", "vkey")
-    rows = _search_ordered([
-        dict(zip(names, row))  # any connection, with named rows or without
-        for row in conn.execute(
-            sql, ("%" + plain + "%", "%" + plain + "%")
+    q_words = _search_words(query)
+    q_forms = _forms(q_words) if q_words else frozenset()
+    # The cuts of the query: per cut, the head glued before it, the rest
+    # of the query without its company words at the front, and the glued
+    # rest. A cut with an empty rest is no cut.
+    cuts = []
+    for k in range(1, len(q_words)):
+        rest = q_words[k:]
+        while rest and rest[0] in _COMPANY_WORDS:
+            rest = rest[1:]
+        if rest:
+            cuts.append((_glue(q_words[:k]), rest, _glue(rest)))
+    rows = []
+    vendors = {}  # vendor text -> (forms, is a maker), once per vendor
+    products = {}  # product text -> (words, glue), once per product
+    for row in _search_rows(conn, needle, q_words):
+        vendor = row["vendor"]
+        v_info = vendors.get(vendor)
+        if v_info is None:
+            v_forms = _forms(_search_words(vendor))
+            v_info = (v_forms, bool(q_forms & v_forms))
+            vendors[vendor] = v_info
+        v_forms, maker = v_info
+        match = (
+            _maker_and_product(cuts, v_forms, products, row["product"])
+            if cuts else None
         )
-    ], needle)
+        if not (
+            maker or match
+            or needle in row["pkey"] or needle in row["vkey"]
+        ):
+            continue  # a fetched head that only looks like a maker
+        row["maker"] = maker
+        row["match"] = match
+        rows.append(row)
+    rows = _search_ordered(rows, needle)
 
     same_of = (joined or {}).get("same_of", {})
     members_of = (joined or {}).get("members", {})

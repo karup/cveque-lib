@@ -1032,18 +1032,51 @@ with every case.
   then the name.
 - `search_order.cases`: the order of the product search (GET
   /products; the `joined.search` cases answer with the same order), each
-  case `{"query", "hits"}`, the first 10 hits of the library for that query. Every product row that
-  matches the query (its vendor or product name holds it; "%" and "_" in
-  the query are plain characters, never wildcards) gets the first group
-  that fits:
-  1. its product key equals the query and its own CVE count is at least
-     10;
-  2. its vendor key equals the query, its own CVE count is at least 10,
-     and it is one of the three such rows with the most CVEs (equal
-     counts: the lower id first);
-  3. its product key equals the query (fewer than 10 CVEs);
-  4. its product key starts with the query;
-  5. the rest.
+  case `{"query", "hits"}`, the first 10 hits of the library for that query.
+  A product row matches the query when its vendor or product key holds the
+  whole query key, or when it is a maker, or when it is a maker and
+  product. The key of a text is its name lower cased, with space, `_` and
+  `-` all one space; "%" and "_" in a query are plain characters, never
+  wildcards. The rule, in order:
+
+  - The words of a text: its key split at spaces, "&" read as "and", the
+    other words with the signs `. , ( ) \` stripped from both ends, and
+    the empty words left out.
+  - The company words: inc, incorporated, corp, corporation, co, company,
+    ltd, limited, llc, gmbh, ag, ab, plc, software, networks, network,
+    systems, technologies, technology, labs, communications, foundation,
+    group, project.
+  - The forms of a list of words: the words glued together (nothing
+    between them) and the words glued without their company words at the
+    end, at least one word staying. "juniper networks" is both
+    "junipernetworks" and "juniper".
+  - Maker: the forms of the query and the forms of the vendor's words
+    have a text in common. "arista" finds "arista networks", "red hat"
+    finds "redhat", "juniper networks" finds "juniper".
+  - Maker and product: a cut of the query after any of its words but the
+    last, whose glued head (the words before the cut, glued) is one of
+    the vendor's forms, and whose rest (the words after the cut, without
+    their company words at the front) is not empty. Then the product is
+    exact when its glued words are the glued rest ("mikrotik routeros"
+    finds "routeros") and part when every word of the rest begins a word
+    of the product ("oracle virtualbox" finds "vm virtualbox", "idrac"
+    finds "idrac9 firmware"). One exact cut is enough for exact; else one
+    part cut is enough for part.
+
+  Every matching row gets the first group that fits ("big" is the row's
+  own CVE count at least 10):
+
+  1. big, and the product key equals the query, or maker and product is
+     exact;
+  2. big, a maker, and one of the three such rows with the most CVEs
+     (equal counts: the lower id first);
+  3. big, and maker and product is part;
+  4. not big, and the product key equals the query, or maker and product
+     is exact;
+  5. the product key starts with the query, or maker and product is part
+     and not big;
+  6. the rest.
+
   Inside a group: most CVEs first, then the id. "Its own" count is the
   number of the row, never the number of a joined group. The order is
   worked out before `limit` cuts, so a maker's products are never cut

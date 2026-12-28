@@ -92,12 +92,18 @@ def _search_cases():
     return cases if isinstance(cases, list) else []
 
 
-# The search order cases: names of makers and of products, answered by the
-# product search on this snapshot (store.search_products says the order).
+# The search order cases: names of makers and of products, and queries of
+# maker and product, answered by the product search on this snapshot
+# (store.search_products says the order). A small snapshot without the
+# rows of a query simply answers fewer hits; it never breaks the cases.
 _SEARCH_ORDER_LIMIT = 10
 _SEARCH_ORDER_QUERIES = [
     "mikrotik", "canonical", "juniper", "linksys", "checkpoint",
     "axis", "git", "curl", "vlc", "oracle", "microsoft",
+    "oracle virtualbox", "fortinet fortios", "arista networks",
+    "juniper networks", "red hat openshift", "linux kernel",
+    "canonical ubuntu", "apache http server", "veeam backup and replication",
+    "check point gateway", "d-link dir-815", "docker desktop", "php group php",
 ]
 
 

@@ -370,6 +370,12 @@ def main():
                 "exploit is public, else null), so the recorded score, "
                 "lookup and cve-detail answers that carry facts gained "
                 "the one key; no other answer changed. "
+                "The knowledge products gained their aliases (apple ios, "
+                "oracle java, java se, oracle java se, splunk enterprise, "
+                "mongodb server), so the environment answer and its ETag "
+                "changed again; the product search reads a maker and a "
+                "product together now, but the recorded /products answers "
+                "did not change. "
                 "built_at is fixed in the past so meta.stale is always "
                 "true.",
         "snapshot": SNAPSHOT,

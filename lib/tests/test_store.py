@@ -764,6 +764,310 @@ def test_search_products_percent_and_underscore_stay_plain(tmp_path):
         conn.close()
 
 
+# The maker and product rule of the search order: a query of a maker and a
+# product finds the product under the maker even when no key holds the
+# whole query. The tests below go through search_products only.
+
+
+def test_search_products_the_six_groups_in_order(tmp_path):
+    conn = store.connect_new(tmp_path / "build.db")
+    try:
+        numbers = {}
+        # group 0: the product key equal to the query (big) and the exact
+        # product of a big row
+        add_product(conn, numbers, "acme", "acme tools", 12, "AT")
+        add_product(conn, numbers, "acme", "tools", 10, "T")
+        # group 1: the maker's big product, the only big maker here
+        add_product(conn, numbers, "acme tools inc", "wrench", 30, "W")
+        # group 2: the part product of a big row
+        add_product(conn, numbers, "acme", "tools box", 15, "TB")
+        # group 3: the exact product of a small row (the vendor "acme inc"
+        # folds to the same maker)
+        add_product(conn, numbers, "acme inc", "tools", 5, "IT")
+        # group 4: the big product that only starts with the query, and
+        # the small part product
+        add_product(conn, numbers, "shop", "acme tools galaxy", 500, "G")
+        add_product(conn, numbers, "acme", "tools junior", 3, "TJ")
+        # group 5: the row that only holds the query inside a longer name
+        add_product(conn, numbers, "shop", "the acme tools shop", 7, "TS")
+        store.finish_products(conn)
+
+        # each group before the next; inside a group the most CVEs first
+        found = store.search_products(conn, "acme tools", limit=20)
+        assert [entry["id"] for entry in found] == [
+            "acme:acme tools",
+            "acme:tools",
+            "acme tools inc:wrench",
+            "acme:tools box",
+            "acme inc:tools",
+            "shop:acme tools galaxy",
+            "acme:tools junior",
+            "shop:the acme tools shop",
+        ]
+    finally:
+        conn.close()
+
+
+def test_search_products_maker_and_product_at_ten_and_nine_cves(tmp_path):
+    conn = store.connect_new(tmp_path / "build.db")
+    try:
+        numbers = {}
+        # exact at 10 CVEs is big (group 0), at 9 it is not (group 3);
+        # part at 10 is big (group 2), at 9 it is not (group 4)
+        add_product(conn, numbers, "acme", "tools", 10, "T")
+        add_product(conn, numbers, "acme inc", "tools", 9, "IT")
+        add_product(conn, numbers, "acme", "tools box", 10, "TB")
+        add_product(conn, numbers, "acme inc", "tools box", 9, "ITB")
+        store.finish_products(conn)
+
+        found = store.search_products(conn, "acme tools", limit=20)
+        assert [entry["id"] for entry in found] == [
+            "acme:tools",        # group 0: exact, 10 CVEs
+            "acme:tools box",    # group 2: part, 10 CVEs
+            "acme inc:tools",    # group 3: exact, 9 CVEs
+            "acme inc:tools box",  # group 4: part, 9 CVEs
+        ]
+    finally:
+        conn.close()
+
+
+def test_search_products_the_maker_at_ten_and_nine_cves(tmp_path):
+    conn = store.connect_new(tmp_path / "build.db")
+    try:
+        numbers = {}
+        # a maker at 10 CVEs leads (group 1); at 9 it is not big and
+        # waits with the rest (group 5)
+        add_product(conn, numbers, "acme", "wrench", 10, "W")
+        add_product(conn, numbers, "acme inc", "wrench", 9, "IW")
+        store.finish_products(conn)
+
+        found = store.search_products(conn, "acme", limit=20)
+        assert [entry["id"] for entry in found] == [
+            "acme:wrench",       # group 1: the maker, 10 CVEs
+            "acme inc:wrench",   # the maker's other spelling, 9 CVEs
+        ]
+    finally:
+        conn.close()
+
+
+def test_search_products_the_cut_after_a_two_word_maker_base(tmp_path):
+    conn = store.connect_new(tmp_path / "build.db")
+    try:
+        numbers = {}
+        # "palo alto networks" folds to "paloalto" (two words at the
+        # base), so the cut of "palo alto networks pan-os" lands after
+        # "alto", not after "palo"; the company word "networks" falls off
+        # the front of the rest
+        add_product(conn, numbers, "Palo Alto Networks", "PAN-OS", 12, "P")
+        add_product(conn, numbers, "Palo Alto Networks", "PAN-OS Extra", 11, "PE")
+        add_product(conn, numbers, "Palo Alto Networks", "OS", 5, "O")
+        store.finish_products(conn)
+
+        found = store.search_products(conn, "palo alto networks pan-os",
+                                      limit=20)
+        # exact first, then the part; the product "OS" is not found: the
+        # rest is "pan os", and no word of "os" begins "pan"
+        assert [entry["id"] for entry in found] == [
+            "Palo Alto Networks:PAN-OS",
+            "Palo Alto Networks:PAN-OS Extra",
+        ]
+    finally:
+        conn.close()
+
+
+def test_search_products_a_maker_with_a_dot_inside_its_name(tmp_path):
+    conn = store.connect_new(tmp_path / "build.db")
+    try:
+        numbers = {}
+        add_product(conn, numbers, "probe.cgi", "sensor", 3, "S")
+        add_product(conn, numbers, ".hidden", "sensor", 2, "H")
+        store.finish_products(conn)
+        for query, wanted in (("probe.cgi sensor", "probe.cgi:sensor"),
+                              (".hidden sensor", ".hidden:sensor")):
+            found = store.search_products(conn, query, limit=20)
+            assert [entry["id"] for entry in found] == [wanted]
+    finally:
+        conn.close()
+
+
+def test_search_products_the_cut_over_company_words_in_between(tmp_path):
+    conn = store.connect_new(tmp_path / "build.db")
+    try:
+        numbers = {}
+        # "apache software foundation" folds to "apache"; the query keeps
+        # its company words, and they fall off the front of the rest, so
+        # the cut after "apache" leaves "tomcat"
+        add_product(conn, numbers, "Apache Software Foundation", "Tomcat",
+                    11, "T")
+        add_product(conn, numbers, "Apache Software Foundation",
+                    "Foundation Tomcat", 10, "FT")
+        store.finish_products(conn)
+
+        found = store.search_products(conn, "apache software foundation tomcat",
+                                      limit=20)
+        assert [entry["id"] for entry in found] == [
+            "Apache Software Foundation:Tomcat",
+            "Apache Software Foundation:Foundation Tomcat",
+        ]
+    finally:
+        conn.close()
+
+
+def test_search_products_a_query_of_company_words_only_is_plain_text(tmp_path):
+    conn = store.connect_new(tmp_path / "build.db")
+    try:
+        numbers = {}
+        add_product(conn, numbers, "acme", "software things", 5, "S")
+        add_product(conn, numbers, "acme", "group project plans", 4, "G")
+        add_product(conn, numbers, "acme group", "plans", 3, "P")
+        store.finish_products(conn)
+
+        # no maker of these queries exists here, so a query of company
+        # words only answers the plain text rows and never crashes: the
+        # rest of "group project" would be empty, so there is no cut
+        found = store.search_products(conn, "software", limit=20)
+        assert [entry["id"] for entry in found] == ["acme:software things"]
+        found = store.search_products(conn, "group project", limit=20)
+        assert [entry["id"] for entry in found] == ["acme:group project plans"]
+        # a company word in a vendor does not make a maker of a query of
+        # company words only: "acme group" is not "group"
+        assert store.search_products(conn, "group", limit=20) == [
+            {"id": "acme:group project plans", "vendor": "acme",
+             "product": "group project plans", "cves": 4},
+            {"id": "acme group:plans", "vendor": "acme group",
+             "product": "plans", "cves": 3},
+        ]
+    finally:
+        conn.close()
+
+
+def test_search_products_ampersand_reads_as_and(tmp_path):
+    conn = store.connect_new(tmp_path / "build.db")
+    try:
+        numbers = {}
+        add_product(conn, numbers, "acme", "backup & stuff", 11, "A")
+        add_product(conn, numbers, "acme", "backup and stuff", 12, "N")
+        store.finish_products(conn)
+
+        # "&" and "and" are the same word, in the product and in the
+        # query: both products are exact for both spellings of the query
+        by_and = store.search_products(conn, "acme backup and stuff",
+                                       limit=20)
+        by_amp = store.search_products(conn, "acme backup & stuff", limit=20)
+        assert [entry["id"] for entry in by_and] == [
+            "acme:backup and stuff",  # 12 CVEs, then the id
+            "acme:backup & stuff",
+        ]
+        assert by_amp == by_and
+    finally:
+        conn.close()
+
+
+def test_search_products_percent_and_underscore_stay_plain_in_a_cut(tmp_path):
+    conn = store.connect_new(tmp_path / "build.db")
+    try:
+        numbers = {}
+        add_product(conn, numbers, "acme", "50%_off", 11, "D")
+        store.finish_products(conn)
+
+        # the rest of the query keeps "%" and "_" as plain characters:
+        # the product matches by its own characters, and a query with
+        # another character in the same place finds nothing
+        found = store.search_products(conn, "acme 50% off", limit=20)
+        assert [entry["id"] for entry in found] == ["acme:50%_off"]
+        assert store.search_products(conn, "acme 50x off", limit=20) == []
+    finally:
+        conn.close()
+
+
+def test_search_products_the_order_is_worked_out_before_the_limit_cuts(tmp_path):
+    conn = store.connect_new(tmp_path / "build.db")
+    try:
+        numbers = {}
+        # the exact product has 11 CVEs and the two products that only
+        # start with the query have 500 and 400: the order is worked out
+        # before the limit cuts, so the small exact product is not cut
+        add_product(conn, numbers, "acme", "gadget", 11, "G")
+        add_product(conn, numbers, "acme", "gadget box", 300, "B")
+        add_product(conn, numbers, "shop", "acme gadget pro", 500, "P")
+        add_product(conn, numbers, "shop", "acme gadget max", 400, "M")
+        store.finish_products(conn)
+
+        found = store.search_products(conn, "acme gadget", limit=20)
+        assert [entry["id"] for entry in found] == [
+            "acme:gadget",         # group 0: exact
+            "acme:gadget box",     # group 2: part, big
+            "shop:acme gadget pro",  # group 4: starts with the query
+            "shop:acme gadget max",
+        ]
+        assert [entry["id"] for entry in
+                store.search_products(conn, "acme gadget", limit=2)] == [
+            "acme:gadget", "acme:gadget box",
+        ]
+    finally:
+        conn.close()
+
+
+def test_search_products_a_joined_group_found_by_the_rule_is_one_hit(tmp_path):
+    conn = store.connect_new(tmp_path / "build.db")
+    try:
+        numbers = {}
+        num = store.product_number(conn, numbers, "routeware", "routeros")
+        store.insert_affects(conn, [
+            affect_row(num, f"CVE-2024-J{i:04d}") for i in range(12)
+        ])
+        num = store.product_number(conn, numbers, "othermaker", "routeros")
+        store.insert_affects(conn, [
+            affect_row(num, f"CVE-2024-J{i:04d}") for i in range(8, 13)
+        ])
+        store.finish_products(conn)
+        joined = {
+            "same_of": {"routeware:routeros": "routeware:routeros",
+                        "othermaker:routeros": "routeware:routeros"},
+            "members": {"routeware:routeros": ["routeware:routeros",
+                                               "othermaker:routeros"]},
+        }
+
+        # the rule finds "routeware:routeros" (exact under the maker
+        # "routeware"); the other name is not found on its own, but the
+        # group is one hit at the found name's place, with its CVEs
+        found = store.search_products(
+            conn, "routeware routeros", limit=20, joined=joined
+        )
+        # 12 CVEs under one name, 5 under the other, 4 under both: 13
+        assert found == [{
+            "id": "routeware:routeros", "vendor": "routeware",
+            "product": "routeros", "cves": 13,
+            "also": ["othermaker:routeros"],
+        }]
+    finally:
+        conn.close()
+
+
+def test_search_products_two_hundred_characters_of_text(tmp_path):
+    conn = store.connect_new(tmp_path / "build.db")
+    try:
+        numbers = {}
+        long_product = "a" * 98
+        add_product(conn, numbers, "acme", long_product, 11, "L")
+        store.finish_products(conn)
+
+        # a query of exactly 200 characters: the maker "acme" and 98
+        # one-letter words, which glue to the long product's name
+        query = "acme " + "a " * 97 + "a"
+        assert len(query) == 200
+        found = store.search_products(conn, query, limit=20)
+        assert found == [{
+            "id": f"acme:{long_product}", "vendor": "acme",
+            "product": long_product, "cves": 11,
+        }]
+        # a 200-character query that matches nothing answers nothing and
+        # does not crash
+        assert store.search_products(conn, "a" * 200, limit=20) == []
+    finally:
+        conn.close()
+
+
 def test_old_snapshot_without_the_product_tables(tmp_path):
     # a build from before products: the read side must not raise
     conn = sqlite3.connect(str(tmp_path / "old.db"))

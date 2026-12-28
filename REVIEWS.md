@@ -3,6 +3,17 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: a maker and its product typed together, 2026-12-28
+
+Found by the short review before 1.0, on the live site.
+
+| Seat | Severity | Finding | Result |
+|---|---|---|---|
+| Product | High | "Oracle VirtualBox", "Apache Struts", "Arista Networks" gave nothing, "Fortinet FortiOS" a small Siemens product. About half of 140 such names found nothing | Fixed: the words before a cut are matched with the maker, the rest with the product; company words count for nothing. The rule stands in `docs/data-files.md` |
+| Product | Medium | "Canonical Ubuntu" would have led with a product of 3 CVEs that has exactly this name | Fixed before the commit: a big product of the maker stands before a small exact one |
+| Security | Low | One more condition in the query; the first word goes in as a parameter, "%" and "_" stay plain | Checked; 45 to 80 ms over 155,000 products for up to 64 characters |
+| Code | Medium | A maker with a dot inside its name ("probe.cgi") was not found, seen by comparing about 2,000 queries with a second writing of the rule | Fixed, with a test; the two now agree |
+
 ## Unreleased: a maker's name, and one version written twice, 2026-12-28
 
 Both found by the second independent review before 1.0, on the live site.
