@@ -3,6 +3,18 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: names as administrators write them, 2026-12-28
+
+Found by a second short review before 1.0, and by trying 115 short names on the page.
+
+| Seat | Severity | Finding | Result |
+|---|---|---|---|
+| Product | High | "synology dsm" gave a leftover name with 2 CVEs, not DiskStation Manager with 145 | Fixed: joined, with nine other short names that were checked one by one against their CVE texts |
+| Product | High | "mssql" offered MySQL first; "w2k19", "cisco ise", "cucm" and "cisco ftd" gave nothing | Fixed: other names on 11 products, and four new Cisco products |
+| Product | Low | Uncertain pairs, like `clickhouse:ch` | Not joined |
+| Security | None | Data only, no new input | Checked |
+| Code | None | No name takes the place of a product that already answers to it with 10 CVEs or more | Checked against the product list |
+
 ## Unreleased: a maker and its product typed together, 2026-12-28
 
 Found by the short review before 1.0, on the live site.

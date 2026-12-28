@@ -511,5 +511,15 @@
   {"id": "zohocorp:manageengine_adaudit_plus", "same": ["manageengine:adaudit_plus"]},
   {"id": "zohocorp:manageengine_desktop_central", "same": ["manageengine:desktop_central"]},
   {"id": "zoneland:o2oa", "same": ["o2oa:o2oa"]},
-  {"id": "mit:kerberos", "see": ["mit:kerberos_5"]}
+  {"id": "mit:kerberos", "see": ["mit:kerberos_5"]},
+  {"id": "accellion:file_transfer_appliance", "same": ["accellion:fta"]},
+  {"id": "alienvault:open_source_security_information_management", "same": ["alienvault:ossim"]},
+  {"id": "audiocoding:freeware_advanced_audio_decoder_2", "same": ["audiocoding:faad2"]},
+  {"id": "cisco:adaptive_security_appliance", "same": ["cisco:asa"]},
+  {"id": "cisco:firepower_extensible_operating_system", "same": ["cisco:fx-os", "cisco:fxos"]},
+  {"id": "debian:advanced_package_tool", "same": ["debian:apt"]},
+  {"id": "mozilla:network_security_services", "same": ["mozilla:nss"]},
+  {"id": "sonicwall:global_management_system", "same": ["sonicwall:gms"]},
+  {"id": "synology:diskstation_manager", "same": ["synology:dsm"]},
+  {"id": "terra-master:terramaster_operating_system", "same": ["terra-master:tos"]}
 ]}

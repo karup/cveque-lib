@@ -376,6 +376,12 @@ def main():
                 "changed again; the product search reads a maker and a "
                 "product together now, but the recorded /products answers "
                 "did not change. "
+                "Task 120 re-recorded it again: the environment data "
+                "gained the short names administrators write (aliases on "
+                "existing products and four new Cisco products) and "
+                "joined.json the leftover short NVD names, so the "
+                "environment answer and its ETag changed again; the "
+                "recorded /products answers did not change. "
                 "built_at is fixed in the past so meta.stale is always "
                 "true.",
         "snapshot": SNAPSHOT,

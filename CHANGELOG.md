@@ -9,6 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The short names administrators write now find their product.
+  `joined.json` joins the leftover short NVD names of ten products to the
+  product they belong to (the Synology DSM, the Cisco ASA, the Cisco FXOS,
+  the Accellion FTA, the AlienVault OSSIM, the FAAD2, the Debian APT, the
+  Mozilla NSS, the SonicWall GMS and the TerraMaster TOS short names), so
+  a search and a lookup give one product with the CVEs of every name. The
+  environment products gained the short names people type: every Windows
+  Server release in the data (`w2k19`, `win srv 2016`, `win server 2019`,
+  ...), `win10` and `win11` on the newest Windows 10 and Windows 11,
+  `mssql` on SQL Server, `vcsa` on vCenter, `vmanage` on the Catalyst
+  SD-WAN Manager and `ftd` on the Cisco Secure Firewall; and four new
+  products: Cisco Unified CM (`cucm`, `call manager`), Cisco ISE
+  (`cisco ise`), the Cisco Secure Firewall Management Center (`fmc`) and
+  the Cisco Wireless LAN Controller (`cisco wlc`). Aliases and joins
+  change no priority.
 - The overview's `next`: the P2 CVEs CISA itself calls
   automatable with total impact (an estimate from the CVSS vector never
   leads), highest EPSS first, then id, at most 40, with `next_total` the
