@@ -11480,8 +11480,8 @@
    "name": "environment",
    "status": 200,
    "headers": {
-    "etag": "\"af563994416539346b61f2cca230d253f65229d084673876537b77afa7f14b6d\"",
-    "content-length": "68215",
+    "etag": "\"ffa636422fe2a269469fb4db9aaa57e22eb88d9edd7a6f323e2481925d1a7f36\"",
+    "content-length": "68300",
     "content-type": "application/json",
     "vary": "Accept-Encoding",
     "x-content-type-options": "nosniff",
@@ -13353,12 +13353,19 @@
      {
       "id": "ubuntu",
       "name": "Ubuntu",
-      "role": "linux"
+      "role": "linux",
+      "cpe": [
+       "canonical:ubuntu_linux",
+       "ubuntu:ubuntu_linux"
+      ]
      },
      {
       "id": "debian",
       "name": "Debian",
       "role": "linux",
+      "cpe": [
+       "debian:debian_linux"
+      ],
       "image": [
        "debian",
        "bookworm",
@@ -17261,8 +17268,8 @@
    "name": "environment_head",
    "status": 200,
    "headers": {
-    "etag": "\"af563994416539346b61f2cca230d253f65229d084673876537b77afa7f14b6d\"",
-    "content-length": "68215",
+    "etag": "\"ffa636422fe2a269469fb4db9aaa57e22eb88d9edd7a6f323e2481925d1a7f36\"",
+    "content-length": "68300",
     "content-type": "application/json",
     "vary": "Accept-Encoding",
     "x-content-type-options": "nosniff",
@@ -17279,7 +17286,7 @@
    "name": "environment_304",
    "status": 304,
    "headers": {
-    "etag": "\"af563994416539346b61f2cca230d253f65229d084673876537b77afa7f14b6d\"",
+    "etag": "\"ffa636422fe2a269469fb4db9aaa57e22eb88d9edd7a6f323e2481925d1a7f36\"",
     "x-content-type-options": "nosniff",
     "referrer-policy": "no-referrer",
     "x-frame-options": "DENY",
@@ -17294,8 +17301,8 @@
    "name": "environment_bad_etag",
    "status": 200,
    "headers": {
-    "etag": "\"af563994416539346b61f2cca230d253f65229d084673876537b77afa7f14b6d\"",
-    "content-length": "68215",
+    "etag": "\"ffa636422fe2a269469fb4db9aaa57e22eb88d9edd7a6f323e2481925d1a7f36\"",
+    "content-length": "68300",
     "content-type": "application/json",
     "vary": "Accept-Encoding",
     "x-content-type-options": "nosniff",
@@ -19167,12 +19174,19 @@
      {
       "id": "ubuntu",
       "name": "Ubuntu",
-      "role": "linux"
+      "role": "linux",
+      "cpe": [
+       "canonical:ubuntu_linux",
+       "ubuntu:ubuntu_linux"
+      ]
      },
      {
       "id": "debian",
       "name": "Debian",
       "role": "linux",
+      "cpe": [
+       "debian:debian_linux"
+      ],
       "image": [
        "debian",
        "bookworm",

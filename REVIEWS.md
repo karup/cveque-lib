@@ -3,6 +3,18 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: Debian and Ubuntu are looked up, 2026-12-28
+
+Found by the maintainer while trying the repair below on the page.
+
+| Seat | Severity | Finding | Result |
+|---|---|---|---|
+| Product | High | Our Debian and Ubuntu had no name of the records, so "Debian 12.5" showed no CVE at all. They were left out together with Rocky Linux and Amazon Linux, but the records hold 10,024 and 4,185 CVEs for them, not one or two | Fixed: Debian 12.5 shows 307 CVEs to check, 17 of them attacked; Ubuntu 24.04 has 16, 2 of them attacked |
+| Product | Medium | The records name only a part of the CVEs of a distribution, less for the newest releases | Known limit, said on the page |
+| Product | Low | Alpine (3 CVEs), Rocky Linux and Amazon Linux stay unconnected | On purpose: a handful would read as "nothing found" |
+| Security | None | Data only, no new input | Checked |
+| Code | None | Three names in the data file, with a test | Checked, the coverage check passes |
+
 ## Unreleased: a release line of a Linux distribution, 2026-12-28
 
 Found while trying the page with real data after the second short review before 1.0.

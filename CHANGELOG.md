@@ -552,6 +552,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Debian and Ubuntu are looked up. Both had no name of the records, so
+  "Debian 12.5" showed no CVE at all, though the records hold 10,024 CVEs
+  for Debian and 4,185 for Ubuntu.
 - "Not affected" no longer follows from a precise version of another
   product: a CVE that lists `7` on one product and `7.6` on another (the
   long-support edition of Red Hat Enterprise Linux, say) no longer reads

@@ -171,3 +171,14 @@ def test_the_new_products_stand_in_their_roles(env_data):
         assert product["role"] == role
         assert product["cpe"] == cpes
         assert product_id in entities[role]["products"]
+
+
+def test_debian_and_ubuntu_are_looked_up():
+    # without a cpe name the page shows no CVE for them at all
+    products = {
+        p["id"]: p.get("cpe") for p in environment.load_environment()["products"]
+    }
+    assert products["debian"] == ["debian:debian_linux"]
+    assert products["ubuntu"] == [
+        "canonical:ubuntu_linux", "ubuntu:ubuntu_linux",
+    ]
