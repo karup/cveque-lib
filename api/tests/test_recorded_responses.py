@@ -59,7 +59,11 @@ def body_of(response):
 
 
 def headers_of(response):
-    return {k.lower(): v for k, v in response.headers.items() if k.lower() != "date"}
+    headers = {k.lower(): v for k, v in response.headers.items() if k.lower() != "date"}
+    # the methods are a set: some versions of the framework join them in any order
+    if "allow" in headers:
+        headers["allow"] = ", ".join(sorted(headers["allow"].split(", ")))
+    return headers
 
 
 @pytest.fixture
