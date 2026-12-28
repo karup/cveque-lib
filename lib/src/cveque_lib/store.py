@@ -1102,11 +1102,13 @@ def search_products(conn: sqlite3.Connection, query, *, limit, joined=None):
         "WHERE pkey LIKE ? ESCAPE '\\' OR vkey LIKE ? ESCAPE '\\' "
         "ORDER BY cves DESC, id"
     )
-    rows = conn.execute(
-        sql,
-        ("%" + plain + "%", "%" + plain + "%"),
-    ).fetchall()
-    rows = _search_ordered(rows, needle)
+    names = ("id", "vendor", "product", "cves", "pkey", "vkey")
+    rows = _search_ordered([
+        dict(zip(names, row))  # any connection, with named rows or without
+        for row in conn.execute(
+            sql, ("%" + plain + "%", "%" + plain + "%")
+        )
+    ], needle)
 
     same_of = (joined or {}).get("same_of", {})
     members_of = (joined or {}).get("members", {})

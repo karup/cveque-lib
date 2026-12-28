@@ -580,6 +580,10 @@ def test_search_products_matches_sorts_and_limits(tmp_path):
         assert [entry["id"] for entry in found] == [
             "f5:nginx", "nginx:nginx", "acme:xngin"
         ]
+        # a connection without named rows gives the same answer
+        conn.row_factory = None
+        assert store.search_products(conn, "ngin", limit=20) == found
+        conn.row_factory = sqlite3.Row
         assert found[0] == {"id": "f5:nginx", "vendor": "f5",
                             "product": "nginx", "cves": 7}
         # an exact product name beats a longer one that holds it
