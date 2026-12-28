@@ -552,6 +552,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- "Not affected" no longer follows from a precise version of another
+  product: a CVE that lists `7` on one product and `7.6` on another (the
+  long-support edition of Red Hat Enterprise Linux, say) no longer reads
+  `7.9` of the first as outside, because the `7.6` of the second says
+  nothing about it. The set of exact versions the "more precise version"
+  exception reads is kept per CVE and per product name, the names of one
+  `same` group of `joined.json` sharing one set; within one name and
+  within one joined group the exception works as before. The patch bases
+  stay per CVE and no stored data changed.
 - The second names of a product lead to the product: "vlc" once found
   `videolan:vlc`, an old name with 10 CVEs, and showed none of those of
   VLC Media Player. `joined.json` now holds 513 groups of names instead of 129,

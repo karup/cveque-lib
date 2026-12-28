@@ -377,11 +377,39 @@ def without_products(conn):
         return store.count_without_products(conn)
 
 
-def _exact_versions(rows):
-    """The set of exact versions a CVE's rows name: the `version` text of
-    every row that carries no range (no start and no end), which is what
-    `versions._named_more_precisely` reads the more-precise exception from."""
-    out = set()
+def _exact_key_by_number(numbers, same_of):
+    """{product number: the key of its exact-version set}: the `same` group
+    id where the product name stands in a group, the name itself where it
+    stands in none (`numbers` is {product id: its number}, `same_of` the
+    joined map of `environment.joined_maps`). The key is worked out once
+    per product number here, so no row pays for the joined lookup again."""
+    return {
+        number: same_of.get(product_id, product_id)
+        for product_id, number in numbers.items()
+    }
+
+
+def _row_exact_key(row, key_by_num):
+    """The key of the exact-version set this row reads: its product
+    number's key in `key_by_num` ({product number: key}, from
+    `_exact_key_by_number`), or None when there is no map or the number is
+    not in it. The rows without a key share the one set of the key None."""
+    if key_by_num is None:
+        return None
+    return key_by_num.get(row.get("product"))
+
+
+def _exact_versions(rows, key_by_num=None):
+    """The exact versions a CVE's rows name, kept per product name:
+    {key: the set of `version` texts of the rows of that name}, the key of
+    a row from `_row_exact_key` - the `same` group id or the product name
+    itself, so the names of one `same` group share one set. These are what
+    `versions._named_more_precisely` reads the more-precise exception
+    from, and the exception reads only the exact versions of the row's own
+    product name: the precise version of another name says nothing about
+    this one. Without `key_by_num` every row falls into the one set of the
+    key None, as when no product names are known."""
+    out = {}
     for row in rows:
         if versions._text(row.get("start")) is not None:
             continue
@@ -389,7 +417,12 @@ def _exact_versions(rows):
             continue
         field = versions._text(row.get("version"))
         if field is not None:
-            out.add(field)
+            key = _row_exact_key(row, key_by_num)
+            bucket = out.get(key)
+            if bucket is None:
+                out[key] = {field}
+            else:
+                bucket.add(field)
     return out
 
 
@@ -415,7 +448,7 @@ def _named_patch_bases(rows):
     return out
 
 
-def _judge_system(conn, nums, version, forms_by_number=None):
+def _judge_system(conn, nums, version, forms_by_number=None, key_by_num=None):
     """cve -> its best Judgement for one set of products and one version.
 
     The rows are read as a stream and merged CVE by CVE, so a product with
@@ -431,9 +464,12 @@ def _judge_system(conn, nums, version, forms_by_number=None):
     row under the form of its own product, so "22631.3000" is judged as
     "10.0.22631.3000" where the form completes it that way; `lookup` reports
     the completed text as the system's `version_used`. The exact versions
-    each CVE names are collected in a first light pass so `versions.judge`
-    can apply its more-precise-exact exception (`precise_exact`) on the
-    second.
+    each CVE names are collected in a first light pass, kept per product
+    name (`key_by_num`, {product number: the `same` group id or the name
+    itself}, from `_exact_key_by_number`), so `versions.judge` can apply
+    its more-precise-exact exception (`precise_exact`) on the second, over
+    the exact versions of the row's own product name only; the patch bases
+    stay per CVE.
     """
     forms_by_number = forms_by_number or {}
     # whether the version fits each product's declared form, and the text
@@ -449,8 +485,9 @@ def _judge_system(conn, nums, version, forms_by_number=None):
         used_by_num[num] = used
     # a first light pass gathers the exact versions and the patch bases each
     # CVE names, so the more-precise-exact exception and the base-and-patch
-    # rule can be applied on the second
-    exact_by_cve = {}
+    # rule can be applied on the second; the exact versions are kept per
+    # (CVE, product name), the patch bases per CVE
+    exact_by_key = {}
     patched_by_cve = {}
     for row in store.iter_affects(conn, nums):
         if (
@@ -459,9 +496,10 @@ def _judge_system(conn, nums, version, forms_by_number=None):
         ):
             field = versions._text(row.get("version"))
             if field is not None:
-                bucket = exact_by_cve.get(row["cve"])
+                bucket_key = (row["cve"], _row_exact_key(row, key_by_num))
+                bucket = exact_by_key.get(bucket_key)
                 if bucket is None:
-                    exact_by_cve[row["cve"]] = {field}
+                    exact_by_key[bucket_key] = {field}
                 else:
                     bucket.add(field)
                 up = versions._update_patch(
@@ -481,7 +519,9 @@ def _judge_system(conn, nums, version, forms_by_number=None):
         else:
             judgement = versions.judge(
                 row, used_by_num.get(row["product"], version),
-                exact_by_cve.get(cve_id),
+                exact_by_key.get(
+                    (cve_id, _row_exact_key(row, key_by_num))
+                ),
                 patched_bases=patched_by_cve.get(cve_id),
             )
         current = best.get(cve_id)
@@ -519,7 +559,8 @@ def _widen_products(product_ids, same_of, members_of, see_of):
     return normal, see
 
 
-def _judge_widened(conn, normal_nums, see_nums, version, forms_by_number):
+def _judge_widened(conn, normal_nums, see_nums, version, forms_by_number,
+                   key_by_num=None):
     """The judgements of one system's widened products.
 
     The normal products are judged as they are. The `see` products are
@@ -528,11 +569,18 @@ def _judge_widened(conn, normal_nums, see_nums, version, forms_by_number):
     fills in only a CVE the normal products do not name; where the normal
     products say something, that wins, a "no" included. A CVE that names its
     repair in the version's own line, at or below the version, counts
-    nothing either (`versions.fixed_in_line`)."""
-    best = _judge_system(conn, normal_nums, version, forms_by_number)
+    nothing either (`versions.fixed_in_line`). The `see` products gather
+    their own exact-version sets, under the same rule as the normal ones:
+    per product name (`key_by_num`), the names of one `same` group sharing
+    one set."""
+    best = _judge_system(
+        conn, normal_nums, version, forms_by_number, key_by_num
+    )
     if not see_nums:
         return best
-    see_best = _judge_system(conn, see_nums, version, forms_by_number)
+    see_best = _judge_system(
+        conn, see_nums, version, forms_by_number, key_by_num
+    )
     repaired = {
         row["cve"] for row in store.iter_affects(conn, see_nums)
         if versions.fixed_in_line(version, row)
@@ -718,13 +766,14 @@ def _merge_ranges(ranges):
     return [tuple(pair) for pair in out]
 
 
-def _group_repairs(rows_by_cve, cand, later_than, of):
+def _group_repairs(rows_by_cve, cand, later_than, of, key_by_num=None):
     """repairs[j] for the candidates `cand` (all at the same `later_than`):
     how many of the `of` affected CVEs are "no" at candidate j. Every row
     covers a contiguous stretch of the candidates in which it is not "no";
     the stretches of one CVE are joined and added up with a difference
     array, so the whole group costs one pass over the rows, never one judge
-    per CVE per candidate."""
+    per CVE per candidate. The more-precise-exact exception of a row reads
+    the exact versions of the row's own product name (`key_by_num`)."""
     n = len(cand)
     repairs = [0] * n
     if n == 0 or of == 0:
@@ -733,10 +782,13 @@ def _group_repairs(rows_by_cve, cand, later_than, of):
     exact_cache = {}
     for rows in rows_by_cve.values():
         ranges = []
-        exacts = _exact_versions(rows)
+        exacts = _exact_versions(rows, key_by_num)
         for row in rows:
             ranges.extend(
-                _not_no_spans(row, cand, later_than, exact_cache, exacts)
+                _not_no_spans(
+                    row, cand, later_than, exact_cache,
+                    exacts.get(_row_exact_key(row, key_by_num)),
+                )
             )
         for lo, hi in _merge_ranges(ranges):
             diff[lo] += 1
@@ -748,26 +800,29 @@ def _group_repairs(rows_by_cve, cand, later_than, of):
     return repairs
 
 
-def _rejudge(rows_by_cve, cand_version, later_than):
+def _rejudge(rows_by_cve, cand_version, later_than, key_by_num=None):
     """(repairs, maybe, repaired_ids) of the affected CVEs at the chosen
     candidate, judged row by row. `later_than` True judges a version just
     past the candidate, so an inclusive end at it does not hold the version
     and an excluding start at it does.
     This is the exact count the difference array only estimates, so the
     answer never rests on the estimate. The exact versions each CVE names go
-    to `versions.judge` as `precise_exact`, and the patch bases it names as
-    `patched_bases`, so the more-precise-exact exception and the
+    to `versions.judge` as `precise_exact`, per product name (`key_by_num`,
+    the names of one `same` group sharing one set), and the patch bases it
+    names as `patched_bases`, so the more-precise-exact exception and the
     base-and-patch rule answer here exactly as they do in the lookup."""
     repairs = 0
     maybe = 0
     repaired_ids = set()
     for cve, rows in rows_by_cve.items():
-        precise = _exact_versions(rows)
+        exacts = _exact_versions(rows, key_by_num)
         patched = _named_patch_bases(rows)
         best = None
         for row in rows:
             judged = versions.judge(
-                row, cand_version, precise, past=later_than,
+                row, cand_version,
+                exacts.get(_row_exact_key(row, key_by_num)),
+                past=later_than,
                 patched_bases=patched,
             )
             best = judged if best is None else versions.better(best, judged)
@@ -879,7 +934,8 @@ def _worse_pair(a, b):
     return a
 
 
-def _judge_candidate(rows_by_cve, version, later_than, next_version=None):
+def _judge_candidate(rows_by_cve, version, later_than, next_version=None,
+                     key_by_num=None):
     """(repairs, maybe, repaired_ids) of the affected CVEs at one candidate
     version, the rule of the repair walk.
 
@@ -892,11 +948,13 @@ def _judge_candidate(rows_by_cve, version, later_than, next_version=None):
     repaired only when both say so. Without a next_version the candidate
     stays the "just past" judgement alone."""
     if not later_than:
-        return _rejudge(rows_by_cve, version, False)
-    repairs, maybe, ids = _rejudge(rows_by_cve, version, True)
+        return _rejudge(rows_by_cve, version, False, key_by_num)
+    repairs, maybe, ids = _rejudge(rows_by_cve, version, True, key_by_num)
     if next_version is None:
         return repairs, maybe, ids
-    rep_n, may_n, ids_n = _rejudge(rows_by_cve, next_version, False)
+    rep_n, may_n, ids_n = _rejudge(
+        rows_by_cve, next_version, False, key_by_num
+    )
     repairs, maybe = _worse_pair((repairs, maybe), (rep_n, may_n))
     return repairs, maybe, ids & ids_n
 
@@ -989,7 +1047,7 @@ def _lower_version_wins(version, later_than, other_version, other_later):
     return False
 
 
-def _search_best(cands, rows_by_cve):
+def _search_best(cands, rows_by_cve, key_by_num=None):
     """The best of one set of candidates: the most repairs, with equal
     repairs the fewest maybes, then the lowest version; of one version, the
     candidate at it beats the one just past it. The walk then takes care of
@@ -1011,7 +1069,7 @@ def _search_best(cands, rows_by_cve):
         if est < floor:
             break
         rep, may, _ids = _judge_candidate(
-            rows_by_cve, version, later_than, nxt
+            rows_by_cve, version, later_than, nxt, key_by_num
         )
         if rep == 0:
             continue
@@ -1031,7 +1089,8 @@ def _search_best(cands, rows_by_cve):
     return best
 
 
-def _pick_best(cand_info, rows_by_cve, of, line_version, sys_version):
+def _pick_best(cand_info, rows_by_cve, of, line_version, sys_version,
+               key_by_num=None):
     """The best candidate: the most repairs, with equal repairs the fewest
     maybes, then the lowest version. `cand_info` is
     [(version, later_than, repairs_estimate, next_version)]; `line_version`
@@ -1055,15 +1114,15 @@ def _pick_best(cand_info, rows_by_cve, of, line_version, sys_version):
             foreign.append((version, later_than, est, nxt))
         else:
             normal.append((version, later_than, est, nxt))
-    best = _search_best(normal, rows_by_cve)
+    best = _search_best(normal, rows_by_cve, key_by_num)
     if best is not None:
         return best
-    return _search_best(foreign, rows_by_cve)
+    return _search_best(foreign, rows_by_cve, key_by_num)
 
 
 def _walk_answer(rows_by_cve, own_rows, texts, chosen, line_version,
                  sys_version, follow_version=False, wide_line=False,
-                 next_in_line=False, cache=None):
+                 next_in_line=False, cache=None, key_by_num=None):
     """Walk the chosen answer up its line while the data allows.
 
     `chosen` is (repairs, maybe, version, later_than, next_version). At each
@@ -1108,7 +1167,7 @@ def _walk_answer(rows_by_cve, own_rows, texts, chosen, line_version,
                     nxt_v = _next_real_version(texts, v, sys_version)
             else:
                 nxt_v = None
-            r2, m2, _ids = _judge_candidate(affected, v, l, nxt_v)
+            r2, m2, _ids = _judge_candidate(affected, v, l, nxt_v, key_by_num)
             scored.append((r2, m2, v, l, nxt_v))
         top_rep = max(item[0] for item in scored)
         top_may = min(item[1] for item in scored if item[0] == top_rep)
@@ -1123,7 +1182,7 @@ def _walk_answer(rows_by_cve, own_rows, texts, chosen, line_version,
         # the guard: the step must still repair at least `rep` of the first
         # CVEs, with no more maybes
         g_rep, g_may, _ids = _judge_candidate(
-            rows_by_cve, step[2], step[3], step[4]
+            rows_by_cve, step[2], step[3], step[4], key_by_num
         )
         if g_rep < rep or g_may > may:
             break
@@ -1138,7 +1197,8 @@ def _walk_answer(rows_by_cve, own_rows, texts, chosen, line_version,
 
 
 def _repair_analysis(conn, nums, affected_ids, version, *,
-                     cvss_threshold, epss_threshold, cvss_version):
+                     cvss_threshold, epss_threshold, cvss_version,
+                     key_by_num=None):
     """The "update" and the "near" of one system, and which affected CVE
     each repairs.
 
@@ -1202,11 +1262,12 @@ def _repair_analysis(conn, nums, affected_ids, version, *,
     return _repair_from_rows(
         rows_by_cve, of, version,
         all_rows=all_rows, all_texts=all_texts, own_scorer=own_scorer,
+        key_by_num=key_by_num,
     )
 
 
 def _repair_from_rows(rows_by_cve, of, version, all_rows=None,
-                      all_texts=None, own_scorer=None):
+                      all_texts=None, own_scorer=None, key_by_num=None):
     """The update, the near and the repaired_by of one system from the rows
     of its affected CVEs, already grouped by CVE. `_repair_analysis` reads
     the rows from the snapshot; the export's test cases hand them over.
@@ -1218,7 +1279,10 @@ def _repair_from_rows(rows_by_cve, of, version, all_rows=None,
     `rows_by_cve`. `own_scorer` gives back the urgent own CVEs (P1+ or P1 at
     the request's options); None leaves `own_urgent` null and skips the
     leave-the-line step, as in the export cases, which carry no CVE metadata
-    to score."""
+    to score. `key_by_num` is {product number: the key of its
+    exact-version set} (from `_exact_key_by_number`), so the
+    more-precise-exact exception reads the exact versions of the row's own
+    product name, as in the lookup; None keeps every row in one set."""
     repaired_by = {cve: {"update": False, "near": False}
                    for cve in rows_by_cve}
     if of == 0 or not rows_by_cve:
@@ -1274,10 +1338,14 @@ def _repair_from_rows(rows_by_cve, of, version, all_rows=None,
             for v, l in cands:
                 nxt_v = _next_real_version(all_texts, v, version) if l \
                     else None
-                r2, m2, _ids = _judge_candidate(rows_by_cve, v, l, nxt_v)
+                r2, m2, _ids = _judge_candidate(
+                    rows_by_cve, v, l, nxt_v, key_by_num
+                )
                 if r2 < rep or m2 > may:
                     continue  # the step must not lose a repair or add a maybe
-                _ur, _um, uids = _judge_candidate(urgent_rows, v, l, nxt_v)
+                _ur, _um, uids = _judge_candidate(
+                    urgent_rows, v, l, nxt_v, key_by_num
+                )
                 kept.append((r2, m2, v, l, nxt_v, len(uids)))
             if not kept:
                 break
@@ -1290,7 +1358,7 @@ def _repair_from_rows(rows_by_cve, of, version, all_rows=None,
                     rows_by_cve, own_rows, all_texts,
                     (item[0], item[1], item[2], item[3], item[4]),
                     item[2], version, follow_version=True, wide_line=True,
-                    cache=affected_cache,
+                    cache=affected_cache, key_by_num=key_by_num,
                 )
                 w_eff, w_past = _eff_at(walked[2], walked[3], walked[4])
                 w_urgent = len(own_scorer(
@@ -1338,8 +1406,12 @@ def _repair_from_rows(rows_by_cve, of, version, all_rows=None,
     exclusive = sorted(
         sorted(set(exclusive) | set(inclusive)), key=_VERSION_SORT
     )
-    exp_repairs = _group_repairs(rows_by_cve, exclusive, False, of)
-    inc_repairs = _group_repairs(rows_by_cve, inclusive, True, of)
+    exp_repairs = _group_repairs(
+        rows_by_cve, exclusive, False, of, key_by_num
+    )
+    inc_repairs = _group_repairs(
+        rows_by_cve, inclusive, True, of, key_by_num
+    )
 
     update_cand = [(v, False, r, None)
                    for v, r in zip(exclusive, exp_repairs)]
@@ -1356,9 +1428,11 @@ def _repair_from_rows(rows_by_cve, of, version, all_rows=None,
             for v, r in zip(inclusive, inc_repairs)
         ]
 
-    update = _pick_best(update_cand, rows_by_cve, of, None, version)
+    update = _pick_best(
+        update_cand, rows_by_cve, of, None, version, key_by_num
+    )
     near = None if near_cand is None else _pick_best(
-        near_cand, rows_by_cve, of, version, version
+        near_cand, rows_by_cve, of, version, version, key_by_num
     )
     if update is not None:
         # the walk on in the line of the version: the newest version the
@@ -1369,7 +1443,7 @@ def _repair_from_rows(rows_by_cve, of, version, all_rows=None,
         update = _walk_answer(
             rows_by_cve, own_rows, all_texts, update,
             update[2], version, follow_version=True, wide_line=True,
-            cache=affected_cache,
+            cache=affected_cache, key_by_num=key_by_num,
         )
         update = _leave_line(update)
     if near is not None:
@@ -1377,7 +1451,7 @@ def _repair_from_rows(rows_by_cve, of, version, all_rows=None,
         # version stays in that line
         near = _walk_answer(
             rows_by_cve, own_rows, all_texts, near, version, version,
-            next_in_line=True, cache=affected_cache,
+            next_in_line=True, cache=affected_cache, key_by_num=key_by_num,
         )
     if (
         near is not None
@@ -1394,7 +1468,7 @@ def _repair_from_rows(rows_by_cve, of, version, all_rows=None,
         than" candidate say so)."""
         rep, may, ver, lt, nxt = chosen
         answer = _answer_from(ver, lt, rep, may, of, None, None)
-        _r, _m, ids = _judge_candidate(rows_by_cve, ver, lt, nxt)
+        _r, _m, ids = _judge_candidate(rows_by_cve, ver, lt, nxt, key_by_num)
         if lt and nxt is None:
             return answer, ids  # no real version: own stays null
         eff, past = (nxt, False) if lt else (ver, False)
@@ -1441,7 +1515,10 @@ def lookup(conn, systems, *, cvss_threshold, epss_threshold, cvss_version,
     groups of `environment.joined_maps`: a `same` group widens a system's
     products to its other names (both ways, judged as they are), a `see`
     adds its targets one way from the id only, capped at a maybe (reason
-    version), never a "no", and a "no" of one counts nothing."""
+    version), never a "no", and a "no" of one counts nothing. The exact
+    versions a CVE names are kept per product name for the
+    more-precise-exact exception: the names of one `same` group share one
+    set, a precise version of another name says nothing."""
     # The products of a system are widened by their joined group before
     # anything is judged: a `same` group brings its other names in (both
     # ways, judged as they are), a `see` adds its targets one way from the
@@ -1469,6 +1546,12 @@ def lookup(conn, systems, *, cvss_threshold, epss_threshold, cvss_version,
                 all_ids.append(name)
     numbers = store.lookup_product_numbers(conn, all_ids)
     row_counts = store.product_row_counts(conn, numbers.values())
+
+    # The exact versions of the rows are kept per product name: the names of
+    # one `same` group share one set, the key worked out once per product
+    # number here, so the more-precise-exact exception reads the exact
+    # versions of the row's own product name only
+    key_by_num = _exact_key_by_number(numbers, same_of)
 
     # The version forms of the products this request names, by product
     # number, so `_judge_system` can tell a version in a form the data does
@@ -1514,7 +1597,7 @@ def lookup(conn, systems, *, cvss_threshold, epss_threshold, cvss_version,
         best = judged.get(key)
         if best is None:
             best = _judge_widened(
-                conn, key[0], key[1], key[2], forms_by_number
+                conn, key[0], key[1], key[2], forms_by_number, key_by_num
             )
             judged[key] = best
         per_system.append(best)
@@ -1665,6 +1748,7 @@ def lookup(conn, systems, *, cvss_threshold, epss_threshold, cvss_version,
                 cvss_threshold=cvss_threshold,
                 epss_threshold=epss_threshold,
                 cvss_version=cvss_version,
+                key_by_num=key_by_num,
             )
             repair_cache[cache_key] = (update, near, repaired_by)
         for entry in affected:

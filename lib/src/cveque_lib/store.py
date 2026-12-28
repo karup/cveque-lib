@@ -1408,13 +1408,15 @@ def affects_by_cve(conn: sqlite3.Connection, nums, cve_ids):
 
     The repair rule of the lookup judges every row of an affected CVE at
     the candidate versions, so it needs the rows back, grouped by CVE. The
-    CVE ids are read in chunks; a row carries the columns `judge` reads."""
+    CVE ids are read in chunks; a row carries the columns `judge` reads,
+    and its product number, so the per-product exact-version sets of the
+    lookup apply to them too."""
     nums = list(nums)
     cve_ids = list(cve_ids)
     out = {}
     if not nums or not cve_ids or not product_tables_present(conn):
         return out
-    columns = ",".join(_JUDGE_COLUMNS)
+    columns = "product," + ",".join(_JUDGE_COLUMNS)
     num_ph = ",".join("?" for _ in nums)
     for chunk in _chunks(cve_ids):
         cve_ph = ",".join("?" for _ in chunk)
@@ -1426,7 +1428,8 @@ def affects_by_cve(conn: sqlite3.Connection, nums, cve_ids):
         try:
             for row in cursor:
                 out.setdefault(row[0], []).append(
-                    dict(zip(_JUDGE_COLUMNS, tuple(row[1:])))
+                    dict(zip(("product",) + _JUDGE_COLUMNS,
+                              tuple(row[1:])))
                 )
         finally:
             cursor.close()

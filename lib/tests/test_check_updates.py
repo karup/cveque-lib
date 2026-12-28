@@ -166,6 +166,51 @@ def test_check_runs_every_version_of_the_rows(tmp_path):
         conn.close()
 
 
+def test_check_runs_on_a_two_name_snapshot(tmp_path):
+    # a CVE with 7 on the server and 7.6 on the long-support edition, and
+    # a range CVE beside it: the lookup's advice and the check's plain
+    # re-derivation agree under the per-product exact-version sets
+    conn = store.connect_new(tmp_path / "build.db")
+    try:
+        store.insert_cves(conn, [
+            {
+                "id": "CVE-2025-00001", "feed_year": 2025, "status": "ok",
+                "published": "2025-01-01T00:00Z",
+                "modified": "2025-02-01T00:00Z",
+                "vendor": None, "product": None, "description": "d",
+                "metrics": None, "kev_added": None,
+            },
+            {
+                "id": "CVE-2025-00002", "feed_year": 2025, "status": "ok",
+                "published": "2025-01-01T00:00Z",
+                "modified": "2025-02-01T00:00Z",
+                "vendor": None, "product": None, "description": "d",
+                "metrics": None, "kev_added": None,
+            },
+        ])
+        numbers = {}
+        server = store.product_number(
+            conn, numbers, "redhat", "enterprise_linux_server"
+        )
+        aus = store.product_number(
+            conn, numbers, "redhat", "enterprise_linux_server_aus"
+        )
+        store.insert_affects(conn, [
+            (server, "CVE-2025-00001", "7", "", "", 0, "", 0, 0),
+            (aus, "CVE-2025-00001", "7.6", "", "", 0, "", 0, 0),
+            (server, "CVE-2025-00002", "", "", "1.0", 1, "7.9", 0, 0),
+        ])
+        store.finish_products(conn)
+        checked, failures = check_updates.check(conn, [
+            "redhat:enterprise_linux_server",
+            "redhat:enterprise_linux_server_aus",
+        ], 3)
+        assert checked >= 1
+        assert failures == []
+    finally:
+        conn.close()
+
+
 # --------------------------------------- the check's own plain helpers (57b)
 
 

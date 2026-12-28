@@ -489,7 +489,8 @@ def _slow_repair(rows_by_cve, of, version):
         repairs = maybe = 0
         ids = set()
         for cve, rows in rows_by_cve.items():
-            precise = service._exact_versions(rows)
+            # the rows carry no product number here: one set for them all
+            precise = service._exact_versions(rows).get(None)
             best = None
             for row in rows:
                 judged = v.judge(row, cand, precise, past=past)

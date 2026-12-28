@@ -410,8 +410,9 @@ def _named_more_precisely(field, precise_exact):
     1.2.1 and 1.2.2). Then a version that is only the beginning of `field`
     is outside, a "no", not a maybe: the CVE has said which versions it
     means. The same version in another writing (7.0.0 beside 7.0) says
-    nothing more. `precise_exact` is the set of the CVE's exact versions for these
-    products, or None when the caller does not carry it (no exception)."""
+    nothing more. `precise_exact` is the set of the CVE's exact versions for
+    the product name the row is read under, or None when the caller does not
+    carry it (no exception)."""
     if not precise_exact:
         return False
     for other in precise_exact:
@@ -662,7 +663,9 @@ def judge(row, version, precise_exact=None, past=False, patched_bases=None):
     reason platform, update or version; no otherwise.
 
     `precise_exact` is the set of the exact versions the same CVE names for
-    these products (or None). It carries one exception: when an exact row's
+    the product name the row is read under (or None): the names of one
+    `same` group share one set, and the exact versions of another product
+    name are not in it. It carries one exception: when an exact row's
     version is only the beginning of the user's version the answer is a
     maybe, but when the CVE also names a more precise exact version in the
     same line, that beginning is outside and the answer is "no".

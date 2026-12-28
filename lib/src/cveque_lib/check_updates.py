@@ -50,21 +50,28 @@ def _versions_of(conn, number, want):
     return seen[:want]
 
 
-def _rejudge_count(rows_by_cve, affected, advised_version, later_than):
+def _rejudge_count(rows_by_cve, affected, advised_version, later_than,
+                   key_by_num=None):
     """(gone, maybe) of the affected CVEs at the advised version, judged
     row by row from the rows - the slow, plain way the check trusts over
     the fast estimate of the lookup. `later_than` True means the version is
     just past the advised one, so an inclusive end at it does not hold it
-    and an excluding start at it does."""
+    and an excluding start at it does. The more-precise-exact exception
+    reads the exact versions of the row's own product name (`key_by_num`,
+    as in the lookup), so the counts agree with the answer they check."""
     text = versions.normalize_version(advised_version)
     gone = 0
     maybe = 0
     for entry in affected:
         rows = rows_by_cve.get(entry["cve"], [])
-        precise = service._exact_versions(rows)
+        exacts = service._exact_versions(rows, key_by_num)
         best = None
         for row in rows:
-            judged = versions.judge(row, text, precise, past=later_than)
+            judged = versions.judge(
+                row, text,
+                exacts.get(service._row_exact_key(row, key_by_num)),
+                past=later_than,
+            )
             best = judged if best is None else versions.better(best, judged)
         verdict = versions.NO if best is None else best.verdict
         if verdict == versions.NO:
@@ -157,6 +164,11 @@ def check_one(conn, product_id, version, version_forms=None, texts=None,
     number = numbers.get(product_id)
     if number is None:
         return True, None  # unknown product: nothing to look up
+    # every row the check reads is of this one product, so the product's
+    # own name is its key in the per-product exact-version sets: the lookup
+    # widens a system's products by their joined group, and this check
+    # re-derives the answer of the one product it names
+    key_by_num = service._exact_key_by_number(numbers, {})
     systems = [{"ref": "t", "products": [product_id], "version": version}]
     answer = service.lookup(
         conn, systems, cvss_threshold=6.0, epss_threshold=0.2, cvss_version=3,
@@ -192,10 +204,13 @@ def check_one(conn, product_id, version, version_forms=None, texts=None,
                 texts, advised["version"], judged_at, in_line
             )
         gone, maybe = _rejudge_count(
-            rows_by_cve, affected, advised["version"], advised["later_than"]
+            rows_by_cve, affected, advised["version"], advised["later_than"],
+            key_by_num,
         )
         if nxt is not None:
-            gone_n, maybe_n = _rejudge_count(rows_by_cve, affected, nxt, False)
+            gone_n, maybe_n = _rejudge_count(
+                rows_by_cve, affected, nxt, False, key_by_num
+            )
             gone, maybe = _worse((gone, maybe), (gone_n, maybe_n))
         if gone != advised["repairs"]:
             return False, (

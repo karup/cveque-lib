@@ -1385,6 +1385,141 @@ def test_joined_search_is_one_hit_with_the_other_names(conn):
             ("sudo_project:sudo", 2, ["todd_miller:sudo"])]
 
 
+# --------------------------------------------- exact versions per product name
+
+_RHEL_SERVER = "redhat:enterprise_linux_server"
+_RHEL_AUS = "redhat:enterprise_linux_server_aus"
+
+# the two names of one `same` group: they share one exact-version set
+_RHEL_GROUP = {
+    "same_of": {_RHEL_SERVER: _RHEL_SERVER, _RHEL_AUS: _RHEL_SERVER},
+    "members": {_RHEL_SERVER: [_RHEL_SERVER, _RHEL_AUS]},
+    "see_of": {},
+    "names": {_RHEL_SERVER, _RHEL_AUS},
+}
+
+
+def _verdicts_at(conn, version, products, joined=None):
+    """(affected ids, maybe ids with their why, the system answer) of one
+    system at one version."""
+    systems = operations.lookup_systems([
+        {"ref": "t", "products": list(products), "version": version},
+    ])
+    answer = service.lookup(
+        conn, systems, cvss_threshold=6.0, epss_threshold=0.2,
+        cvss_version=None, joined=joined,
+    )
+    system = answer["systems"][0]
+    return (
+        sorted(e["cve"] for e in system["affected"]),
+        {e["cve"]: e["why"] for e in system["maybe"]},
+        system,
+    )
+
+
+def _build_exact_pair(conn):
+    """CVE-2024-00101 lists the release line 7 on
+    redhat:enterprise_linux_server and 7.6 on the long-support edition,
+    two different product names; nothing else in the snapshot."""
+    add_cve(conn, "CVE-2024-00101")
+    _build_rows(conn, [
+        ("redhat", "enterprise_linux_server", "CVE-2024-00101", "7",
+         "", 0, "", 0),
+        ("redhat", "enterprise_linux_server_aus", "CVE-2024-00101", "7.6",
+         "", 0, "", 0),
+    ])
+    store.finish_products(conn)
+
+
+def test_an_exact_version_of_another_product_name_says_nothing(conn):
+    # a CVE with 7 on the server and 7.6 on the long-support edition, a
+    # system with both names: the 7.6 of the edition says nothing about
+    # the main product, so 7.9 stays a "check by hand"
+    _build_exact_pair(conn)
+    both = [_RHEL_SERVER, _RHEL_AUS]
+    affected, maybe, _system = _verdicts_at(conn, "7.9", both)
+    assert affected == []
+    assert maybe == {"CVE-2024-00101": "version"}
+    # the two exact versions themselves are affected
+    affected, _maybe, _system = _verdicts_at(conn, "7.6", both)
+    assert affected == ["CVE-2024-00101"]
+    affected, _maybe, _system = _verdicts_at(conn, "7", both)
+    assert affected == ["CVE-2024-00101"]
+    # a version above the line is outside, as it always was
+    affected, maybe, system = _verdicts_at(conn, "8.1", both)
+    assert affected == []
+    assert maybe == {}
+    assert system["not_affected"] == 1
+
+
+def test_two_exact_versions_on_one_name_still_clear_the_line(conn):
+    # the same two versions on ONE name: the exception still works, 7.9 is
+    # "not affected"
+    add_cve(conn, "CVE-2024-00101")
+    _build_rows(conn, [
+        ("redhat", "enterprise_linux_server", "CVE-2024-00101", "7",
+         "", 0, "", 0),
+        ("redhat", "enterprise_linux_server", "CVE-2024-00101", "7.6",
+         "", 0, "", 0),
+    ])
+    store.finish_products(conn)
+    affected, maybe, system = _verdicts_at(
+        conn, "7.9", [_RHEL_SERVER]
+    )
+    assert affected == []
+    assert maybe == {}
+    assert system["not_affected"] == 1
+
+
+def test_two_exact_versions_of_one_same_group_clear_the_line(conn):
+    # the same two versions on two names of one `same` group: the names
+    # share one set, so the exception works and 7.9 is "not affected"
+    _build_exact_pair(conn)
+    affected, maybe, system = _verdicts_at(
+        conn, "7.9", [_RHEL_SERVER], joined=_RHEL_GROUP
+    )
+    assert affected == []
+    assert maybe == {}
+    assert system["not_affected"] == 1
+
+
+def test_update_advice_does_not_free_a_maybe_cve(conn):
+    # the first case with a range CVE beside it, so an update advice
+    # exists: at "7" both CVEs are affected; the advice is 7.9, where the
+    # lookup still calls CVE-2024-00101 a maybe (its 7.6 stands on the
+    # other name), so the advice must count it as a maybe, never as
+    # repaired
+    add_cve(conn, "CVE-2024-00101")
+    add_cve(conn, "CVE-2024-00102")
+    _build_rows(conn, [
+        ("redhat", "enterprise_linux_server", "CVE-2024-00101", "7",
+         "", 0, "", 0),
+        ("redhat", "enterprise_linux_server_aus", "CVE-2024-00101", "7.6",
+         "", 0, "", 0),
+        ("redhat", "enterprise_linux_server", "CVE-2024-00102", "",
+         "1.0", 1, "7.9", 0),
+    ])
+    store.finish_products(conn)
+    both = [_RHEL_SERVER, _RHEL_AUS]
+    affected, maybe, system = _verdicts_at(conn, "7", both)
+    assert affected == ["CVE-2024-00101", "CVE-2024-00102"]
+    assert maybe == {}
+    update = system["update"]
+    assert update is not None
+    assert update["version"] == "7.9"
+    assert update["repairs"] == 1      # only CVE-2024-00102
+    assert update["maybe"] == 1        # CVE-2024-00101, still a maybe
+    assert update["of"] == 2
+    # the lookup at 7.9 does call CVE-2024-00101 a maybe ...
+    _affected, maybe_79, _system = _verdicts_at(conn, "7.9", both)
+    assert maybe_79 == {"CVE-2024-00101": "version"}
+    # ... so the advice names no version as free of it
+    for entry in system["affected"]:
+        if entry["cve"] == "CVE-2024-00101":
+            assert entry["repaired_by"]["update"] is False
+            assert entry["repaired_by"]["near"] is False
+
+
 # ------------------------------------------------- the order inside P2
 
 

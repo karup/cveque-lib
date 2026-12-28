@@ -568,9 +568,12 @@ The rules, in order:
      of `8.0.2`, so a row that names `8.0` against `8.0.2` is a maybe, never
      a "no"; `8.0` is not the beginning of `8.01` (the second token differs),
      so that stays a "no". One exception, to avoid noise: when the same CVE
-     lists, for the products of the system, more precise exact versions in the same line
+     lists, for the same product name, more precise exact versions in the same line
      (it names `1.2`, `1.2.1` and `1.2.2`), then `1.2.5` is outside, a "no":
-     the CVE has said precisely which versions it means.
+     the CVE has said precisely which versions it means. The exact versions
+     are kept per product name: the names of one `same` group of `joined`
+     count as one product and share one set, and the exact versions of
+     another product name say nothing about this one.
 7. A range limit that puts the version outside is a maybe, not a "no", when
    the version is only the beginning of that limit and that is what decides
    it: a version `15.0.2000` against a range that starts at `15.0.2000.5` is

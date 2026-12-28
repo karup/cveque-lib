@@ -538,7 +538,10 @@ def _update_case(rows_by_cve, version):
     """One update case: the rows of the affected CVEs and the version, with
     the expected update and near of the repair rule. `rows_by_cve` is
     {cve: [row, ...]} for the affected CVEs; the case stores the rows flat,
-    each carrying its CVE, so another implementation can judge them."""
+    each carrying its CVE, so another implementation can judge them. The
+    expected answers are worked out over the rows alone (no product names:
+    the stored rows carry none), so another implementation agrees with
+    them from the stored rows."""
     text = versions.normalize_version(version)
     update, near, _repaired = service._repair_from_rows(
         rows_by_cve, len(rows_by_cve), text
@@ -586,18 +589,31 @@ def _update_cases(conn, rng):
     of the table (each over every CPE id it names, merged), then real
     products of the snapshot, each with a version picked from the rows'
     own bounds."""
+    from . import environment as environment_module
+
     cases = [
         _update_case(rows_by_cve, version)
         for rows_by_cve, version in _STRUCTURAL_ROW_CASES
     ]
     cases.extend(_table_cases(conn))
     products = _real_update_products(conn, rng)
+    same_of = environment_module.joined_maps(
+        environment_module.load_environment()
+    )["same_of"]
     while len(cases) < UPDATE_COUNT:
         if not products:
             break
         product_id, rows = rng.choice(products)
         version = _update_version(rows, rng)
-        rows_by_cve = _affected_rows_by_cve(conn, rows, version)
+        # the rows of the one product read under the per-name rule: its own
+        # name is its key in the exact-version sets
+        key_by_num = {
+            number: same_of.get(product_id, product_id)
+            for number in {row["product"] for row in rows}
+        }
+        rows_by_cve = _affected_rows_by_cve(
+            conn, rows, version, key_by_num
+        )
         cases.append(_update_case(rows_by_cve, version))
     return cases[:UPDATE_COUNT]
 
@@ -605,13 +621,24 @@ def _update_cases(conn, rng):
 def _table_cases(conn):
     """The 13 products of the table, each as one case over every CPE id
     the product names, at the version the table gives."""
+    from . import environment as environment_module
+
     by_num = {num: product_id for num, product_id, _cves in store.iter_products(conn)}
     nums = {product_id: num for num, product_id in by_num.items()}
+    same_of = environment_module.joined_maps(
+        environment_module.load_environment()
+    )["same_of"]
     cases = []
     for _primary, version, product_ids in _TABLE_PRODUCTS:
         numbers = [nums[pid] for pid in product_ids if pid in nums]
+        # the rows of the ids of one product read under the per-name rule:
+        # names of one `same` group share one exact-version set
+        key_by_num = {
+            nums[pid]: same_of.get(pid, pid)
+            for pid in product_ids if pid in nums
+        }
         rows = list(store.iter_affects(conn, numbers))
-        rows_by_cve = _affected_rows_by_cve(conn, rows, version)
+        rows_by_cve = _affected_rows_by_cve(conn, rows, version, key_by_num)
         cases.append(_update_case(rows_by_cve, version))
     return cases
 
@@ -659,21 +686,27 @@ def _update_version(rows, rng):
     return rng.choice(ends)
 
 
-def _affected_rows_by_cve(conn, rows, version):
+def _affected_rows_by_cve(conn, rows, version, key_by_num=None):
     """{cve: [row, ...]} for the affected CVEs of these rows at the version
     the case uses: judge each row, merge the rows of one CVE, keep every
     row of the affected ones, rejected CVEs left out. The repair rule
     judges these rows again at the candidate versions. The version is the
-    normalised text the case gives (None for no version)."""
+    normalised text the case gives (None for no version). The
+    more-precise-exact exception reads the exact versions of the row's own
+    product name (`key_by_num`, as in the lookup), so the rows a case
+    holds are the ones the lookup would call affected."""
     text = versions.normalize_version(version)
     all_rows = {}
     for row in rows:
         all_rows.setdefault(row["cve"], []).append(row)
     best = {}
     for cve_id, cve_rows in all_rows.items():
-        precise = service._exact_versions(cve_rows)
+        exacts = service._exact_versions(cve_rows, key_by_num)
         for row in cve_rows:
-            judgement = versions.judge(row, text, precise)
+            judgement = versions.judge(
+                row, text,
+                exacts.get(service._row_exact_key(row, key_by_num)),
+            )
             current = best.get(cve_id)
             best[cve_id] = (
                 judgement if current is None else versions.better(current, judgement)
