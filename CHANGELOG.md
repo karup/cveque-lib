@@ -566,6 +566,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   "not affected" by it. From 2018 on the same shape is written on
   purpose, for "all versions, no repair", and stays affected. The schema
   version goes from 7 to 8, so every feed year is imported once more.
+- A "7.0" in a record of Red Hat Enterprise Linux means all of 7. NVD
+  names a release line of a Linux distribution by its first number
+  (`redhat:enterprise_linux:7.0` for RHEL 7, `debian:debian_linux:12.0`
+  for Debian 12), but the rows read "7.0" as the one release 7.0, so a
+  person on 7.9 got "not affected" for CVEs that may be theirs. A row of
+  these products with the exact version `N.0`, no range and no update now
+  reads as the release line `N`: affected for the line, a "check by hand"
+  maybe above it. The long-support kinds that name a minor release on
+  purpose (`_eus`, `_aus`, `_tus`, `_els`, `_e4s` in the name) and every
+  other product keep their `N.0`. The schema version goes from 8 to 9, so
+  every feed year is imported once more.
 - Versions with a patch are compared: `9.7p1` is newer than `9.6`, and
   `4.2.8p15`, `2.4.7-p3` or `13.2-p4` are read against rows that name a
   patch. A patch below the one a row names stays "check by hand".

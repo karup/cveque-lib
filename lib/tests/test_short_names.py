@@ -25,7 +25,7 @@ _SERVER_YEARS = ("2025", "2022", "2019", "2016", "2012")
 
 
 def _server_aliases(year):
-    """The five short names of one Windows Server release."""
+    """The short names of one Windows Server release."""
     product = f"windows_server_{year}"
     return [
         (f"w2k{year[-2:]}", product),
@@ -33,6 +33,7 @@ def _server_aliases(year):
         (f"win srv {year}", product),
         (f"win server {year}", product),
         (f"windows srv {year}", product),
+        (f"windows {year}", product),
     ]
 
 
@@ -57,6 +58,8 @@ _NEW_ALIASES = (
         ("cisco ise", "cisco_ise"),
         ("fmc", "cisco_fmc"), ("cisco fmc", "cisco_fmc"),
         ("cisco wlc", "cisco_wlc"),
+        ("rhel eus", "rhel"), ("rhel aus", "rhel"), ("rhel tus", "rhel"),
+        ("rhel e4s", "rhel"), ("rhel els", "rhel"),
     ]
 )
 

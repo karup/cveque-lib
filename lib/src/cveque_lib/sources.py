@@ -461,6 +461,23 @@ _OLD_RECORD_YEAR = 2018
 # knows as `_NO_VERSION`, so judge answers maybe ("check by hand").
 _NO_VERSION = "-"
 
+# A version of the form N.0 (one whole number, a dot, zero, nothing else)
+# on a release-line product is the release line itself, not one minor
+# release: NVD writes "redhat:enterprise_linux:7.0" to mean RHEL 7,
+# whatever the minor release, and "debian:debian_linux:12.0" to mean
+# Debian 12. Reading "7.0" as the one release 7.0 tells a person on 7.9
+# "not affected" for CVEs that may be theirs. So such a row's version
+# becomes N, which judge already answers maybe ("check by hand") for a
+# version above the line and affected for the line itself. Every other
+# product keeps its N.0 (oracle:solaris, microsoft:*, vmware:esxi: there
+# N.0 is a real release), and so do the long-support kinds below, whose
+# N.0 is a real minor release they name on purpose.
+_N_ZERO_RE = re.compile(r"^(\d+)\.0$")
+
+# The product kinds that name a minor release on purpose: a "N.0" version
+# on them is a real minor release, not a release line, so it stays.
+_LONG_SUPPORT_MARKERS = ("_eus", "_aus", "_tus", "_els", "_e4s")
+
 
 class FeedItem(NamedTuple):
     """One CVE of a feed: its cves row, its product rows, unreadable CPEs
@@ -589,13 +606,38 @@ def _record_year(cve_id):
     return int(cve_id[4:8])
 
 
+def _release_line_product(vendor, product):
+    """True for the products whose "N.0" version names a whole release
+    line: redhat:enterprise_linux (and its enterprise_linux_* kinds) and
+    debian:debian_linux. The long-support kinds (_eus, _aus, _tus, _els,
+    _e4s anywhere in the name) name a minor release on purpose, so they
+    are no release line and their "N.0" stays."""
+    if vendor == "redhat":
+        is_kind = (
+            product == "enterprise_linux"
+            or product.startswith("enterprise_linux_")
+        )
+    elif vendor == "debian":
+        is_kind = product == "debian_linux"
+    else:
+        return False
+    if not is_kind:
+        return False
+    return not any(marker in product for marker in _LONG_SUPPORT_MARKERS)
+
+
 def _collect_node(node, platform, rows, broken, old_record):
     """Append one row per vulnerable software match of this node and below.
 
     `old_record` is True when the CVE id names a year below
     `_OLD_RECORD_YEAR`: there a match with "*" as its version, no range
     limit and no update names no versions (nobody wrote them down), so
-    its row becomes "-" instead of "every version" (task 109)."""
+    its row becomes "-" instead of "every version" (task 109).
+
+    A match of a release-line product (redhat:enterprise_linux and its
+    kinds, debian:debian_linux) with the exact version "N.0", no update
+    and no range becomes version "N": "7.0" there is the release line 7,
+    not the one release 7.0 (task 121)."""
     if str(node.get("operator") or "").upper() == "AND":
         # everything under an AND group that also names software which is
         # not vulnerable applies only together with it
@@ -627,6 +669,17 @@ def _collect_node(node, platform, rows, broken, old_record):
             # an old record that names no versions is "check by hand",
             # not "affected" (task 109)
             version = _NO_VERSION
+        elif (
+            not update
+            and not start
+            and not end
+            and _release_line_product(vendor, product)
+        ):
+            # "7.0" on a release line is the line itself, not one minor
+            # release, so the row reads "7" (task 121)
+            zero = _N_ZERO_RE.match(version)
+            if zero:
+                version = zero.group(1)
         rows.append(
             {
                 "vendor": vendor,
@@ -675,6 +728,13 @@ def affects_rows(cve: dict):
     its row becomes "-" ("check by hand"), not "every version"; a match
     with a range, an exact version or of a record from 2018 on stays as
     it is, and the reporter's rows are never touched by it.
+
+    A match of a release-line product (redhat:enterprise_linux and its
+    kinds, debian:debian_linux) with the exact version "N.0", no update
+    and no range becomes version "N": "7.0" there is the release line 7,
+    not the one release 7.0, so a person on 7.9 is a maybe, not a wrong
+    "not affected". The long-support kinds and every other product keep
+    their "N.0".
 
     A CVE whose configurations hold no cpeMatch at all takes its rows from
     the reporter's `affected` field instead (the `reported`

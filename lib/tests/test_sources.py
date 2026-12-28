@@ -753,6 +753,70 @@ def test_affects_rows_old_record_star_beside_an_exact_row():
     assert [row["version"] for row in rows] == ["-", "3.35"]
 
 
+def test_affects_rows_release_line_n_zero_becomes_the_line():
+    # task 121: a "7.0" on redhat:enterprise_linux (and a "12.0" on
+    # debian:debian_linux) is the release line, not one minor release, so
+    # the row's version becomes "7" and "12"; an enterprise_linux_* kind
+    # is a release line too
+    rows, broken = sources.affects_rows(_cve(_node(
+        _match("cpe:2.3:o:redhat:enterprise_linux:7.0:*:*:*:*:*:*:*"),
+        _match("cpe:2.3:o:redhat:enterprise_linux_server:8.0:*:*:*:*:*:*:*"),
+        _match("cpe:2.3:o:debian:debian_linux:12.0:*:*:*:*:*:*:*"),
+    )))
+    assert broken == 0
+    assert [(row["vendor"], row["product"], row["version"]) for row in rows] == [
+        ("redhat", "enterprise_linux", "7"),
+        ("redhat", "enterprise_linux_server", "8"),
+        ("debian", "debian_linux", "12"),
+    ]
+
+
+def test_affects_rows_release_line_other_versions_and_products_stay():
+    # task 121: "7.6" is not N.0, and every other product keeps its N.0
+    # (oracle:solaris, microsoft:*, vmware:esxi: there N.0 is a release)
+    rows, broken = sources.affects_rows(_cve(_node(
+        _match("cpe:2.3:o:redhat:enterprise_linux:7.6:*:*:*:*:*:*:*"),
+        _match("cpe:2.3:o:oracle:solaris:10.0:*:*:*:*:*:*:*"),
+        _match("cpe:2.3:o:microsoft:windows_10:10.0:*:*:*:*:*:*:*"),
+        _match("cpe:2.3:o:vmware:esxi:7.0:*:*:*:*:*:*:*"),
+    )))
+    assert broken == 0
+    assert [row["version"] for row in rows] == ["7.6", "10.0", "10.0", "7.0"]
+
+
+def test_affects_rows_release_line_range_and_update_stay():
+    # task 121: a range and an update each keep the row as it is, even
+    # when the version field is N.0
+    rows, broken = sources.affects_rows(_cve(_node(
+        _match("cpe:2.3:o:redhat:enterprise_linux:7.0:*:*:*:*:*:*:*",
+               versionEndExcluding="7.9"),
+        _match("cpe:2.3:o:redhat:enterprise_linux:7.0:u1:*:*:*:*:*:*"),
+    )))
+    assert broken == 0
+    assert rows[0]["version"] == "7.0"
+    assert (rows[0]["end"], rows[0]["end_incl"]) == ("7.9", 0)
+    assert rows[1]["version"] == "7.0"
+    assert rows[1]["version_update"] == "u1"
+
+
+def test_affects_rows_long_support_kinds_keep_n_zero():
+    # task 121: the long-support kinds name a minor release on purpose, so
+    # their "N.0" stays: _eus, _aus, _tus, _els and _e4s anywhere in the
+    # name
+    for product in (
+        "enterprise_linux_eus",
+        "enterprise_linux_server_aus",
+        "enterprise_linux_server_tus",
+        "enterprise_linux_els",
+        "enterprise_linux_e4s",
+    ):
+        rows, broken = sources.affects_rows(_cve(_node(
+            _match(f"cpe:2.3:o:redhat:{product}:8.0:*:*:*:*:*:*:*"),
+        )))
+        assert broken == 0
+        assert rows[0]["version"] == "8.0", product
+
+
 def test_affects_rows_update_field():
     rows, broken = sources.affects_rows(_cve(_node(
         _match("cpe:2.3:a:f5:nginx_plus:r32:p1:*:*:*:*:*:*"),

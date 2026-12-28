@@ -965,6 +965,80 @@ def test_lookup_old_record_maybe_promises_no_repair(tmp_path):
         conn.close()
 
 
+# ------------------------------------------------- release lines
+
+
+def test_lookup_release_line_record_answers_the_whole_line(tmp_path):
+    # task 121: a record "7.0" on redhat:enterprise_linux is the release
+    # line 7, so the stored row is "7": RHEL 7 and 7.0 are affected, and
+    # 7.9 is a maybe ("check by hand"), never a wrong "not affected"
+    conn = store.connect_new(tmp_path / "build.db")
+    try:
+        _imported_cve(conn, _nvd_cve(
+            "CVE-2024-0001",
+            "cpe:2.3:o:redhat:enterprise_linux:7.0:*:*:*:*:*:*:*"))
+        for version in ("7", "7.0"):
+            answer = _lookup_product(conn, "redhat:enterprise_linux", version)
+            sysans = answer["systems"][0]
+            assert [e["cve"] for e in sysans["affected"]] == ["CVE-2024-0001"]
+            assert sysans["maybe"] == []
+            assert sysans["not_affected"] == 0
+        answer = _lookup_product(conn, "redhat:enterprise_linux", "7.9")
+        sysans = answer["systems"][0]
+        assert sysans["affected"] == []
+        assert [e["cve"] for e in sysans["maybe"]] == ["CVE-2024-0001"]
+        assert sysans["maybe"][0]["why"] == "version"
+        assert sysans["not_affected"] == 0
+    finally:
+        conn.close()
+
+
+def test_lookup_release_line_debian_record_answers_the_whole_line(tmp_path):
+    # task 121: a record "12.0" on debian:debian_linux is the release line
+    # 12, so the stored row is "12": Debian 12 is affected, 12.5 a maybe,
+    # and 11 (a lower release) is not affected
+    conn = store.connect_new(tmp_path / "build.db")
+    try:
+        _imported_cve(conn, _nvd_cve(
+            "CVE-2024-0001",
+            "cpe:2.3:o:debian:debian_linux:12.0:*:*:*:*:*:*:*"))
+        answer = _lookup_product(conn, "debian:debian_linux", "12")
+        sysans = answer["systems"][0]
+        assert [e["cve"] for e in sysans["affected"]] == ["CVE-2024-0001"]
+        assert sysans["maybe"] == []
+        assert sysans["not_affected"] == 0
+        answer = _lookup_product(conn, "debian:debian_linux", "12.5")
+        sysans = answer["systems"][0]
+        assert sysans["affected"] == []
+        assert [e["cve"] for e in sysans["maybe"]] == ["CVE-2024-0001"]
+        assert sysans["maybe"][0]["why"] == "version"
+        answer = _lookup_product(conn, "debian:debian_linux", "11")
+        sysans = answer["systems"][0]
+        assert sysans["affected"] == []
+        assert sysans["maybe"] == []
+        assert sysans["not_affected"] == 1
+    finally:
+        conn.close()
+
+
+def test_lookup_release_line_record_with_two_rows_is_affected(tmp_path):
+    # task 121: a record with "7.0" and "7.6" for one CVE; the "7.0" match
+    # becomes the line "7" and the "7.6" match stays, so a person on 7.6
+    # is affected (by the "7.6" row), not maybe
+    conn = store.connect_new(tmp_path / "build.db")
+    try:
+        _imported_cve(conn, _nvd_cve(
+            "CVE-2024-0001",
+            "cpe:2.3:o:redhat:enterprise_linux:7.0:*:*:*:*:*:*:*",
+            "cpe:2.3:o:redhat:enterprise_linux:7.6:*:*:*:*:*:*:*"))
+        answer = _lookup_product(conn, "redhat:enterprise_linux", "7.6")
+        sysans = answer["systems"][0]
+        assert [e["cve"] for e in sysans["affected"]] == ["CVE-2024-0001"]
+        assert sysans["maybe"] == []
+    finally:
+        conn.close()
+
+
 # --------------------------------------------- the built-in skipped counts
 
 

@@ -3,6 +3,19 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: a release line of a Linux distribution, 2026-12-28
+
+Found while trying the page with real data after the second short review before 1.0.
+
+| Seat | Severity | Finding | Result |
+|---|---|---|---|
+| Product | High | Records write "7.0" for all of Red Hat Enterprise Linux 7 and "12.0" for Debian 12. We read them as that one release, so 7.9 or 12.5 got "not affected". On the page RHEL 7.9 showed 53 CVEs to check, now 1,039, 10 of them attacked | Fixed at the import; the data is read again once |
+| Product | High | 806 of the 1,841 CVEs of RHEL 7 also name a minor release of a long-support edition, and that still counts as "more precise" for the main product, so 7.9 is cleared of them | Open, the next change: each product name keeps its own exact versions |
+| Product | Medium | "windows 2019" and "rhel eus" led to side products with few CVEs | Fixed: other names on Windows Server and Red Hat Enterprise Linux |
+| Product | Medium | Tried and taken back: the long-support editions as near relatives. It showed more for 7.9, but took the certain answers of 9.4 (35 to 1) | Not done |
+| Security | None | Data and import only, no new input | Checked |
+| Code | None | Only the exact form `N.0` without range or update, only these two makers, long-support kinds left alone | Checked, tests for each exception |
+
 ## Unreleased: names as administrators write them, 2026-12-28
 
 Found by a second short review before 1.0, and by trying 115 short names on the page.

@@ -415,6 +415,19 @@ with `"*"` as its version, no range and no update, becomes a `"-"` row
 ("check by hand"), not an every-version one: from 2018 on such a match is
 written on purpose, for "all versions, no repair".
 
+A release line is named by its first number. NVD writes
+`redhat:enterprise_linux:7.0` to mean Red Hat Enterprise Linux 7,
+whatever the minor release, and `debian:debian_linux:12.0` to mean Debian
+12. So a cpeMatch of one of these products (redhat:enterprise_linux and
+its enterprise_linux_* kinds, debian:debian_linux) with the exact version
+`N.0`, no range and no update becomes a row of version `N`: reading "7.0"
+as the one release 7.0 would tell a person on 7.9 "not affected" for CVEs
+that may be theirs, and the row `N` makes that a "check by hand" maybe.
+The long-support kinds that name a minor release on purpose (`_eus`,
+`_aus`, `_tus`, `_els`, `_e4s` anywhere in the name) and every other
+product (oracle:solaris, microsoft:*, vmware:esxi: there `N.0` is a real
+release) keep their `N.0`.
+
 `version_update` is `""` for most rows and carries one more value,
 `"package"`. A reporter `affected` entry that would be a single unsure row,
 when the CPE it came from names a version (the release in

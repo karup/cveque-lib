@@ -315,6 +315,18 @@ _STRUCTURAL_JUDGEMENTS = [
     # affected), for the same version the user gave
     (_row(version="-"), "4.98"),
     (_row(version=""), "4.98"),
+    # the release line: a "7.0" CPE on redhat:enterprise_linux (and a
+    # "12.0" on debian:debian_linux) is the release line, so the stored
+    # row is "7" and "12"; judged against the line's own versions it is
+    # affected, against a version above the line a maybe, against the
+    # next line not affected
+    (_row(version="7"), "7"),
+    (_row(version="7"), "7.0"),
+    (_row(version="7"), "7.9"),
+    (_row(version="7"), "8.1"),
+    (_row(version="12"), "12"),
+    (_row(version="12"), "12.0"),
+    (_row(version="12"), "12.5"),
     (_row(version="1.2.3"), "1.2.3"),
     (_row(version="1.2.3"), None),
     (_row(version="1.2.3"), "abc"),      # not comparable: maybe-version

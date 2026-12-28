@@ -40,6 +40,15 @@ so the values of the rows change although the columns do not. The
 version is raised so the next refresh rebuilds every year once, from the
 feeds it already has; an old snapshot stays a readable file until the new
 one is swapped in. The schema itself is unchanged.
+
+SCHEMA_VERSION 9: a release-line product (redhat:enterprise_linux and its
+kinds, debian:debian_linux) whose CPE match names the exact version "N.0"
+with no update and no range becomes a row of version "N" ("7.0" is the
+release line 7, not the one release 7.0), so the values of the rows
+change although the columns do not. The version is raised so the next
+refresh rebuilds every year once, from the feeds it already has; an old
+snapshot stays a readable file until the new one is swapped in. The
+schema itself is unchanged.
 """
 
 import json
@@ -47,7 +56,7 @@ import re
 import sqlite3
 from pathlib import Path
 
-SCHEMA_VERSION = "8"
+SCHEMA_VERSION = "9"
 
 # Lookups are chunked to at most this many bound parameters per statement.
 LOOKUP_CHUNK = 500

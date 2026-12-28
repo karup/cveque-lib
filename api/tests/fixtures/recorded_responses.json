@@ -11480,8 +11480,8 @@
    "name": "environment",
    "status": 200,
    "headers": {
-    "etag": "\"5ae0e379e12a85db827ee002f4da90bc772e9624aeb1184272f1d085bf8cf608\"",
-    "content-length": "68073",
+    "etag": "\"af563994416539346b61f2cca230d253f65229d084673876537b77afa7f14b6d\"",
+    "content-length": "68215",
     "content-type": "application/json",
     "vary": "Accept-Encoding",
     "x-content-type-options": "nosniff",
@@ -14083,7 +14083,8 @@
        "win2025",
        "win srv 2025",
        "win server 2025",
-       "windows srv 2025"
+       "windows srv 2025",
+       "windows 2025"
       ],
       "cpe": [
        "microsoft:windows_server_2025"
@@ -14124,7 +14125,8 @@
        "win2022",
        "win srv 2022",
        "win server 2022",
-       "windows srv 2022"
+       "windows srv 2022",
+       "windows 2022"
       ],
       "cpe": [
        "microsoft:windows_server_2022"
@@ -14155,7 +14157,8 @@
        "win2019",
        "win srv 2019",
        "win server 2019",
-       "windows srv 2019"
+       "windows srv 2019",
+       "windows 2019"
       ],
       "cpe": [
        "microsoft:windows_server_2019"
@@ -14186,7 +14189,8 @@
        "win2016",
        "win srv 2016",
        "win server 2016",
-       "windows srv 2016"
+       "windows srv 2016",
+       "windows 2016"
       ],
       "cpe": [
        "microsoft:windows_server_2016"
@@ -14217,7 +14221,8 @@
        "win2012",
        "win srv 2012",
        "win server 2012",
-       "windows srv 2012"
+       "windows srv 2012",
+       "windows 2012"
       ],
       "cpe": [
        "microsoft:windows_server_2012"
@@ -14518,6 +14523,13 @@
       "id": "rhel",
       "name": "Red Hat Enterprise Linux",
       "role": "linux",
+      "aliases": [
+       "rhel eus",
+       "rhel aus",
+       "rhel tus",
+       "rhel e4s",
+       "rhel els"
+      ],
       "cpe": [
        "redhat:enterprise_linux",
        "redhat:enterprise_linux_server",
@@ -17249,8 +17261,8 @@
    "name": "environment_head",
    "status": 200,
    "headers": {
-    "etag": "\"5ae0e379e12a85db827ee002f4da90bc772e9624aeb1184272f1d085bf8cf608\"",
-    "content-length": "68073",
+    "etag": "\"af563994416539346b61f2cca230d253f65229d084673876537b77afa7f14b6d\"",
+    "content-length": "68215",
     "content-type": "application/json",
     "vary": "Accept-Encoding",
     "x-content-type-options": "nosniff",
@@ -17267,7 +17279,7 @@
    "name": "environment_304",
    "status": 304,
    "headers": {
-    "etag": "\"5ae0e379e12a85db827ee002f4da90bc772e9624aeb1184272f1d085bf8cf608\"",
+    "etag": "\"af563994416539346b61f2cca230d253f65229d084673876537b77afa7f14b6d\"",
     "x-content-type-options": "nosniff",
     "referrer-policy": "no-referrer",
     "x-frame-options": "DENY",
@@ -17282,8 +17294,8 @@
    "name": "environment_bad_etag",
    "status": 200,
    "headers": {
-    "etag": "\"5ae0e379e12a85db827ee002f4da90bc772e9624aeb1184272f1d085bf8cf608\"",
-    "content-length": "68073",
+    "etag": "\"af563994416539346b61f2cca230d253f65229d084673876537b77afa7f14b6d\"",
+    "content-length": "68215",
     "content-type": "application/json",
     "vary": "Accept-Encoding",
     "x-content-type-options": "nosniff",
@@ -19885,7 +19897,8 @@
        "win2025",
        "win srv 2025",
        "win server 2025",
-       "windows srv 2025"
+       "windows srv 2025",
+       "windows 2025"
       ],
       "cpe": [
        "microsoft:windows_server_2025"
@@ -19926,7 +19939,8 @@
        "win2022",
        "win srv 2022",
        "win server 2022",
-       "windows srv 2022"
+       "windows srv 2022",
+       "windows 2022"
       ],
       "cpe": [
        "microsoft:windows_server_2022"
@@ -19957,7 +19971,8 @@
        "win2019",
        "win srv 2019",
        "win server 2019",
-       "windows srv 2019"
+       "windows srv 2019",
+       "windows 2019"
       ],
       "cpe": [
        "microsoft:windows_server_2019"
@@ -19988,7 +20003,8 @@
        "win2016",
        "win srv 2016",
        "win server 2016",
-       "windows srv 2016"
+       "windows srv 2016",
+       "windows 2016"
       ],
       "cpe": [
        "microsoft:windows_server_2016"
@@ -20019,7 +20035,8 @@
        "win2012",
        "win srv 2012",
        "win server 2012",
-       "windows srv 2012"
+       "windows srv 2012",
+       "windows 2012"
       ],
       "cpe": [
        "microsoft:windows_server_2012"
@@ -20320,6 +20337,13 @@
       "id": "rhel",
       "name": "Red Hat Enterprise Linux",
       "role": "linux",
+      "aliases": [
+       "rhel eus",
+       "rhel aus",
+       "rhel tus",
+       "rhel e4s",
+       "rhel els"
+      ],
       "cpe": [
        "redhat:enterprise_linux",
        "redhat:enterprise_linux_server",
