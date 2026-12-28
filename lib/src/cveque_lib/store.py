@@ -1015,13 +1015,76 @@ def products_of_cves(conn: sqlite3.Connection, ids) -> dict:
     return out
 
 
+# The search order: a maker's own products lead the maker's name only when
+# they are big enough to be what the person meant (at least
+# MAKER_LEAD_MIN_CVES CVEs) and among the biggest few of them
+# (MAKER_LEAD_COUNT), so a small product of somebody else under the maker's
+# name, and a fourth big product, wait their turn.
+MAKER_LEAD_MIN_CVES = 10
+MAKER_LEAD_COUNT = 3
+
+
+def _own_cves(row):
+    """The row's own CVE count; a row that holds none counts zero."""
+    cves = row["cves"]
+    return cves if isinstance(cves, int) else 0
+
+
+def _search_group(row, needle, leading):
+    """The first of the five groups of `search_products` the row fits."""
+    if row["pkey"] == needle and _own_cves(row) >= MAKER_LEAD_MIN_CVES:
+        return 0
+    if row["id"] in leading:
+        return 1
+    if row["pkey"] == needle:
+        return 2
+    if row["pkey"].startswith(needle):
+        return 3
+    return 4
+
+
+def _search_ordered(rows, needle):
+    """The matching rows in the search order: SQLite gives them by CVE
+    count and id (the order inside a group), and each moves to its first
+    group, stable within a group. The maker's rows that lead (group 1) are
+    the biggest MAKER_LEAD_COUNT rows whose vendor key is the query and
+    whose own count is big enough; equal counts: the lower id first."""
+    leading = {
+        row["id"]
+        for row in sorted(
+            (
+                row for row in rows
+                if row["vkey"] == needle
+                and _own_cves(row) >= MAKER_LEAD_MIN_CVES
+            ),
+            key=lambda row: (-_own_cves(row), row["id"]),
+        )[:MAKER_LEAD_COUNT]
+    }
+    return sorted(
+        rows, key=lambda row: _search_group(row, needle, leading)
+    )
+
+
 def search_products(conn: sqlite3.Connection, query, *, limit, joined=None):
     """The products whose vendor or product holds the query, best first.
 
-    Order: the product equal to the query, the product starting with it,
-    the rest; inside each group the most CVEs first, then the id. SQLite
-    does the matching and the sorting; "%" and "_" in the query are plain
-    characters, never wildcards.
+    Each matching row gets the first group that fits:
+
+    0. its product key equals the query and its own `cves` is at least
+       MAKER_LEAD_MIN_CVES;
+    1. its vendor key equals the query, its own `cves` is at least
+       MAKER_LEAD_MIN_CVES, and it is one of the MAKER_LEAD_COUNT such
+       rows with the most CVEs (equal counts: the lower id first);
+    2. its product key equals the query (fewer CVEs than that);
+    3. its product key starts with the query;
+    4. the rest.
+
+    Inside a group: most CVEs first, then the id. "Its own `cves`" is the
+    number of the row, never the number of a joined group. The order is
+    worked out before `limit` cuts, so a maker's products are never cut
+    off by many products that start with the word. SQLite does the
+    matching; "%" and "_" in the query are plain characters, never
+    wildcards.
 
     The names of one `same` group of `joined` are one hit: the group id, at
     the best place any of its names would have, with `cves` the number of
@@ -1035,15 +1098,15 @@ def search_products(conn: sqlite3.Connection, query, *, limit, joined=None):
         return []
     plain = _like_escape(needle)
     sql = (
-        "SELECT id, vendor, product, cves FROM products "
+        "SELECT id, vendor, product, cves, pkey, vkey FROM products "
         "WHERE pkey LIKE ? ESCAPE '\\' OR vkey LIKE ? ESCAPE '\\' "
-        "ORDER BY (pkey = ?) DESC, (pkey LIKE ? ESCAPE '\\') DESC, "
-        "cves DESC, id"
+        "ORDER BY cves DESC, id"
     )
     rows = conn.execute(
         sql,
-        ("%" + plain + "%", "%" + plain + "%", needle, plain + "%"),
+        ("%" + plain + "%", "%" + plain + "%"),
     ).fetchall()
+    rows = _search_ordered(rows, needle)
 
     same_of = (joined or {}).get("same_of", {})
     members_of = (joined or {}).get("members", {})
@@ -1051,14 +1114,14 @@ def search_products(conn: sqlite3.Connection, query, *, limit, joined=None):
     emitted = set()
     grouped = []  # (index in out, the group's names), counted after the walk
     for row in rows:
-        product_id, vendor, product, cves = row
+        product_id = row["id"]
         group = same_of.get(product_id)
         if group is None:
             out.append({
                 "id": product_id,
-                "vendor": vendor,
-                "product": product,
-                "cves": cves if isinstance(cves, int) else 0,
+                "vendor": row["vendor"],
+                "product": row["product"],
+                "cves": _own_cves(row),
             })
             continue
         if group in emitted:

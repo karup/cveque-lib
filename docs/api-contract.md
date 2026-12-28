@@ -123,7 +123,7 @@ Find a product by name, for `POST /lookup`.
     {"products": [{"id": "f5:nginx", "vendor": "f5", "product": "nginx", "cves": 41}]}
 
 `q` has 2 to 64 characters and is matched in vendor and product; upper and lower case count as the same, and so do space, `_` and `-`.
-Order: product equal to `q`, product starting with `q`, the rest; in each group most CVEs first. `limit` is 1 to 50, default 20. The names the data joins under one name (`same`) are one hit: the group's id, at the best place any of its names would have, with `cves` the number of different CVEs of the whole group and `also` the other names, only when there are some, so a search for a name of the group finds it too.
+Order: each match takes the first group it fits: product name equal to `q` and its own CVE count at least 10; vendor name equal to `q`, own count at least 10, and one of the three biggest such products by CVEs (equal counts: the lower id first); product name equal to `q` (fewer than that); product name starting with `q`; the rest. Inside a group most CVEs first, then the id. The order is worked out before `limit` cuts, so a maker's products are never cut off by many products that only start with `q`. `limit` is 1 to 50, default 20. The names the data joins under one name (`same`) are one hit: the group's id, at the best place any of its names would have, with `cves` the number of different CVEs of the whole group and `also` the other names, only when there are some, so a search for a name of the group finds it too.
 Software and operating systems only, no hardware. 503 `no_data` when there is no snapshot.
 
 ## POST /lookup

@@ -409,14 +409,16 @@ def _named_more_precisely(field, precise_exact):
     exact version that is more precise and in the same line (it lists 1.2,
     1.2.1 and 1.2.2). Then a version that is only the beginning of `field`
     is outside, a "no", not a maybe: the CVE has said which versions it
-    means. `precise_exact` is the set of the CVE's exact versions for these
+    means. The same version in another writing (7.0.0 beside 7.0) says
+    nothing more. `precise_exact` is the set of the CVE's exact versions for these
     products, or None when the caller does not carry it (no exception)."""
     if not precise_exact:
         return False
     for other in precise_exact:
         if other == field:
             continue
-        if begins_whole(field, other) and same_version_line(other, field):
+        if (begins_whole(field, other) and same_version_line(other, field)
+                and _compare(other, field) != 0):
             return True
     return False
 

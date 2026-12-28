@@ -3,6 +3,17 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: a maker's name, and one version written twice, 2026-12-28
+
+Both found by the second independent review before 1.0, on the live site.
+
+| Seat | Severity | Finding | Result |
+|---|---|---|---|
+| Product | High | ESXi 7.0.2 did not show CVE-2024-22252 to 22255. The record names 7.0, its updates and once "7.0.0", and we took 7.0.0 for a more precise version than 7.0 | Fixed: the same version in another writing says nothing more, the four are "check by hand". 779 pairs of CVE and product had such a row |
+| Product | High | "mikrotik" gave a plugin of somebody else (1 CVE) before RouterOS (104 CVEs); 181 makers had this | Fixed: up to three of the maker's biggest products stand first. A product with exactly this name and 10 CVEs still leads |
+| Security | None | The search text reaches SQLite as a parameter, "%" and "_" stay plain characters; no new input | Checked |
+| Code | Low | Three of the new cases rested on a database that the file does not hold, so nobody else could check them | Taken out, the eleven real names stay |
+
 ## Unreleased: the second names of a product, 2026-12-27
 
 A review of the page typed "VLC 3.0.18" and saw no CVE. NVD keeps an old name, `videolan:vlc`, beside `videolan:vlc_media_player`, and the

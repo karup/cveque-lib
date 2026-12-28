@@ -961,16 +961,18 @@ every case is right.
 ## cases.json
 
 Test cases for other implementations: 2,000 priorities, 2,000 version
-cases, 300 update cases and the search cases, each with its input and its
-expected answer. The expected answers come from the library that works
-today, so a correct implementation agrees with every case.
+cases, 300 update cases, the search cases and the search order cases,
+each with its input and its expected answer. The expected answers come
+from the library that works today, so a correct implementation agrees
+with every case.
 
     {"format": 1, "seed": 27,
      "priorities": {"cvss_threshold": 6.0, "epss_threshold": 0.2,
                     "cases": [...]},
      "versions": {"comparisons": [...], "judgements": [...]},
      "updates": {"cases": [...]},
-     "search": {"cases": [...]}}
+     "search": {"cases": [...]},
+     "search_order": {"cases": [...]}}
 
 - `priorities.cases` (2,000): every case is
   `{"kev", "attacked", "cvss", "epss", "priority", "reason"}`; the
@@ -1028,6 +1030,28 @@ today, so a correct implementation agrees with every case.
   person meant, "Active Directory" for "active directory"); then the
   entities, a name before an alias before a tag; then the other products;
   then the name.
+- `search_order.cases`: the order of the product search (GET
+  /products; the `joined.search` cases answer with the same order), each
+  case `{"query", "hits"}`, the first 10 hits of the library for that query. Every product row that
+  matches the query (its vendor or product name holds it; "%" and "_" in
+  the query are plain characters, never wildcards) gets the first group
+  that fits:
+  1. its product key equals the query and its own CVE count is at least
+     10;
+  2. its vendor key equals the query, its own CVE count is at least 10,
+     and it is one of the three such rows with the most CVEs (equal
+     counts: the lower id first);
+  3. its product key equals the query (fewer than 10 CVEs);
+  4. its product key starts with the query;
+  5. the rest.
+  Inside a group: most CVEs first, then the id. "Its own" count is the
+  number of the row, never the number of a joined group. The order is
+  worked out before `limit` cuts, so a maker's products are never cut
+  off by many products that start with the word. The names the data
+  joins under one name (`same`) are one hit: the group's id, at the best
+  place any of its names would have, with `cves` the number of different
+  CVEs of the whole group and `also` the other names, only when there
+  are some.
 
 The file is deterministic: the same snapshot always gives the same
 bytes (the fixed seed, the real values in their stored order).

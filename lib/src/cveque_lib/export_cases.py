@@ -92,6 +92,32 @@ def _search_cases():
     return cases if isinstance(cases, list) else []
 
 
+# The search order cases: names of makers and of products, answered by the
+# product search on this snapshot (store.search_products says the order).
+_SEARCH_ORDER_LIMIT = 10
+_SEARCH_ORDER_QUERIES = [
+    "mikrotik", "canonical", "juniper", "linksys", "checkpoint",
+    "axis", "git", "curl", "vlc", "oracle", "microsoft",
+]
+
+
+def _search_order_cases(conn):
+    from . import environment as environment_module
+
+    joined = environment_module.joined_maps(
+        environment_module.load_environment()
+    )
+    return [
+        {
+            "query": query,
+            "hits": store.search_products(
+                conn, query, limit=_SEARCH_ORDER_LIMIT, joined=joined
+            ),
+        }
+        for query in _SEARCH_ORDER_QUERIES
+    ]
+
+
 def build(conn):
     """The cases dict; the same snapshot always gives the same file."""
     rng = random.Random(SEED)
@@ -109,6 +135,7 @@ def build(conn):
         },
         "updates": {"cases": _update_cases(conn, rng)},
         "search": {"cases": _search_cases()},
+        "search_order": {"cases": _search_order_cases(conn)},
         "joined": _joined_cases(conn),
     }
 

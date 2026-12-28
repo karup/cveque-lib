@@ -361,6 +361,14 @@ def affect_row(product, cve, **over):
     return tuple(row[column] for column in store._AFFECTS_COLUMNS)
 
 
+def add_product(conn, numbers, vendor, product, cves, tag):
+    """One product with `cves` CVEs, each id of its own under `tag`."""
+    num = store.product_number(conn, numbers, vendor, product)
+    store.insert_affects(conn, [
+        affect_row(num, f"CVE-2024-{tag}-{i:04d}") for i in range(cves)
+    ])
+
+
 def test_product_tables_created_by_schema(tmp_path):
     conn = store.connect_new(tmp_path / "build.db")
     try:
@@ -594,6 +602,160 @@ def test_search_products_matches_sorts_and_limits(tmp_path):
         assert len(store.search_products(conn, "ngin", limit=2)) == 2
         assert store.search_products(conn, "nothing", limit=20) == []
         assert store.search_products(conn, "", limit=20) == []
+    finally:
+        conn.close()
+
+
+def test_search_products_the_five_groups_in_order(tmp_path):
+    conn = store.connect_new(tmp_path / "build.db")
+    try:
+        numbers = {}
+        # the maker's four big products: the three biggest lead (group 1),
+        # the fourth waits in its old place among the rest (group 4)
+        add_product(conn, numbers, "acme", "alpha", 30, "A")
+        add_product(conn, numbers, "acme", "beta", 20, "B")
+        add_product(conn, numbers, "acme", "gamma", 15, "C")
+        add_product(conn, numbers, "acme", "delta", 10, "D")
+        # a product that starts with the name (group 3), and a small
+        # product of somebody else under the maker's name (group 2)
+        add_product(conn, numbers, "acme", "acme_tools", 5, "T")
+        add_product(conn, numbers, "other", "acme", 1, "O")
+        store.finish_products(conn)
+
+        # each group before the next; inside a group the most CVEs first
+        found = store.search_products(conn, "acme", limit=20)
+        assert [entry["id"] for entry in found] == [
+            "acme:alpha", "acme:beta", "acme:gamma",
+            "other:acme",
+            "acme:acme_tools",
+            "acme:delta",
+        ]
+        # the fields are as before
+        assert found[0] == {"id": "acme:alpha", "vendor": "acme",
+                            "product": "alpha", "cves": 30}
+    finally:
+        conn.close()
+
+
+def test_search_products_exact_product_of_ten_leads_and_nine_does_not(tmp_path):
+    conn = store.connect_new(tmp_path / "build.db")
+    try:
+        numbers = {}
+        # "ten" is the product key of two products and the vendor key of
+        # one: exactly 10 CVEs makes a product the maker's own (group 0),
+        # 9 does not (group 2); the maker's big product leads both (group 1)
+        add_product(conn, numbers, "exact", "ten", 10, "X")
+        add_product(conn, numbers, "small", "ten", 9, "S")
+        add_product(conn, numbers, "ten", "tools", 50, "L")
+        store.finish_products(conn)
+
+        found = store.search_products(conn, "ten", limit=20)
+        assert [entry["id"] for entry in found] == [
+            "exact:ten",   # group 0: the product key, 10 CVEs
+            "ten:tools",   # group 1: the maker's big product
+            "small:ten",   # group 2: the product key, 9 CVEs
+        ]
+    finally:
+        conn.close()
+
+
+def test_search_products_maker_leaders_with_equal_counts_take_the_lower_ids(tmp_path):
+    conn = store.connect_new(tmp_path / "build.db")
+    try:
+        numbers = {}
+        # four products of the maker, two of them equal at 30 CVEs: the
+        # three leaders are the 40 and the two 30s by id; the fourth waits
+        add_product(conn, numbers, "maker", "b", 40, "B")
+        add_product(conn, numbers, "maker", "a", 30, "A")
+        add_product(conn, numbers, "maker", "a1", 30, "A1")
+        add_product(conn, numbers, "maker", "c", 20, "C")
+        store.finish_products(conn)
+
+        found = store.search_products(conn, "maker", limit=20)
+        assert [entry["id"] for entry in found] == [
+            "maker:b", "maker:a", "maker:a1", "maker:c",
+        ]
+    finally:
+        conn.close()
+
+
+def test_search_products_the_limit_keeps_the_makers_products(tmp_path):
+    conn = store.connect_new(tmp_path / "build.db")
+    try:
+        numbers = {}
+        # the maker's two products lead, and many products that start with
+        # the word crowd them: the order is worked out before the cut, so a
+        # small limit still shows the maker's
+        add_product(conn, numbers, "maker", "one", 12, "O")
+        add_product(conn, numbers, "maker", "two", 11, "T")
+        for tag, name, cves in [("G", "maker goods", 500),
+                                ("K", "maker kits", 400),
+                                ("L", "maker tools", 300),
+                                ("P", "maker parts", 200)]:
+            add_product(conn, numbers, "shop", name, cves, tag)
+        store.finish_products(conn)
+
+        found = store.search_products(conn, "maker", limit=4)
+        assert [entry["id"] for entry in found] == [
+            "maker:one", "maker:two",
+            "shop:maker goods", "shop:maker kits",
+        ]
+    finally:
+        conn.close()
+
+
+def test_search_products_joined_group_sits_at_the_makers_place(tmp_path):
+    conn = store.connect_new(tmp_path / "build.db")
+    try:
+        numbers = {}
+        # one joined group whose other name is the maker's product: the
+        # group id is the product key of 12 CVEs (group 0), the other name
+        # is small (group 2); the one hit sits at the best place, and its
+        # CVEs are the different CVEs of the whole group
+        num = store.product_number(conn, numbers, "routeware", "routeros")
+        store.insert_affects(conn, [
+            affect_row(num, f"CVE-2024-J{i:04d}") for i in range(12)
+        ])
+        num = store.product_number(conn, numbers, "othermaker", "routeros")
+        store.insert_affects(conn, [
+            affect_row(num, f"CVE-2024-J{i:04d}") for i in range(8, 13)
+        ])
+        store.finish_products(conn)
+        joined = {
+            "same_of": {"routeware:routeros": "routeware:routeros",
+                        "othermaker:routeros": "routeware:routeros"},
+            "members": {"routeware:routeros": ["routeware:routeros",
+                                               "othermaker:routeros"]},
+        }
+
+        found = store.search_products(
+            conn, "routeros", limit=20, joined=joined
+        )
+        # 12 CVEs under one name, 5 under the other, 4 under both: 13
+        assert found == [{
+            "id": "routeware:routeros", "vendor": "routeware",
+            "product": "routeros", "cves": 13,
+            "also": ["othermaker:routeros"],
+        }]
+    finally:
+        conn.close()
+
+
+def test_search_products_percent_and_underscore_stay_plain(tmp_path):
+    conn = store.connect_new(tmp_path / "build.db")
+    try:
+        numbers = {}
+        add_product(conn, numbers, "odd", "100%_deal", 1, "D")
+        add_product(conn, numbers, "plain", "thing", 1, "T")
+        store.finish_products(conn)
+
+        # the query folds "_" to a space like every name does, and the "%"
+        # matches the same character in a name, never every name
+        found = store.search_products(conn, "100%_deal", limit=20)
+        assert [entry["id"] for entry in found] == ["odd:100%_deal"]
+        found = store.search_products(conn, "%", limit=20)
+        assert [entry["id"] for entry in found] == ["odd:100%_deal"]
+        assert store.search_products(conn, "thing%", limit=20) == []
     finally:
         conn.close()
 

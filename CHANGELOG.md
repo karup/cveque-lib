@@ -365,6 +365,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The product search finds a maker's products by the maker's name:
+  "mikrotik" gives RouterOS first, no longer a plugin of somebody else. The
+  up to three biggest products of the maker, with 10 or more CVEs each,
+  stand before small products and before names that only start with the
+  word. `cases.json` has cases for the order.
+- A CVE that names "7.0" and "7.0.0" no longer rules out 7.0.2: these are
+  one version, not a more precise one. ESXi 7.0.2 was missing
+  CVE-2024-22252 and three more.
 - The licence: AGPL 3.0 or later, before it was BSD 3-Clause (copies
   published until then stay under it). The priority rules keep the
   BSD 3-Clause licence of CVE_Prioritizer. `NOTICE` says

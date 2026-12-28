@@ -7,7 +7,9 @@ import json
 
 import pytest
 
-from cveque_lib import environment, operations, service, sources, store
+from cveque_lib import (
+    environment, operations, service, sources, store, versions,
+)
 
 
 @pytest.fixture
@@ -774,6 +776,29 @@ def test_lookup_applies_the_more_precise_exact_exception(tmp_path):
         assert sysans["maybe"] == []
     finally:
         conn.close()
+
+
+def test_the_same_version_in_another_writing_is_not_more_precise(tmp_path):
+    # ESXi: the CVE names 7.0 (and its updates) and, in one row, 7.0.0. That
+    # is 7.0 again, so 7.0.2 is a maybe; 7.0.1 beside it would say more
+    conn = store.connect_new(tmp_path / "build.db")
+    try:
+        _build_one(conn, "CVE-2024-22252", "vmware", "esxi", ["7.0", "7.0.0"])
+        for version, maybe in [("7.0.2", 1), ("7.0", 0), ("8.0", 0)]:
+            answer = service.lookup(
+                conn,
+                operations.lookup_systems([{
+                    "ref": "t", "products": ["vmware:esxi"],
+                    "version": version,
+                }]),
+                cvss_threshold=6.0, epss_threshold=0.2, cvss_version=3,
+            )["systems"][0]
+            assert len(answer["maybe"]) == maybe, version
+            assert len(answer["affected"]) == (1 if version == "7.0" else 0)
+    finally:
+        conn.close()
+    assert not versions._named_more_precisely("7.0", {"7.0", "7.0.0"})
+    assert versions._named_more_precisely("7.0", {"7.0", "7.0.0", "7.0.1"})
 
 
 # ------------------------------------------------- old records without versions
