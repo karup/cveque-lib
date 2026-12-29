@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cveque-lib"
-version = "0.1.0"
+version = "1.0.0"
 description = "CVE prioritization library: snapshot store, refresh, scoring, facts and the decision table"
 # The second one is the licence of the priority rules (CVE_Prioritizer by
 # Mario Rojas Chinchilla); it ships beside rules.py and in the built package.

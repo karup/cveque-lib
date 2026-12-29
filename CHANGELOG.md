@@ -5,7 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.1.0] - Unreleased
+## [1.0.0] - 2026-12-29
+
+The first release. The library ranks CVEs by patch priority from public data:
+
+- One set of priority rules, those of CVE_Prioritizer by TURROKS: known
+  attacks (CISA KEV), likelihood (EPSS) and severity (CVSS).
+- A local snapshot of NVD, EPSS and CISA data that renews itself; answers
+  never ask anybody outside.
+- A lookup of your products and versions. What it cannot decide is "check by
+  hand", never "safe".
+- The data files the [CVEQue page](https://github.com/karup/cveque) reads, and
+  a thin read-only HTTP API.
+
+Everything below is the full list of what was built and repaired on the way.
 
 ### Added
 

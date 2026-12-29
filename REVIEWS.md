@@ -3,7 +3,7 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
-## Unreleased: Debian and Ubuntu are looked up, 2026-12-28
+## 1.0.0: Debian and Ubuntu are looked up, 2026-12-28
 
 Found by the maintainer while trying the repair below on the page.
 
@@ -15,7 +15,7 @@ Found by the maintainer while trying the repair below on the page.
 | Security | None | Data only, no new input | Checked |
 | Code | None | Three names in the data file, with a test | Checked, the coverage check passes |
 
-## Unreleased: a release line of a Linux distribution, 2026-12-28
+## 1.0.0: a release line of a Linux distribution, 2026-12-28
 
 Found while trying the page with real data after the second short review before 1.0.
 
@@ -29,7 +29,7 @@ Found while trying the page with real data after the second short review before 
 | Code | None | Old and new code compared in 403 lookups over every product entry: only the Red Hat answers change, always to more "check by hand", no CVE lost, no lookup slower; 518 update answers agree with the lookup | Checked |
 | Code | None | Only the exact form `N.0` without range or update, only these two makers, long-support kinds left alone | Checked, tests for each exception |
 
-## Unreleased: names as administrators write them, 2026-12-28
+## 1.0.0: names as administrators write them, 2026-12-28
 
 Found by a second short review before 1.0, and by trying 115 short names on the page.
 
@@ -41,7 +41,7 @@ Found by a second short review before 1.0, and by trying 115 short names on the 
 | Security | None | Data only, no new input | Checked |
 | Code | None | No name takes the place of a product that already answers to it with 10 CVEs or more | Checked against the product list |
 
-## Unreleased: a maker and its product typed together, 2026-12-28
+## 1.0.0: a maker and its product typed together, 2026-12-28
 
 Found by the short review before 1.0, on the live site.
 
@@ -52,7 +52,7 @@ Found by the short review before 1.0, on the live site.
 | Security | Low | One more condition in the query; the first word goes in as a parameter, "%" and "_" stay plain | Checked; 45 to 80 ms over 155,000 products for up to 64 characters |
 | Code | Medium | A maker with a dot inside its name ("probe.cgi") was not found, seen by comparing about 2,000 queries with a second writing of the rule | Fixed, with a test; the two now agree |
 
-## Unreleased: a maker's name, and one version written twice, 2026-12-28
+## 1.0.0: a maker's name, and one version written twice, 2026-12-28
 
 Both found by the second independent review before 1.0, on the live site.
 
@@ -63,7 +63,7 @@ Both found by the second independent review before 1.0, on the live site.
 | Security | None | The search text reaches SQLite as a parameter, "%" and "_" stay plain characters; no new input | Checked |
 | Code | Low | Three of the new cases rested on a database that the file does not hold, so nobody else could check them | Taken out, the eleven real names stay |
 
-## Unreleased: the second names of a product, 2026-12-27
+## 1.0.0: the second names of a product, 2026-12-27
 
 A review of the page typed "VLC 3.0.18" and saw no CVE. NVD keeps an old name, `videolan:vlc`, beside `videolan:vlc_media_player`, and the
 search gave the old one first. 240 common product names were then tried.
@@ -76,7 +76,7 @@ search gave the old one first. 240 common product names were then tried.
 | Security | None | Public names in a data file; the check refuses anything that is not one plain id | Checked, it refused one name with two colons |
 | Code | Low | A lookup judges more rows | 240 searches take 8 seconds over the full snapshot, as before |
 
-## Unreleased: old records without versions, 2026-12-27
+## 1.0.0: old records without versions, 2026-12-27
 
 The same review saw CVE-2004-0399 ("Exim before 4") as P1 for Exim 4.98. The record names the product and no version at all, which was read as
 "every version".
@@ -89,7 +89,7 @@ The same review saw CVE-2004-0399 ("Exim before 4") as P1 for Exim 4.98. The rec
 | Security | None | No new input, no new request | Checked |
 | Code | Low | An old snapshot would keep the old rows | Schema version 8, so every year is imported once more; tested |
 
-## Unreleased: versions with a patch, "9.7p1" and "2.4.7-p3", 2026-12-27
+## 1.0.0: versions with a patch, "9.7p1" and "2.4.7-p3", 2026-12-27
 
 Found while a review of the page was checked: `9.7p1`, as OpenSSH writes its versions, could not be compared with `9.6`, so flaws repaired
 years before stood as "check by hand". By hand before and after: OpenSSH 9.7p1 17 and 8, 10.6p2 38 and 9, NTP 4.2.8p15 98 and 23.
@@ -101,7 +101,7 @@ years before stood as "check by hand". By hand before and after: OpenSSH 9.7p1 1
 | Security | Medium | 5,000 digits after the `p` raised an error | Fixed: at most 9 digits are a patch number, tested |
 | Code | Low | The rule needs the other rows of a CVE | One function gives them to the lookup and the update advice alike |
 
-## Unreleased: the repo of a product, 2026-12-26
+## 1.0.0: the repo of a product, 2026-12-26
 
 A tester added `php/php-src` to the page and saw no CVE of PHP. Products now name the GitHub repos that hold their own code.
 
@@ -113,7 +113,7 @@ A tester added `php/php-src` to the page and saw no CVE of PHP. Products now nam
 | Security | None | Public names in a data file, read as text; no new request | Checked |
 | Code | Low | The same repo under two products, in other letters | The check refuses it, GitHub ignores case |
 
-## Unreleased: names from the text are whole words, 2026-12-26
+## 1.0.0: names from the text are whole words, 2026-12-26
 
 Found while the page's "Next up" was tried with real data: a CVE of Mitel MiCollab was listed as "Unifi".
 
@@ -126,7 +126,7 @@ Found while the page's "Next up" was tried with real data: a CVE of Mitel MiColl
 | Security | None | No new input, no new request; names stay text | Checked |
 | Code | None | Product and package names keep the old match: there a part of a word is often right ("postgresql", "openlitespeed") | Checked over all products of 2026 |
 
-## Unreleased: "next" in the overview, 2026-12-26
+## 1.0.0: "next" in the overview, 2026-12-26
 
 Maintainer review from the three seats, computed with a full snapshot (206 CVEs qualify in the week, 870 in the month, 7,516 in the year).
 
@@ -136,7 +136,7 @@ Maintainer review from the three seats, computed with a full snapshot (206 CVEs 
 | Security | None | No new source, no new request, the same fields as in `first` | Checked |
 | Code | Low | One more question for up to 84,000 CVEs of a year | Accepted: one batch, the year takes 3 seconds and the week file is 11 KB packed |
 
-## Unreleased: the security header knows the three hosts of "Check repos", 2026-12-26
+## 1.0.0: the security header knows the three hosts of "Check repos", 2026-12-26
 
 Maintainer review from the three seats. Without this the page's new check would work on a static host and be refused here.
 
@@ -146,7 +146,7 @@ Maintainer review from the three seats. Without this the page's new check would 
 | Security | Low | A script smuggled into the page could send something to these three hosts, where before it could reach none | Accepted: scripts come only from this server, and the header names exact hosts over https, no wildcard |
 | Code | None | One constant; the recorded answers of the API changed in this header only | Checked |
 
-## Unreleased: the same update advice in every run, 2026-12-25
+## 1.0.0: the same update advice in every run, 2026-12-25
 
 Found by the page's comparison with new reference answers, fixed by the maintainer in the library, which owns the rule.
 
@@ -158,7 +158,7 @@ Found by the page's comparison with new reference answers, fixed by the maintain
 
 The suite: 1,314 passed.
 
-## Unreleased: task 77, the order inside P2, 2026-12-25
+## 1.0.0: task 77, the order inside P2, 2026-12-25
 
 Inside P2 of a `POST /lookup` answer the CVEs that lead come first: the
 ones CISA itself calls automatable with total impact and said both
@@ -222,7 +222,7 @@ run again in four other groups: 1,313 passed. No finding.
 - "CHANGELOG.md one line": the file wraps every entry; the task 77 entry is one bullet in that style, under "Changed".
 - The first timing pass (3 runs, colder cache) read before 3.729 s / 4.087 s and after 3.834 s / 4.242 s (+2.8% / +3.8%); the warmed 5-run pass above is the one reported, and the isolated cost confirms the added work is milliseconds.
 
-## Unreleased: task 68, the fact "an exploit is public", 2026-12-25
+## 1.0.0: task 68, the fact "an exploit is public", 2026-12-25
 
 A CVE's facts gain `exploit`: true when CISA's SSVC assessment says the
 exploitation is `poc` or `active`, or when an NVD reference is tagged
@@ -281,7 +281,7 @@ test or a run.
 - `cases.json` was left alone, as the maintainer confirmed the sentence describes the mechanism, not a new case.
 - `docs/api-contract.md` was not touched (it already described the `exploit` fact).
 
-## Unreleased: task 67, product data from the one who reported the CVE, 2026-12-25
+## 1.0.0: task 67, product data from the one who reported the CVE, 2026-12-25
 
 NVD gives a CVE its product names (CPE, in `configurations`) late or never;
 all 1,907 Linux kernel CVEs of December 2026 have none, so a person with
@@ -366,7 +366,7 @@ test or a run.
 - The schema bumps are the single-constant choices ("4" -> "5" -> "6"), as the task allows; the docstring in `store.py` says why.
 - `docs/api-contract.md` was not touched (it holds another task's uncommitted `exploit` change).
 
-## Unreleased: task 66, the product id of an overview row, and which kinds fit a box, 2026-12-23
+## 1.0.0: task 66, the product id of an overview row, and which kinds fit a box, 2026-12-23
 
 Two things in one task. Every entry of an overview's `first` now carries
 the `product` id: one product the snapshot's own product data names for
@@ -426,7 +426,7 @@ every finding was checked against the code, a test or a run.
 - Test updates the behavior changes forced: `test_first_entry_shape` (the key set gained `product`, its position and the null for the fixture), `test_environment_endpoint_shape_and_cache_headers` (the key set gained `places`), the API shape test asserts the product null, and the recorded responses were re-recorded for the four environment answers.
 - `docs/data-files.md` and the environment README gained the `places` and product description the task asks for; `docs/api-contract.md` was not touched.
 
-## Unreleased: task 59, the library deletes nothing that is not its own, and installs what we tested, 2026-12-22
+## 1.0.0: task 59, the library deletes nothing that is not its own, and installs what we tested, 2026-12-22
 
 Six things in one task, all from an independent security review. The export
 now writes only into a folder that is its own and deletes only folders whose
@@ -497,7 +497,7 @@ seats; every finding was checked against the code, a test or a run.
 - Test updates the behavior changes forced: the three sweep tests now write a real-format `index.json` into the fake old folder; `test_an_old_format_set_is_replaced` lost its stray file (a foreign file is now refused, not deleted); `test_in_place_deletes_what_no_index_names` was rewritten as a refusal test; `test_host_warning` was replaced by the delegation check; the recorded responses were re-recorded for the two new headers.
 - The real run's core install regenerated the core repository's `cve_prioritizer.egg-info` (see the security seat); the folder existed before the run and the metadata is the same package.
 
-## Unreleased: task 58, joined products, the answers_web trait and NVD's CISA fields, 2026-12-22
+## 1.0.0: task 58, joined products, the answers_web trait and NVD's CISA fields, 2026-12-22
 
 Three things in one task. One product spread over several NVD names is now one
 product for the user: a new `environment/joined.json` says which names are the
@@ -577,7 +577,7 @@ against the code, the snapshot or a run.
 
 Run again after this: 1,164 tests, `check-known` 42 right, 17 maybe, 0 wrong, `check-products` and `check-updates` fine.
 
-## Unreleased: task 57b, update advice corrections, round 2, 2026-12-22
+## 1.0.0: task 57b, update advice corrections, round 2, 2026-12-22
 
 Round 2 of task 57, the seven corrections the lead asked for plus the speed
 fix that keeps the largest products under the 1.5x line. The own tie-break of
@@ -653,7 +653,7 @@ finding was checked against the code, the benchmark or a run.
 Run again after this: 1,153 tests, `check-known` (41 right, 15 maybe, 0 wrong) and `check-updates` (499 lookups fine), and 15 products on the
 real snapshot. The Linux kernel takes 4.8 s in Python, inside the 1.5 times line but close to it.
 
-## Unreleased: task 57, update advice that holds what it says, 2026-12-22
+## 1.0.0: task 57, update advice that holds what it says, 2026-12-22
 
 The advice counted right what it repairs but led to versions with many known
 CVEs of their own without a word (PostgreSQL 13.4 got "14.23 repairs all 26"
@@ -735,7 +735,7 @@ from the three seats; every finding was checked against the code or run.
   `_write_cases` reads the repair rule in the export, and `export.py` is
   untouched).
 
-## Unreleased: task 56, a version in another numbering is a maybe, never a "no", 2026-12-22
+## 1.0.0: task 56, a version in another numbering is a maybe, never a "no", 2026-12-22
 
 People type the number their product shows. ServiceDesk Plus shows the build
 `11305`; the data names versions like `11.3` with the update `11305`, or a
@@ -820,7 +820,7 @@ seats; every finding was checked against the code or run.
 
 The whole source change was read, and the tests were run again: 1,129 passed. The check commands and the measurement were run by the developer and not repeated. The same rule is still missing in the browser modules of the page; until it is there the page keeps the old answer.
 
-## Unreleased: the near could repair fewer than possible, 2026-12-22
+## 1.0.0: the near could repair fewer than possible, 2026-12-22
 
 | Severity | Finding | Result |
 |---|---|---|
@@ -829,7 +829,7 @@ The whole source change was read, and the tests were run again: 1,129 passed. Th
 | Low | "Later than X" next to a range that starts just after X counted as a repair, and an end written differently (5.2 and 5.2.0) did not | Fixed: `judge(..., past=True)` reads the version as one just after X |
 | Low | Versions with letters or brackets (Cisco "14.1(1)") have no full order, so the quick count can still stand 1 to 3 below the exact one there: 8 of 2,069 candidates, no recorded answer changes | Accepted for the beta, written down here |
 
-## Unreleased: task 37, rules that were written twice, 2026-12-22
+## 1.0.0: task 37, rules that were written twice, 2026-12-22
 
 Four rules stood in two places each (one of them in four): choosing a
 CVE's CVSS from its stored metrics, reading a CVSS vector, the spec
@@ -893,7 +893,7 @@ the code or run.
 - `python -m cveque_lib check-environment` on the shipped data: "51
   entities, 156 products, 16 table rows and 4 parsers are fine", exit 0.
 
-## Unreleased: task 36, odd or damaged upstream data must not break anything, 2026-12-22
+## 1.0.0: task 36, odd or damaged upstream data must not break anything, 2026-12-22
 
 One odd record in the NVD feeds (a wrong id, a NaN or out-of-range CVSS
 score, a wrong date) could stop every later export with an `ExportError`,
@@ -958,7 +958,7 @@ was checked against the code or run.
   ETag replaced or the check missing), and the whole suite was run once
   after the last change.
 
-## Unreleased: task 35, the start command and the Host check, 2026-12-22
+## 1.0.0: task 35, the start command and the Host check, 2026-12-22
 
 Any website in the user's browser could read the local API: its script
 sends a request to 127.0.0.1 and the browser writes that name into the
@@ -1013,7 +1013,7 @@ the three seats; every finding was checked against the code or run.
   the removed functions). The recorded-response replay and both boundary
   tests are in that run. No network in any test.
 
-## Unreleased: task 44, the data files carry everything a ranked list needs (format 2), 2026-12-22
+## 1.0.0: task 44, the data files carry everything a ranked list needs (format 2), 2026-12-22
 
 Ranking a list from the files must give the same rows as `POST /score`
 without loading the details of every CVE. Format 1 gave the right
@@ -1087,7 +1087,7 @@ the three seats; every finding was checked against the code or run.
 - EPSS on the real snapshot: all 431,519 scores and percentiles are exact
   at five decimals (0 exceptions), so `epss100000` loses nothing.
 
-## Unreleased: task 34, the export publishes only public data, and is never stale, 2026-12-22
+## 1.0.0: task 34, the export publishes only public data, and is never stale, 2026-12-22
 
 The export went to a public website while carrying the operator's own CSV
 sources (their names, column labels and values) in `sources.<hash>.json` and
@@ -1153,7 +1153,7 @@ run.
 
 1,018 tests pass. A snapshot built before this change marks no plugin as public, so the export leaves out the shipped plugins too until each one is refreshed. Safe, and nobody has such a snapshot yet (nothing is released). To do before a release that updates existing data: mark shipped plugins at the start.
 
-## Unreleased: task 38, a version form for every product that needs one, 2026-12-22
+## 1.0.0: task 38, a version form for every product that needs one, 2026-12-22
 
 This round fills the version forms the maintainer check left open: every Windows
 release and Java carry a `versions` field, the version a form completes is the
@@ -1206,7 +1206,7 @@ the code or measured on the real snapshot.
   lookup.
 - `check-known`: "1 of 26 to look at", the pre-existing Exchange case above.
 
-## Unreleased: task 33, the known CVE list judged through the lookup, 2026-12-22
+## 1.0.0: task 33, the known CVE list judged through the lookup, 2026-12-22
 
 This round makes `check-known` ask the public lookup instead of judging the
 rows itself, so the check proves what a user really sees (the version-form
@@ -1269,7 +1269,7 @@ Facts checked on the vendors' pages where they could be read (VMware, Apache, Op
 | Medium | Wrong facts in 12 entries, among them vCenter 8.0 U2 as affected although it is the fix, and names of four Windows flaws | Fixed |
 | Medium | Jenkins LTS 2.426.3 answers "affected": the snapshot does not store the edition (LTS or weekly) | Accepted for the beta as a false alarm, marked `known_limit`; later the import keeps the edition |
 
-## Unreleased: task 32a, the lookup must never reassure wrongly, 2026-12-22
+## 1.0.0: task 32a, the lookup must never reassure wrongly, 2026-12-22
 
 This round replaces 8737e0b's update rule. A review of 8737e0b found the
 "repairs" counts were not true: only the one range that matched was used, so a
@@ -1326,7 +1326,7 @@ real snapshot.
 | Medium | Java 1.8.0_301 gets the advice "later than 7" | Open, task 38 |
 | Medium | check-products does not warn about versions that cannot be compared | Open, task 38 |
 
-## Unreleased: the fourth review round (the near answer, the update cases, the does table), 2026-12-22
+## 1.0.0: the fourth review round (the near answer, the update cases, the does table), 2026-12-22
 
 A reviewer asked for two update answers per lookup system (`update` and
 `near`), 300 update cases in `cases.json`, a documented way to answer a
@@ -1386,7 +1386,7 @@ against the code, measured on the real snapshot or run.
   products that fit together under 5 MB. Every file then stays under
   5 MB and the read time drops with it.
 
-## Unreleased: the third review round (the lookup limits, the inclusive-end update, macOS), 2026-12-22
+## 1.0.0: the third review round (the lookup limits, the inclusive-end update, macOS), 2026-12-22
 
 The maintainer looked up 17 products with real versions and left the three open findings of the second round's check, and a company-sized lookup showed two more. This round answers all five; the three are also recorded with their results in that check. Every finding was measured on the real snapshot.
 
@@ -1421,7 +1421,7 @@ The maintainer looked up 17 products with real versions and left the three open 
 - The export runs on the real snapshot: 718 files, 693,198,379 bytes, about 33 s; `cases.json` carries the 2,000 priorities, 2,000 version cases (each now with `last_affected`) and the 119 search cases.
 - The recorded fixture was re-recorded (the lookup answers legitimately changed); the replay test passes.
 
-## Unreleased: the second review round (cpe coverage, the two lists, the start drawings), 2026-12-22
+## 1.0.0: the second review round (cpe coverage, the two lists, the start drawings), 2026-12-22
 
 A reviewer ran the check-products lists and found eight things: the Cisco
 ASA, Joomla and Zoom cpe names were still missing; the check's word index
@@ -1493,7 +1493,7 @@ against the code, measured on the real snapshot or run.
 | High | "update to" ignores ranges with an inclusive end: MySQL 8.0.34 gets 8.0.43, which repairs 2 of 220 | Fixed. Each affected entry now carries `last_affected` (the inclusive end of the matched range) beside `fixed_in`; the update is the highest bound of both kinds, the inclusive one winning a tie, and carries `later_than`. MySQL 8.0.34 now gets 8.4.0, later_than true, repairs 220 of 220: the best bound is the inclusive end of CVE-2024-21176, a range with no lower bound that 8.0.34 falls in; within the 8.0 line the best is 8.0.45, 219 of 220. The 13-product measure-only table is in the report |
 | Medium | macOS also uses the old name mac_os_x: 60 CVEs that no update repairs | Fixed. `apple:mac_os_x` moved from cpe to cpe_not with the reason "the old name up to 10.15; its entries without an end would match every new version"; it removed the 60 CVEs for macOS 15.0 and 26.1 (no-bound 69→9 and 62→2). A scan of every product at its highest known bound found 32 products with more than 10 CVEs that nothing can repair (mostly rows without a version or "all versions"); reported, nothing changed there yet |
 
-## Unreleased: the environment rework (task 30, after the review), 2026-12-22
+## 1.0.0: the environment rework (task 30, after the review), 2026-12-22
 
 A reviewer rejected task 30 part A with nine findings: the products did not
 use the cpe names NVD writes today and there was no way to check a product's
@@ -1553,7 +1553,7 @@ measured on the real snapshot or run.
   CVEs), three ai to build (n8n and Langflow), server to manage, balancer
   to edge, cms to repo. Every priority and every number is unchanged.
 
-## Unreleased: the environment grew and the search box (task 30), 2026-12-22
+## 1.0.0: the environment grew and the search box (task 30), 2026-12-22
 
 The environment data grew (12 new entities, 51 new products, an optional
 `tags` field on both, unique product `aliases`) and a library search
@@ -1605,7 +1605,7 @@ on the real snapshot or run.
   baseline: identical, 0 differences in the summary numbers, the `first`
   entries and the dots.
 
-## Unreleased: the new name (task 25), 2026-12-22
+## 1.0.0: the new name (task 25), 2026-12-22
 
 The rename: the product is CVEQue; the library package is `cveque_lib`
 (distribution `cveque-lib`, command `python -m cveque_lib`, folder
@@ -1694,7 +1694,7 @@ was checked against the code, measured on the real snapshot or run.
 - 873 tests pass in a separate run. The changes to `start.py` were read in full: the migration removes two fixed, git-ignored folders and nothing else.
 - What still has the old name is the repository folder, its GitHub address, and the code that replaces the old packages.
 
-## Unreleased: one command to start, the data files at /data/ (task 24), 2026-12-22
+## 1.0.0: one command to start, the data files at /data/ (task 24), 2026-12-22
 
 `python start.py` and `python start.py --check` at the repo root, standard library only, on the system's Python 3.11 or newer: the first start makes `.venv`, installs the core from `../CVE_Prioritizer` when that folder exists (else the address the README gives) and the library and API, and starts the server with automatic refresh and `THREAT_EXPORT` on; later starts go at once. It prints one address line when the server answers, opens the browser unless `--no-open`, says so and tries the next nine ports when the port is taken, warns that there is no login for `--host` anything but 127.0.0.1, and gives the four task errors one sentence each (Python too old, no network, disk full with about 2 GB checked first, folder not writable). The server writes the export to `<data>/files/` after every good refresh, and at the start when a snapshot has no export (in the background; the page answers meanwhile). `/data/` serves the set read-only: `index.json` with no-cache and its ETag, the hashed files with `public, max-age=31536000, immutable`, files over 1 KB sent from the `.gz` sidecars the export writes, everything else 404, no listing, no way out of the folder. The served folder is written in place, because a folder with an open file cannot be renamed on Windows: the new files go in beside the old, the previous index is kept as `index.prev.json`, `index.json` is replaced last with retries, and the files neither index names are deleted. Self-review by the developer who wrote the code, from the three seats; every finding below was checked against the code or measured on the real snapshot.
 
@@ -1812,7 +1812,7 @@ was checked against the code, measured on the real snapshot or run.
 - Seen again: when only `start.py` is killed from outside, the server keeps running. Accepted for the beta, documented above. Ctrl+C typed by a person in a real terminal window has not been tried; it is part of the demo run.
 - An independent review (product, security, code) is still due before a release.
 
-## Unreleased: the data as plain files (task 27), 2026-12-22
+## 1.0.0: the data as plain files (task 27), 2026-12-22
 
 `lib.export(folder)`, also `python -m cve_prioritizer_lib export out`: the
 whole snapshot and the environment as plain static files, so a web page can
@@ -1902,7 +1902,7 @@ against the code or measured on the real snapshot.
 
 Both suites run again (782 pass), a full export of the real snapshot (26 s, 718 files), the files searched for paths, settings and user names: none. The independent check is the JavaScript reader of the page, written from `docs/data-files.md` and `cases.json` alone.
 
-## Unreleased: the first page's data (task 25), 2026-12-22
+## 1.0.0: the first page's data (task 25), 2026-12-22
 
 The first page's data: `GET /overview` (week, month, year), the `layouts`
 of `GET /environment`, the `osv` plugin, and the plugin-framework
@@ -2008,11 +2008,11 @@ compression, 76,019 gzipped).
 
 Both suites run again, the code of the plugin framework, `osv` and the overview read, the answers for all periods looked at on the real snapshot. One finding, Low: a CVSS 2 vector would have read as "click" because it has no `UI`; it now gives "none", with a test. An independent second review (not by the author) is still due before the release.
 
-## Unreleased: library and API apart, 2026-12-22
+## 1.0.0: library and API apart, 2026-12-22
 
 The code split into `lib/` (package `cve_prioritizer_lib`: snapshot, refresh, scoring, facts, decision table, plugins and the operations table; no web framework, every answer a plain dict) and `api/` (package `cve_prioritizer_serve`: route table, one dispatcher, the error map, the HTTP middleware). The answers did not change: the 61 requests recorded before the split (`api/tests/fixtures/recorded_responses.json`) are byte-identical after it. Kept by tests: no library file imports a web name, and the library imports and answers in an interpreter where those names are blocked; only `rules.py` imports the core; the API imports only the public library names and names no table or CVE field; a test operation added to the operations table is served by the API with one line in the route table and its schema is valid JSON Schema. The library wheel installs with no web framework and the README example ran from it in a venv outside the repo: a full refresh (451,456 CVEs) and a scored row (`CVE-2021-44228 P1+`). 582 tests pass (341 library, 241 API), each suite alone and both together under 20 s; no network in any test.
 
-## Unreleased: product and version lookup, 2026-12-22
+## 1.0.0: product and version lookup, 2026-12-22
 
 Self-review by the developer who wrote the code, then a maintainer review of the lookup; the five maintainer findings are in their own table below.
 
@@ -2071,7 +2071,7 @@ Tried without a finding: `%` and `_` in `q` as wildcards, a body over 1 MiB, dee
 - `without_products`: 102,403 of the 450,712 CVEs (22.7%) name no product.
 - After the 17b fixes the real data was rebuilt in a fresh copy with the version 4 schema: 450,712 CVEs in 85.5 s, 2,546,095 affects rows, 112,896 products, 18 CPE entries skipped. The build is 566,374,400 bytes (540.1 MiB); the products and affects tables alone are 107,454,464 bytes (102.5 MiB, 42.2 bytes per row). The kernel request the High finding refused is answered: 6.12.10 → 4,321 affected, 68 maybe, 11,292 not affected, 4,389 results, 0.55 s in the service (0.66 s through the app). 11 kernels with different versions: 4.5 s (4.9 s through the app). 12 kernels is refused before any judging (2,006,136 rows, over the 2,000,000 limit). The 40 small products from before: 0.10 s (0.16 s through the app). `GET /products?q=ngin`: 0.02 s.
 
-## Unreleased: data plugins, 2026-12-21
+## 1.0.0: data plugins, 2026-12-21
 
 Self-review by the developer who wrote the code, then a maintainer review; the seven maintainer findings are in their own table.
 
