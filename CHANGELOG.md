@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A model number is not a version: "FortiGate 60F", "Catalyst 9300" and
+  "SMA 410" were read as versions newer than every repair, so the lookup
+  said that nothing applies. A single number far above every version the
+  records name now puts every CVE under "check by hand", with
+  `version_form: "unknown"`. The exact rule is in `docs/api-contract.md`.
 - Names whose words differ now lead to their product too: "Adobe Reader",
   "Ruby on Rails", "Junos OS", "Drupal core", "HashiCorp Vault", "Fedora
   Linux", "WatchGuard Firebox", "Sophos Firewall", Arista EOS, Plesk,

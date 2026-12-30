@@ -780,6 +780,25 @@ text (or none). The whole algorithm:
     judged, and the one the update and the near are advised at, is the
     completed text; the system reports it as `version_used`, `null` when
     it is the same as the version given.
+    A version that is a model number answers as a version that fits no
+    declared form, whether or not the products declare one: trimmed and
+    without a leading `v`, it is ONE number of 2 to 6 digits, with at
+    most two letters directly behind it and at most `-` and one letter
+    after that
+    (`60F`, `9300`, `410`, `2000s`, `5506-x`; a dot, a second number or
+    other signs make it a version, `9.0`, `22h2`, `8u351`, `2024-10-05`,
+    and so does a bare year from 1990 to 2100, `2023`, while `2000s` with
+    its letter is no year), and over `known`, the biggest first number of
+    the `version`, `start` and `end` texts of the rows of the system's
+    normal products (the joined groups widen them; the `see` rows do not
+    count), its first number is more than twice `known` and at least 20
+    above it (60 against 8 is a model; 19c against 23, Chrome 170 against
+    159 and 30 against 21 are versions). Every CVE of the system, the
+    `see` ones as they are capped, is then a `maybe` (reason `version`),
+    `version_form` is `"unknown"` with `version_example` and
+    `version_where` `null` unless a declared form gives them, and there is
+    no update and no near. The rule is off for the system when the version
+    fits a version form (`versions.starts`) one of its products declares.
 
 The API answers one system as
 `{"ref", "unknown_products", "not_affected", "version_form", "version_example", "version_where", "version_used", "update", "near", "affected", "maybe"}`

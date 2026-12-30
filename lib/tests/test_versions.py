@@ -436,6 +436,77 @@ def test_version_form_fits_ignores_odd_add_texts():
         "22631.3000", ["10.0.22631."], ["", None, 7, "10.0."]
     ) == (True, "10.0.22631.3000")
 
+
+# ------------------------------------------------------------ is_model_number
+
+
+@pytest.mark.parametrize(
+    "version, known, expected",
+    [
+        # the model form: ONE number of 2 to 6 digits, at most two letters
+        # directly behind it, at most "-" and one letter after that
+        ("60F", 8, True),
+        ("60f", 8, True),
+        ("v60F", 8, True),      # a leading v is removed
+        (" V60F ", 8, True),    # and the text is trimmed
+        ("9300", 8, True),
+        ("410", 8, True),
+        ("2000s", 8, True),
+        ("5506-x", 8, True),
+        ("60FG", 8, True),      # two letters behind the number
+        ("60F-x", 8, True),     # the letters and "-x"
+        # a dot, a second number or other signs: a version, never a model
+        ("9.0", 8, False),
+        ("22h2", 8, False),
+        ("8u351", 8, False),
+        ("2024-10-05", 8, False),
+        ("8", 8, False),        # one digit is no model form
+        ("1234567", 8, False),  # seven digits
+        ("60FGH", 8, False),    # three letters behind the number
+        ("60F-xy", 8, False),   # two letters after the hyphen
+        ("60F-x2", 8, False),   # a digit after the hyphen letter
+        ("60 F", 8, False),     # a space is another sign
+        # a bare year from 1990 to 2100 is a year, not a model; with a
+        # letter or a "-x" behind it, it is no year
+        ("2023", 10, False),
+        ("1990", 10, False),
+        ("2100", 10, False),
+        ("2000", 10, False),
+        ("2024", 10, False),
+        ("2023-x", 10, True),
+        # a number outside the years is no year either
+        ("1989", 10, True),
+        ("2101", 10, True),
+        # the calibrations: a model, and versions that are no models
+        ("60", 8, True),
+        ("19c", 23, False),
+        ("170", 159, False),
+        ("30", 21, False),
+        # the bounds: more than twice known, and at least 20 above it
+        ("20", 0, True),
+        ("19", 0, False),       # not at least 20 above 0
+        ("28", 8, True),        # exactly 20 above 8
+        ("27", 8, False),       # one below that
+        ("60", 30, False),      # not more than twice 30
+        ("61", 30, True),
+        # no `known` number, no model
+        ("60F", None, False),
+        ("9300", None, False),
+        ("60F", "8", False),    # known is a number, or no model
+        # no text, no model
+        (None, 8, False),
+        ("", 8, False),
+        ("   ", 8, False),
+        (60, 8, False),
+        # a very long text: no model, and no raise
+        ("9" * 5000, 8, False),
+        ("9" * 5000 + "F", 8, False),
+    ],
+)
+def test_is_model_number(version, known, expected):
+    assert versions.is_model_number(version, known) is expected
+
+
 def test_better_keeps_the_only_fix_in_any_order():
     fixed = versions.Judgement(versions.AFFECTED, None, "8.1", None)
     reach = versions.Judgement(versions.AFFECTED, None, None, "8.0.5")

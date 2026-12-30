@@ -190,6 +190,9 @@ repair nothing, or when it equals the `update`.
 number where the rows hold `10.0.x`, an Exchange `15.2` where the rows hold the full build): every CVE of such a product
 is then a maybe and `version_example` shows the form the data uses, with `version_where` (the product's `where`) telling where that version is found.
 "ok" otherwise, and always when no version was given.
+A version that is a model number answers as a version that fits no declared form: every CVE of the system, the `see` ones as they are capped, is a maybe (reason `version`), `version_form` is "unknown", `version_example` and `version_where` are null unless a declared form gives them, and there is no update and no near.
+A text is a model number when, trimmed and without a leading `v`, it is ONE number of 2 to 6 digits, with at most two letters directly behind it and at most `-` and one letter after that (`60F`, `9300`, `410`, `2000s`, `5506-x`; a dot, a second number or other signs, and a bare year from 1990 to 2100, make it a version), and over `known`, the biggest first number of the `version`, `start` and `end` texts of the rows of the system's normal products (the joined groups widen them; the `see` rows do not count), its first number is more than twice `known` and at least 20 above it.
+The rule is off for the system when the version fits a version form (`versions.starts`) one of its products declares.
 `version_used` is the version that was judged when it is not the one given: `22631.3000`, as `winver` shows it, is judged as
 `10.0.22631.3000`. null when the version was judged as given.
 `unknown_products` lists ids that were asked for and that neither the snapshot's CVEs nor their joined group knows. `not_affected` counts CVEs of these products that do not apply to this version.

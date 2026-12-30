@@ -448,8 +448,11 @@ def _named_patch_bases(rows):
     return out
 
 
-def _judge_system(conn, nums, version, forms_by_number=None, key_by_num=None):
-    """cve -> its best Judgement for one set of products and one version.
+def _judge_system(conn, nums, version, forms_by_number=None, key_by_num=None,
+                  model=None):
+    """cve -> its best Judgement for one set of products and one version,
+    and whether the version is a model number; the answer is
+    `(best, model)`.
 
     The rows are read as a stream and merged CVE by CVE, so a product with
     many rows costs one answer per CVE and one row of memory, never a list
@@ -470,6 +473,17 @@ def _judge_system(conn, nums, version, forms_by_number=None, key_by_num=None):
     its more-precise-exact exception (`precise_exact`) on the second, over
     the exact versions of the row's own product name only; the patch bases
     stay per CVE.
+
+    `model` is whether the version is a model number
+    (`versions.is_model_number`), so every row of these products is a
+    maybe (reason version), exactly as a version that fits no declared
+    form. None works the rule out here: the first light pass gathers
+    `known`, the biggest first number the `version`, `start` and `end`
+    texts of these rows name, with the helpers that are there, and the
+    rule reads it; it rides the pass that is there, for one extra read of
+    all rows would be too slow for a big product. The caller that judges a
+    system's `see` products hands over the rule the normal products worked
+    out, so both halves answer under one rule.
     """
     forms_by_number = forms_by_number or {}
     # whether the version fits each product's declared form, and the text
@@ -486,9 +500,11 @@ def _judge_system(conn, nums, version, forms_by_number=None, key_by_num=None):
     # a first light pass gathers the exact versions and the patch bases each
     # CVE names, so the more-precise-exact exception and the base-and-patch
     # rule can be applied on the second; the exact versions are kept per
-    # (CVE, product name), the patch bases per CVE
+    # (CVE, product name), the patch bases per CVE. It gathers `known` too
+    # when the model rule is to be worked out here.
     exact_by_key = {}
     patched_by_cve = {}
+    known = None
     for row in store.iter_affects(conn, nums):
         if (
             versions._text(row.get("start")) is None
@@ -507,12 +523,24 @@ def _judge_system(conn, nums, version, forms_by_number=None, key_by_num=None):
                 )
                 if up is not None and up[0] == "p":
                     patched_by_cve.setdefault(row["cve"], set()).add(field)
+        if model is None:
+            for field in ("version", "start", "end"):
+                text = versions._text(row.get(field))
+                if text is None:
+                    continue
+                first, _count = versions._numbering(
+                    versions._version_tokens(text)
+                )
+                if first is not None and (known is None or first > known):
+                    known = first
+    if model is None:
+        model = versions.is_model_number(version, known)
     best = {}
     for row in store.iter_affects(conn, nums):
         cve_id = row["cve"]
-        if fits_by_num.get(row["product"]) is False:
-            # the version is in a form this product does not use: a maybe,
-            # never a "no"
+        if model or fits_by_num.get(row["product"]) is False:
+            # the version is a model number, or it is in a form this
+            # product does not use: a maybe, never a "no"
             judgement = versions.Judgement(
                 versions.MAYBE, versions.WHY_VERSION, None, None
             )
@@ -528,7 +556,31 @@ def _judge_system(conn, nums, version, forms_by_number=None, key_by_num=None):
         best[cve_id] = (
             judgement if current is None else versions.better(current, judgement)
         )
-    return best
+    return best, model
+
+
+def _declared_form_fits(version, forms_by_number, nums_lists):
+    """True when one of the products of a system declares a version form
+    the version fits. A product declares a form when its `versions` field
+    holds `starts` texts; the fit is `versions.version_form_fits`, the one
+    shared rule, no product is named here. `nums_lists` are the product
+    numbers of the system, the normal ones and the `see` ones together."""
+    for nums in nums_lists:
+        for num in nums:
+            field = forms_by_number.get(num)
+            if not isinstance(field, dict):
+                continue
+            starts = field.get("starts")
+            if not isinstance(starts, list) or not any(
+                isinstance(text, str) and text for text in starts
+            ):
+                continue  # no form declared: there is nothing to fit
+            fits, _used = versions.version_form_fits(
+                version, starts, field.get("add")
+            )
+            if fits:
+                return True
+    return False
 
 
 def _widen_products(product_ids, same_of, members_of, see_of):
@@ -561,7 +613,8 @@ def _widen_products(product_ids, same_of, members_of, see_of):
 
 def _judge_widened(conn, normal_nums, see_nums, version, forms_by_number,
                    key_by_num=None):
-    """The judgements of one system's widened products.
+    """The judgements of one system's widened products, and whether the
+    version is a model number; the answer is `(best, model)`.
 
     The normal products are judged as they are. The `see` products are
     judged apart and then capped: a "no" counts nothing, anything else is a
@@ -572,14 +625,34 @@ def _judge_widened(conn, normal_nums, see_nums, version, forms_by_number,
     nothing either (`versions.fixed_in_line`). The `see` products gather
     their own exact-version sets, under the same rule as the normal ones:
     per product name (`key_by_num`), the names of one `same` group sharing
-    one set."""
-    best = _judge_system(
-        conn, normal_nums, version, forms_by_number, key_by_num
+    one set.
+
+    The model-number rule is one rule for the whole system. It is off when
+    one of the system's products - the `see` ones included - declares a
+    version form the version fits; it is off also when the version is no
+    model form (`versions.is_model_number` against 0, which no bigger
+    `known` can turn into a model, so the rows are not read for it);
+    otherwise `versions.is_model_number` reads it over `known`, the
+    biggest first number the rows of the normal products name, gathered in
+    the first light pass of their judging (the `see` rows do not count).
+    The `see` products judge under the rule the normal products worked
+    out, so every CVE of the system answers under one rule."""
+    if _declared_form_fits(version, forms_by_number, (normal_nums, see_nums)):
+        model = False  # the version is in a form the data uses
+    elif versions.is_model_number(version, 0):
+        model = None  # worked out over the rows of the normal products
+    else:
+        # no model form, or a bare year: no `known` - the biggest first
+        # number, never below 0 - makes it a model, so the rows are not
+        # read for it at all
+        model = False
+    best, model = _judge_system(
+        conn, normal_nums, version, forms_by_number, key_by_num, model=model
     )
     if not see_nums:
-        return best
-    see_best = _judge_system(
-        conn, see_nums, version, forms_by_number, key_by_num
+        return best, model
+    see_best, _model = _judge_system(
+        conn, see_nums, version, forms_by_number, key_by_num, model=model
     )
     repaired = {
         row["cve"] for row in store.iter_affects(conn, see_nums)
@@ -594,7 +667,7 @@ def _judge_widened(conn, normal_nums, see_nums, version, forms_by_number,
             versions.MAYBE, versions.WHY_VERSION,
             judgement.fixed_in, judgement.last_affected,
         )
-    return best
+    return best, model
 
 
 def _version_order(a, b):
@@ -1511,7 +1584,14 @@ def lookup(conn, systems, *, cvss_threshold, epss_threshold, cvss_version,
     `version_form` "unknown". A version a
     form completes (an `add` text put in front of it) is judged, and the
     update advised, as the completed text, which the system reports as
-    `version_used` (null when it is the same as given). `joined` is the
+    `version_used` (null when it is the same as given). A version that is
+    a model number (`versions.is_model_number`, over `known`, the biggest
+    first number the rows of the system's normal products name) is judged
+    as a version that fits no declared form, whether or not the products
+    declare one: every CVE of the system, the `see` ones as they are
+    capped, is a maybe with reason `version`, `version_form` is "unknown"
+    with the example and the where null unless a declared form gives them,
+    and there is no update and no near. `joined` is the
     groups of `environment.joined_maps`: a `same` group widens a system's
     products to its other names (both ways, judged as they are), a `see`
     adds its targets one way from the id only, capped at a maybe (reason
@@ -1590,18 +1670,22 @@ def lookup(conn, systems, *, cvss_threshold, epss_threshold, cvss_version,
     if rows_total > MAX_LOOKUP_ROWS:
         raise TooManyRows(f"{rows_total} rows")
 
+    # Every system reduced to its judgements and its model-number rule:
+    # the same plans with the same version are judged once, whatever many
+    # systems name them, and the rule rides with the plan, for it is worked
+    # out over the rows of the plan's normal products.
     judged = {}
     per_system = []
     named = set()
     for key in keys:
-        best = judged.get(key)
-        if best is None:
-            best = _judge_widened(
+        entry = judged.get(key)
+        if entry is None:
+            entry = _judge_widened(
                 conn, key[0], key[1], key[2], forms_by_number, key_by_num
             )
-            judged[key] = best
-        per_system.append(best)
-        for cve_id, judgement in best.items():
+            judged[key] = entry
+        per_system.append(entry)
+        for cve_id, judgement in entry[0].items():
             if judgement.verdict != versions.NO:
                 named.add(cve_id)
 
@@ -1610,7 +1694,7 @@ def lookup(conn, systems, *, cvss_threshold, epss_threshold, cvss_version,
     # needs its status, because not_affected counts the ones that do not
     # apply and must not count a rejected one.
     every = set()
-    for best in per_system:
+    for best, _model in per_system:
         every.update(best)
     statuses = store.lookup_statuses(conn, every)
     named = {
@@ -1623,7 +1707,7 @@ def lookup(conn, systems, *, cvss_threshold, epss_threshold, cvss_version,
         # one to remove; the refs are the user's own labels for their own
         # systems, given back to the same user
         counts = []
-        for system, best in zip(systems, per_system):
+        for system, (best, _model) in zip(systems, per_system):
             n = sum(
                 1 for cve_id, judgement in best.items()
                 if judgement.verdict != versions.NO
@@ -1665,7 +1749,9 @@ def lookup(conn, systems, *, cvss_threshold, epss_threshold, cvss_version,
 
     answers = []
     repair_cache = {}
-    for (normal, _see), system, best in zip(widened, systems, per_system):
+    for (normal, _see), system, (best, model) in zip(
+        widened, systems, per_system
+    ):
         sys_nums = [numbers[name] for name in normal if name in numbers]
         affected = []
         maybe = []
@@ -1728,6 +1814,12 @@ def lookup(conn, systems, *, cvss_threshold, epss_threshold, cvss_version,
                 # a product's form completes the version (an `add` text put
                 # in front of it); the completed text is what is judged
                 completions.add(used)
+        if model:
+            # the version is a model number: every CVE of the system is a
+            # maybe (reason version), as a version that fits no declared
+            # form; the example and the where stay null unless a declared
+            # form that does not fit gave them above
+            version_form = "unknown"
         version_used = (
             next(iter(completions)) if len(completions) == 1 else None
         )

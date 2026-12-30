@@ -252,6 +252,68 @@ def version_form_fits(text, starts, add):
     return False, None
 
 
+# A model number is not a version: a person writes the model of the box in
+# the version field ("FortiGate 60F", version "60f"; "SMA 410", "Catalyst
+# 9300"). The model form is ONE number of 2 to 6 digits, with at most two
+# letters directly behind it and at most "-" and one letter after that
+# ("60F", "9300", "410", "2000s", "5506-x"). A dot, a second number or any
+# other sign is a version and never a model ("9.0", "22h2", "8u351",
+# "2024-10-05").
+_MODEL_FORM_RE = re.compile(r"([0-9]{2,6})([A-Za-z]{0,2})(-[A-Za-z])?")
+
+# A bare number from 1990 to 2100 is a year, not a model ("2023"); with a
+# letter behind it ("2000s") it is no year.
+_MODEL_YEAR_LO = 1990
+_MODEL_YEAR_HI = 2100
+
+# A model is more than twice the biggest number the records name for the
+# product, and at least 20 above it: 60 against 8 is a model; 19c against
+# 23, Chrome 170 against 159 and 30 against 21 are versions.
+_MODEL_DOUBLED = 2
+_MODEL_ABOVE = 20
+
+
+def is_model_number(version, known):
+    """True when `version` is a model number, not a version.
+
+    `known` is the biggest first number of the versions the records name
+    for the product, or None. True when ALL of this holds:
+
+    - the text, trimmed and without a leading `v`, is ONE number of 2 to
+      6 digits, with at most two letters directly behind it and at most
+      `-` and one letter after that ("60F", "9300", "410", "2000s",
+      "5506-x"). Anything with a dot, a second number or other signs is a
+      version and never a model ("9.0", "22h2", "8u351", "2024-10-05");
+    - it is not a bare year from 1990 to 2100 ("2023"; "2000s" with its
+      letter is no year);
+    - `known` is a number, the first number is more than twice `known`,
+      and at least 20 above it.
+
+    No product is named in the rule. A text that is no model against 0 is
+    no model against any `known`: the first number of a version is never
+    below 0, and the form and the year do not depend on `known` at all."""
+    if not isinstance(version, str):
+        return False
+    text = version.strip()
+    if not text:
+        return False
+    text = _LEADING_V_RE.sub("", text)
+    m = _MODEL_FORM_RE.fullmatch(text)
+    if m is None:
+        return False
+    number = int(m.group(1))
+    if not m.group(2) and not m.group(3):
+        # one bare number: a year from 1990 to 2100 is a year, not a model
+        if _MODEL_YEAR_LO <= number <= _MODEL_YEAR_HI:
+            return False
+    if not isinstance(known, int) or isinstance(known, bool):
+        return False
+    return (
+        number > _MODEL_DOUBLED * known
+        and number >= known + _MODEL_ABOVE
+    )
+
+
 # One user version meets the many rows of a product over and over, and the
 # same two texts come back again. The cache is small and bounded;
 # compare_versions is pure, so a lost or repeated entry only costs one more

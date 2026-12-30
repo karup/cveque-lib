@@ -387,6 +387,12 @@ def main():
                 "and \"iphone os\", so the environment answer and its "
                 "ETag changed again; the recorded lookup answers did not "
                 "change, no recorded version carries a package part. "
+                "Task 133 re-recorded it again: the Cisco IOS XE product "
+                "gained the aliases \"cisco catalyst\" and \"cisco "
+                "catalyst switch\" and Apache HTTP the alias \"apache "
+                "httpd\", so the environment answer and its ETag changed "
+                "again; the recorded lookup answers did not change, no "
+                "recorded version is a model number. "
                 "built_at is fixed in the past so meta.stale is always "
                 "true.",
         "snapshot": SNAPSHOT,

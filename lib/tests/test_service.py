@@ -1240,8 +1240,12 @@ def _build_cve_rows(conn, cve_id, vendor, product, rows):
 
 
 def test_lookup_several_products_in_one_system(tmp_path):
-    # one system names two products; the build number is judged against each:
-    # the product whose row names the build is affected, the other a maybe
+    # one system names two products at "11305", a build number that is a
+    # model number under the rule: one number of 2 to 6 digits, more than
+    # twice the biggest first number (11) the records of the two products
+    # name and at least 20 above it. Every CVE of the system is a maybe
+    # (reason version), whatever the rows say, and the system answers
+    # version_form "unknown" with no update and no near
     conn = store.connect_new(tmp_path / "build.db")
     try:
         _build_cve_rows(conn, "CVE-2021-44077", "zohocorp",
@@ -1260,9 +1264,15 @@ def test_lookup_several_products_in_one_system(tmp_path):
             cvss_version=3,
         )
         sysans = answer["systems"][0]
-        assert [e["cve"] for e in sysans["affected"]] == ["CVE-2021-44077"]
-        assert [e["cve"] for e in sysans["maybe"]] == ["CVE-2021-44228"]
+        assert sysans["affected"] == []
+        assert [e["cve"] for e in sysans["maybe"]] == [
+            "CVE-2021-44077", "CVE-2021-44228"
+        ]
+        assert all(e["why"] == "version" for e in sysans["maybe"])
         assert sysans["not_affected"] == 0
+        assert sysans["version_form"] == "unknown"
+        assert sysans["update"] is None
+        assert sysans["near"] is None
     finally:
         conn.close()
 
@@ -1948,5 +1958,290 @@ def test_check_updates_keeps_the_package_version_advice_straight(tmp_path):
             conn, "apache:http_server", "2.4.52-1ubuntu4", check_own=True
         )
         assert ok, detail
+    finally:
+        conn.close()
+
+
+# ------------------------------------------------- the model number
+#
+# Task 133: "60f" is the model of the box ("FortiGate 60F"), not a
+# version. A version that is a model number (`versions.is_model_number`,
+# over `known`, the biggest first number the records of the system's
+# normal products name) answers as a version that fits no declared form:
+# every CVE of the system is a maybe (reason version), `version_form` is
+# "unknown", and there is no update and no near. The rule is one rule for
+# the whole system, the `see` products included, and it is off when one of
+# the system's products declares a version form the version fits.
+
+
+def test_lookup_model_number_is_all_maybe(tmp_path):
+    # "60f" against records that hold 8.x at most: every CVE of the
+    # system is a maybe (reason version), the system answers
+    # version_form "unknown", and there is no update and no near
+    conn = store.connect_new(tmp_path / "build.db")
+    try:
+        for cve_id in ("CVE-2024-00101", "CVE-2024-00102"):
+            add_cve(conn, cve_id)
+        _build_rows(conn, [
+            ("fortinet", "fortios", "CVE-2024-00101", "", "1.0", 1, "8.0", 0),
+            ("fortinet", "fortios", "CVE-2024-00102", "", "", 0, "7.2.5", 0),
+        ])
+        store.finish_products(conn)
+        answer = service.lookup(
+            conn, operations.lookup_systems([
+                {"ref": "t", "products": ["fortinet:fortios"],
+                 "version": "60f"},
+            ]),
+            cvss_threshold=6.0, epss_threshold=0.2, cvss_version=3,
+        )
+        sysans = answer["systems"][0]
+        assert sysans["affected"] == []
+        assert [e["cve"] for e in sysans["maybe"]] == [
+            "CVE-2024-00101", "CVE-2024-00102",
+        ]
+        assert all(e["why"] == "version" for e in sysans["maybe"])
+        assert all(e["fixed_in"] is None for e in sysans["maybe"])
+        assert sysans["not_affected"] == 0
+        assert sysans["version_form"] == "unknown"
+        assert sysans["version_example"] is None
+        assert sysans["version_where"] is None
+        assert sysans["version_used"] is None
+        assert sysans["update"] is None
+        assert sysans["near"] is None
+    finally:
+        conn.close()
+
+
+def test_lookup_model_rule_leaves_a_version_alone(tmp_path):
+    # "7.2.5" is a version, not a model: the same rows answer as before
+    # the rule, inside the range affected, outside it a "no"
+    conn = store.connect_new(tmp_path / "build.db")
+    try:
+        for cve_id in ("CVE-2024-00101", "CVE-2024-00102"):
+            add_cve(conn, cve_id)
+        _build_rows(conn, [
+            ("fortinet", "fortios", "CVE-2024-00101", "", "1.0", 1, "8.0", 0),
+            ("fortinet", "fortios", "CVE-2024-00102", "", "", 0, "7.2.5", 0),
+        ])
+        store.finish_products(conn)
+        answer = service.lookup(
+            conn, operations.lookup_systems([
+                {"ref": "t", "products": ["fortinet:fortios"],
+                 "version": "7.2.5"},
+            ]),
+            cvss_threshold=6.0, epss_threshold=0.2, cvss_version=3,
+        )
+        sysans = answer["systems"][0]
+        assert [e["cve"] for e in sysans["affected"]] == ["CVE-2024-00101"]
+        assert sysans["maybe"] == []
+        assert sysans["not_affected"] == 1
+        assert sysans["version_form"] == "ok"
+    finally:
+        conn.close()
+
+
+def test_lookup_year_versions_stay_versions(tmp_path):
+    # a product whose rows hold year versions, and a bare year typed at a
+    # product whose records hold small versions: both stay versions,
+    # never models, and the lookup answers as before
+    conn = store.connect_new(tmp_path / "build.db")
+    try:
+        add_cve(conn, "CVE-2024-00103")
+        add_cve(conn, "CVE-2024-00104")
+        _build_rows(conn, [
+            ("example", "yearware", "CVE-2024-00103",
+             "", "2019", 1, "2024", 1),
+            ("example", "smallware", "CVE-2024-00104",
+             "", "1", 1, "9", 0),
+        ])
+        store.finish_products(conn)
+        # the year product at its own year: affected, as before
+        answer = service.lookup(
+            conn, operations.lookup_systems([
+                {"ref": "t", "products": ["example:yearware"],
+                 "version": "2024"},
+            ]),
+            cvss_threshold=6.0, epss_threshold=0.2, cvss_version=3,
+        )
+        sysans = answer["systems"][0]
+        assert [e["cve"] for e in sysans["affected"]] == ["CVE-2024-00103"]
+        assert sysans["version_form"] == "ok"
+        # a bare year is no model: "2023" at the small product is judged
+        # as a version, above its range, a "not affected"; the model rule
+        # would have made it a maybe (2023 is more than twice 9 and at
+        # least 20 above it)
+        answer = service.lookup(
+            conn, operations.lookup_systems([
+                {"ref": "t", "products": ["example:smallware"],
+                 "version": "2023"},
+            ]),
+            cvss_threshold=6.0, epss_threshold=0.2, cvss_version=3,
+        )
+        sysans = answer["systems"][0]
+        assert sysans["affected"] == []
+        assert sysans["maybe"] == []
+        assert sysans["not_affected"] == 1
+        assert sysans["version_form"] == "ok"
+    finally:
+        conn.close()
+
+
+def test_lookup_declared_form_fits_switches_the_rule_off(tmp_path):
+    # a product that declares a version form the version fits: the rule
+    # is off for the system and the version is judged as usual, never a
+    # maybe of the rule
+    conn = store.connect_new(tmp_path / "build.db")
+    try:
+        add_cve(conn, "CVE-2024-00105")
+        _build_rows(conn, [
+            ("fortinet", "fortios", "CVE-2024-00105",
+             "", "1.0", 1, "8.0", 0),
+        ])
+        store.finish_products(conn)
+        forms = {"fortinet:fortios": {
+            "starts": ["60"], "example": "60x", "where": "the model",
+        }}
+        answer = service.lookup(
+            conn, operations.lookup_systems([
+                {"ref": "t", "products": ["fortinet:fortios"],
+                 "version": "60F"},
+            ]),
+            cvss_threshold=6.0, epss_threshold=0.2, cvss_version=3,
+            version_forms=forms,
+        )
+        sysans = answer["systems"][0]
+        # "60F" begins with the declared "60": the rule is off, and the
+        # version is judged against the rows, outside them: a "no"
+        assert sysans["affected"] == []
+        assert sysans["maybe"] == []
+        assert sysans["not_affected"] == 1
+        assert sysans["version_form"] == "ok"
+    finally:
+        conn.close()
+
+
+def test_lookup_model_known_counts_the_joined_group(tmp_path):
+    # a `same` group whose other name holds the bigger number: `known` is
+    # the biggest first number over the whole group, so "90" is no model
+    # with the group (90 is not more than twice 45) and a model without
+    # it (more than twice 20 and at least 20 above it)
+    conn = store.connect_new(tmp_path / "build.db")
+    try:
+        add_cve(conn, "CVE-2024-00106")
+        add_cve(conn, "CVE-2024-00107")
+        _build_rows(conn, [
+            ("example", "smallbox", "CVE-2024-00106",
+             "", "1.0", 1, "20.0", 0),
+            ("example", "bigbox", "CVE-2024-00107", "", "1.0", 1, "45.0", 0),
+        ])
+        store.finish_products(conn)
+        group = {
+            "same_of": {"example:smallbox": "example:smallbox",
+                        "example:bigbox": "example:smallbox"},
+            "members": {"example:smallbox": ["example:smallbox",
+                                             "example:bigbox"]},
+            "see_of": {},
+            "names": {"example:smallbox", "example:bigbox"},
+        }
+        # with the group: known is 45, "90" is a version, judged against
+        # both ranges and outside them
+        affected, maybe, system = _verdicts_at(
+            conn, "90", ["example:smallbox"], joined=group
+        )
+        assert affected == []
+        assert maybe == {}
+        assert system["not_affected"] == 2
+        assert system["version_form"] == "ok"
+        # without the group: known is 20, "90" is a model, every CVE of
+        # the system (the one product alone) is a maybe
+        affected, maybe, system = _verdicts_at(
+            conn, "90", ["example:smallbox"]
+        )
+        assert affected == []
+        assert maybe == {"CVE-2024-00106": "version"}
+        assert system["not_affected"] == 0
+        assert system["version_form"] == "unknown"
+    finally:
+        conn.close()
+
+
+def test_lookup_model_number_covers_the_see_products_too(tmp_path):
+    # a system with a `see` product at a model version: every CVE of the
+    # system is a maybe (reason version), the see ones capped as today,
+    # and the see rows do not count toward `known` (they hold 5000, the
+    # normal rows 8 at most)
+    conn = store.connect_new(tmp_path / "build.db")
+    try:
+        for cve_id in ("CVE-2024-00108", "CVE-2024-00109",
+                       "CVE-2024-00110"):
+            add_cve(conn, cve_id)
+        _build_rows(conn, [
+            ("example", "normalbox", "CVE-2024-00108",
+             "", "1.0", 1, "8.0", 0),
+            ("example", "seebox", "CVE-2024-00109", "", "1.0", 1, "8.0", 0),
+            ("example", "seebox", "CVE-2024-00110", "5000", "", 0, "", 0),
+        ])
+        store.finish_products(conn)
+        groups = {
+            "same_of": {},
+            "members": {},
+            "see_of": {"example:normalbox": ["example:seebox"]},
+            "names": {"example:normalbox", "example:seebox"},
+        }
+        affected, maybe, system = _verdicts_at(
+            conn, "60f", ["example:normalbox"], joined=groups
+        )
+        assert affected == []
+        assert maybe == {
+            "CVE-2024-00108": "version",
+            "CVE-2024-00109": "version",
+            "CVE-2024-00110": "version",
+        }
+        assert system["not_affected"] == 0
+        assert system["version_form"] == "unknown"
+        assert system["update"] is None
+        assert system["near"] is None
+    finally:
+        conn.close()
+
+
+def test_lookup_model_rule_is_worked_out_per_plan(tmp_path):
+    # the same products and version share one plan and one answer; a
+    # system at another version is judged on its own, so the rule and
+    # its answers never cross plans
+    conn = store.connect_new(tmp_path / "build.db")
+    try:
+        add_cve(conn, "CVE-2024-00111")
+        add_cve(conn, "CVE-2024-00112")
+        _build_rows(conn, [
+            ("example", "smallbox", "CVE-2024-00111",
+             "", "1.0", 1, "8.0", 0),
+            ("example", "smallbox", "CVE-2024-00112", "", "", 0, "5.0", 0),
+        ])
+        store.finish_products(conn)
+        answer = service.lookup(
+            conn, operations.lookup_systems([
+                {"ref": "a", "products": ["example:smallbox"],
+                 "version": "60f"},
+                {"ref": "b", "products": ["example:smallbox"],
+                 "version": "60f"},
+                {"ref": "c", "products": ["example:smallbox"],
+                 "version": "7.2.5"},
+            ]),
+            cvss_threshold=6.0, epss_threshold=0.2, cvss_version=3,
+        )
+        a, b, c = answer["systems"]
+        assert a["version_form"] == "unknown"
+        assert b["version_form"] == "unknown"
+        assert a["maybe"] == b["maybe"]
+        assert sorted(e["cve"] for e in a["maybe"]) == [
+            "CVE-2024-00111", "CVE-2024-00112",
+        ]
+        assert a["update"] is None and a["near"] is None
+        # the third system shares the plan of neither: "7.2.5" is a
+        # version, judged as usual
+        assert c["version_form"] == "ok"
+        assert [e["cve"] for e in c["affected"]] == ["CVE-2024-00111"]
+        assert c["not_affected"] == 1
     finally:
         conn.close()

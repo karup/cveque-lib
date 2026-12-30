@@ -3,6 +3,18 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: a model number is not a version, 2026-12-30
+
+Found by typing names as people write them. 1,156 library and 447 API tests; 25 model numbers and real versions tried on the real data.
+
+| Seat | Severity | Finding | Result |
+|---|---|---|---|
+| Product | High | "FortiGate 60F" was read as FortiOS 60, newer than every repair, so 294 of 295 CVEs were called not affected | Fixed: one number far above every known version is no version, everything is to check by hand |
+| Product | Checked | Real versions that are one number (Firefox 130, Edge 120, less 590, ServiceDesk 11305, a year) are judged as before | Nothing to do |
+| Code | Low | The number pattern took digits of other alphabets, which the browser's twin does not | Fixed: 0 to 9 only |
+| Code | Checked | The rule reads the rows in the pass that is there; Chrome and the Linux kernel take the same time | Nothing to do |
+| Security | None | A pattern of fixed length on a text that is already limited, nothing more is asked or stored | Checked |
+
 ## Unreleased: one product under several names, 2026-12-30
 
 Found by typing 777 names of CISA's list and 281 products of endoflife.date into the search. 1,102 library and 447 API tests.

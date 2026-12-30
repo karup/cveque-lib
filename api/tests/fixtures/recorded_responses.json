@@ -1,5 +1,5 @@
 {
- "note": "Recorded before the library/API split and re-recorded for task 25 (GET /environment gained layouts and its ETag changed with it), task 30 (the environment data gained tags, entities and products, so the ETag changed again), the near-field round (POST /lookup gained the near field, so every system answer changed, and GET /environment and the exported environment file gained the does table, so its ETag changed again), and task 38 (the lookup answers gained version_used and every Windows release and Java gained a version form in the environment data, so every system answer and the environment ETag changed again). Task 57 re-recorded it again: the update and near answers gained the own and own_urgent fields, the walk, the next real version of a later-than candidate and the another-product's-numbering rule, so the recorded lookup answers that carry an update gained the two fields. Task 59 re-recorded it again: every answer gained the cross-origin-resource-policy and cross-origin-opener-policy headers, so every recorded answer's headers gained the two. Task 66 re-recorded it again: GET /environment gained the places key (the served map of entity id to the kinds and jobs that fit its box), so the environment answer and its ETag changed, and the 304 revalidation with it. Task 67 re-recorded it again: the reporter's reading of the affected field changed (round 2), so the product data and the environment data it feeds changed, and the environment answer and its ETag changed with them. Task 68 re-recorded it again: the facts gained the exploit key (true when CISA or an NVD reference says an exploit is public, else null), so the recorded score, lookup and cve-detail answers that carry facts gained the one key; no other answer changed. The knowledge products gained their aliases (apple ios, oracle java, java se, oracle java se, splunk enterprise, mongodb server), so the environment answer and its ETag changed again; the product search reads a maker and a product together now, but the recorded /products answers did not change. Task 120 re-recorded it again: the environment data gained the short names administrators write (aliases on existing products and four new Cisco products) and joined.json the leftover short NVD names, so the environment answer and its ETag changed again; the recorded /products answers did not change. Task 126 re-recorded it again: the iPhone product is named \"iPhone (iOS)\" and gained the aliases \"ios\" and \"iphone os\", so the environment answer and its ETag changed again; the recorded lookup answers did not change, no recorded version carries a package part. built_at is fixed in the past so meta.stale is always true.",
+ "note": "Recorded before the library/API split and re-recorded for task 25 (GET /environment gained layouts and its ETag changed with it), task 30 (the environment data gained tags, entities and products, so the ETag changed again), the near-field round (POST /lookup gained the near field, so every system answer changed, and GET /environment and the exported environment file gained the does table, so its ETag changed again), and task 38 (the lookup answers gained version_used and every Windows release and Java gained a version form in the environment data, so every system answer and the environment ETag changed again). Task 57 re-recorded it again: the update and near answers gained the own and own_urgent fields, the walk, the next real version of a later-than candidate and the another-product's-numbering rule, so the recorded lookup answers that carry an update gained the two fields. Task 59 re-recorded it again: every answer gained the cross-origin-resource-policy and cross-origin-opener-policy headers, so every recorded answer's headers gained the two. Task 66 re-recorded it again: GET /environment gained the places key (the served map of entity id to the kinds and jobs that fit its box), so the environment answer and its ETag changed, and the 304 revalidation with it. Task 67 re-recorded it again: the reporter's reading of the affected field changed (round 2), so the product data and the environment data it feeds changed, and the environment answer and its ETag changed with them. Task 68 re-recorded it again: the facts gained the exploit key (true when CISA or an NVD reference says an exploit is public, else null), so the recorded score, lookup and cve-detail answers that carry facts gained the one key; no other answer changed. The knowledge products gained their aliases (apple ios, oracle java, java se, oracle java se, splunk enterprise, mongodb server), so the environment answer and its ETag changed again; the product search reads a maker and a product together now, but the recorded /products answers did not change. Task 120 re-recorded it again: the environment data gained the short names administrators write (aliases on existing products and four new Cisco products) and joined.json the leftover short NVD names, so the environment answer and its ETag changed again; the recorded /products answers did not change. Task 126 re-recorded it again: the iPhone product is named \"iPhone (iOS)\" and gained the aliases \"ios\" and \"iphone os\", so the environment answer and its ETag changed again; the recorded lookup answers did not change, no recorded version carries a package part. Task 133 re-recorded it again: the Cisco IOS XE product gained the aliases \"cisco catalyst\" and \"cisco catalyst switch\" and Apache HTTP the alias \"apache httpd\", so the environment answer and its ETag changed again; the recorded lookup answers did not change, no recorded version is a model number. built_at is fixed in the past so meta.stale is always true.",
  "snapshot": {
   "cves": [
    {
@@ -11480,8 +11480,8 @@
    "name": "environment",
    "status": 200,
    "headers": {
-    "etag": "\"608efc1ee24a45ffb2a6a2eabd008d01fefae768cb6cd69f31a1394123d60211\"",
-    "content-length": "71946",
+    "etag": "\"476388916bc68d0ec290235eb814c05264c6a287a1befd92a7f717d564a6de96\"",
+    "content-length": "72002",
     "content-type": "application/json",
     "vary": "Accept-Encoding",
     "x-content-type-options": "nosniff",
@@ -13274,7 +13274,8 @@
       "aliases": [
        "httpd",
        "apache web server",
-       "apache2"
+       "apache2",
+       "apache httpd"
       ],
       "image": [
        "httpd",
@@ -14818,7 +14819,9 @@
       "name": "Cisco IOS XE",
       "role": "network",
       "aliases": [
-       "cisco ios xe software"
+       "cisco ios xe software",
+       "cisco catalyst",
+       "cisco catalyst switch"
       ],
       "cpe": [
        "cisco:ios_xe"
@@ -17567,8 +17570,8 @@
    "name": "environment_head",
    "status": 200,
    "headers": {
-    "etag": "\"608efc1ee24a45ffb2a6a2eabd008d01fefae768cb6cd69f31a1394123d60211\"",
-    "content-length": "71946",
+    "etag": "\"476388916bc68d0ec290235eb814c05264c6a287a1befd92a7f717d564a6de96\"",
+    "content-length": "72002",
     "content-type": "application/json",
     "vary": "Accept-Encoding",
     "x-content-type-options": "nosniff",
@@ -17585,7 +17588,7 @@
    "name": "environment_304",
    "status": 304,
    "headers": {
-    "etag": "\"608efc1ee24a45ffb2a6a2eabd008d01fefae768cb6cd69f31a1394123d60211\"",
+    "etag": "\"476388916bc68d0ec290235eb814c05264c6a287a1befd92a7f717d564a6de96\"",
     "x-content-type-options": "nosniff",
     "referrer-policy": "no-referrer",
     "x-frame-options": "DENY",
@@ -17600,8 +17603,8 @@
    "name": "environment_bad_etag",
    "status": 200,
    "headers": {
-    "etag": "\"608efc1ee24a45ffb2a6a2eabd008d01fefae768cb6cd69f31a1394123d60211\"",
-    "content-length": "71946",
+    "etag": "\"476388916bc68d0ec290235eb814c05264c6a287a1befd92a7f717d564a6de96\"",
+    "content-length": "72002",
     "content-type": "application/json",
     "vary": "Accept-Encoding",
     "x-content-type-options": "nosniff",
@@ -19394,7 +19397,8 @@
       "aliases": [
        "httpd",
        "apache web server",
-       "apache2"
+       "apache2",
+       "apache httpd"
       ],
       "image": [
        "httpd",
@@ -20938,7 +20942,9 @@
       "name": "Cisco IOS XE",
       "role": "network",
       "aliases": [
-       "cisco ios xe software"
+       "cisco ios xe software",
+       "cisco catalyst",
+       "cisco catalyst switch"
       ],
       "cpe": [
        "cisco:ios_xe"
