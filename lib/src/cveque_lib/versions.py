@@ -653,6 +653,30 @@ def _patch_high(text, end, base_patch, past):
     return _limit(text, end, lower=False, past=past)
 
 
+# A hyphen that is followed by a digit: the mark of a package version, where
+# the part from the hyphen on is the number of the package, not of the
+# program ("2.4.52-1ubuntu4", "2.4.52-3.el9", "2.4.52-1~deb12u1").
+_PACKAGE_HYPHEN_RE = re.compile(r"-(?=\d)")
+# A date at the beginning ("2024-10-05", an Android patch level): its hyphens
+# are part of it.
+_DATE_RE = re.compile(r"^\d{4}-\d{2}(?:-\d{2})?(?!\d)")
+
+
+def _package_base(text):
+    """The version before the first hyphen that is followed by a digit, or
+    None when the text holds no such hyphen: "2.4.52-1ubuntu4" gives
+    "2.4.52". A patch mark ("2.4.7-p3", a letter after the hyphen), a longer
+    number ("5.2.14.1"), a letter ("1.0.2k") and a date ("2024-10-05") give
+    none."""
+    if not isinstance(text, str):
+        return None
+    date = _DATE_RE.match(text)
+    found = _PACKAGE_HYPHEN_RE.search(text, date.end() if date else 0)
+    if found is None:
+        return None
+    return text[:found.start()].strip() or None
+
+
 def judge(row, version, precise_exact=None, past=False, patched_bases=None):
     """One `affects` row against one version.
 
@@ -679,7 +703,17 @@ def judge(row, version, precise_exact=None, past=False, patched_bases=None):
     need no other rows.
 
     `past` judges the range limits for a version just after `version` (an
-    update "later than 5.2.14"), so an inclusive end there is outside."""
+    update "later than 5.2.14"), so an inclusive end there is outside.
+
+    A version that carries a package part ("2.4.52-1ubuntu4": the part from
+    the first hyphen before a digit on is the number of the package, not of
+    the program) is never outside a row that holds the version it packages:
+    whether the package holds the repair cannot be known, so the answer is a
+    maybe, reason update. A row the packaged version is outside of (it ends
+    before it) stays a no, and a `past` judgement knows no package part. A
+    row that writes the same version with such a hyphen ("before 13.1-49.15",
+    NetScaler, or "7.1.1-15", ImageMagick) counts it as its maker does: it
+    decides."""
     text = _text(version)
     platform = bool(row.get("platform"))
     update = _text(row.get("version_update"))
@@ -748,6 +782,17 @@ def judge(row, version, precise_exact=None, past=False, patched_bases=None):
     fix = _fixed_in(text, end)
     last = _last_affected(text, end)
     if inside is False:
+        # a package version is not outside a row that holds the version it
+        # packages, see above; only this one step, the base has no package part
+        packaged = None if past else _package_base(text)
+        if packaged is not None and not any(
+                _compare(packaged, _package_base(_text(row.get(name)))) == 0
+                for name in ("version", "end")
+        ) and judge(
+                row, packaged, precise_exact, past, patched_bases
+        ).verdict != NO:
+            return Judgement(
+                MAYBE, WHY_PLATFORM if platform else WHY_UPDATE, fix, last)
         return Judgement(NO, None, None, None)
     if platform:
         return Judgement(MAYBE, WHY_PLATFORM, fix, last)

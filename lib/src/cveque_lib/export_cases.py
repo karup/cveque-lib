@@ -367,6 +367,26 @@ _STRUCTURAL_JUDGEMENTS = [
     # no version and a range: the range decides, so maybe-version
     (_row(version="", start="1.0", start_incl=1, end="2.0", end_incl=1), None),
     (_row(version="-", start="1.0", start_incl=1), None),
+    # task 126: a package version ("2.4.52-1ubuntu4"): the part from the
+    # hyphen on is the number of the package, not of the program, so an
+    # row that holds the version it packages cannot say "not affected"
+    (_row(version="*", start="2.4.0", start_incl=1, end="2.4.52", end_incl=1),
+     "2.4.52-1ubuntu4"),                              # maybe, reason update
+    (_row(version="*", start="2.4.0", start_incl=1, end="2.4.52", end_incl=0),
+     "2.4.52-1ubuntu4"),                              # exclusive end: no
+    (_row(version="*", start="2.4.0", start_incl=1, end="2.4.52", end_incl=1,
+          platform=1), "2.4.52-1ubuntu4"),            # platform first
+    (_row(version="2.4.52"), "2.4.52-1ubuntu4"),      # exact row: maybe, reason update
+    (_row(version="*", start="8.9", start_incl=1, end="8.9p1", end_incl=1),
+     "8.9p1-3ubuntu0.6"),                             # base+patch, maybe
+    (_row(version="*", start="2.4.0", start_incl=1, end="2.4.52", end_incl=1),
+     "2.4.52"),                                       # affected as before
+    (_row(version="*", start="13.1", start_incl=1, end="13.1-49.15",
+          end_incl=0), "13.1-51.15"),                 # its maker's hyphen: no
+    (_row(version="*", start="7.1", start_incl=1, end="7.1.1-42962",
+          end_incl=0), "7.1-42661"),                  # another base: maybe
+    (_row(version="*", start="2023", start_incl=1, end="2024", end_incl=1),
+     "2024-10-05"),                                   # a date, no package
 ]
 
 

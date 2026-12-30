@@ -3,6 +3,19 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: the version of a package, and iOS, 2026-12-30
+
+Found by a review of names and versions after 1.0.0. Checked with about a million answers over the bounds of real records.
+
+| Seat | Severity | Finding | Result |
+|---|---|---|---|
+| Product | High | `2.4.52-1ubuntu4` was read as newer than 2.4.52, so CVEs that reach up to 2.4.52, or name just that version, were "not affected". Three P1 CVEs vanished for Apache HTTP Server | Fixed: "check by hand", because the package may hold the repair |
+| Product | High | "iOS 17.4" led to Cisco IOS | Fixed: the iPhone comes first, "Cisco IOS" finds Cisco |
+| Code | High | The first version of the repair covered inclusive ends only, not records that name exactly this version | Fixed: one general step, a row that holds the packaged version never says "no" |
+| Code | High | That step alone would have brought back repaired versions of makers who count behind a hyphen (NetScaler 13.1-51.15, ImageMagick 7.1.1-20) and read a date (2024-10-05) as version 2024 | Fixed before the commit: behind an equal version the maker's own hyphen decides; dates have no package part |
+| Code | Medium | Synology's 7.1-42661 counted as newer than 7.1.1-42962 | Fixed by the same step |
+| Security | None | One more pattern over a text whose length is limited already, no new input | Checked |
+
 ## 1.0.0: Debian and Ubuntu are looked up, 2026-12-28
 
 Found by the maintainer while trying the repair below on the page.

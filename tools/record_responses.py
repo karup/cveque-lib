@@ -382,6 +382,11 @@ def main():
                 "joined.json the leftover short NVD names, so the "
                 "environment answer and its ETag changed again; the "
                 "recorded /products answers did not change. "
+                "Task 126 re-recorded it again: the iPhone product is "
+                "named \"iPhone (iOS)\" and gained the aliases \"ios\" "
+                "and \"iphone os\", so the environment answer and its "
+                "ETag changed again; the recorded lookup answers did not "
+                "change, no recorded version carries a package part. "
                 "built_at is fixed in the past so meta.stale is always "
                 "true.",
         "snapshot": SNAPSHOT,

@@ -1,5 +1,5 @@
 {
- "note": "Recorded before the library/API split and re-recorded for task 25 (GET /environment gained layouts and its ETag changed with it), task 30 (the environment data gained tags, entities and products, so the ETag changed again), the near-field round (POST /lookup gained the near field, so every system answer changed, and GET /environment and the exported environment file gained the does table, so its ETag changed again), and task 38 (the lookup answers gained version_used and every Windows release and Java gained a version form in the environment data, so every system answer and the environment ETag changed again). Task 57 re-recorded it again: the update and near answers gained the own and own_urgent fields, the walk, the next real version of a later-than candidate and the another-product's-numbering rule, so the recorded lookup answers that carry an update gained the two fields. Task 59 re-recorded it again: every answer gained the cross-origin-resource-policy and cross-origin-opener-policy headers, so every recorded answer's headers gained the two. Task 66 re-recorded it again: GET /environment gained the places key (the served map of entity id to the kinds and jobs that fit its box), so the environment answer and its ETag changed, and the 304 revalidation with it. Task 67 re-recorded it again: the reporter's reading of the affected field changed (round 2), so the product data and the environment data it feeds changed, and the environment answer and its ETag changed with them. Task 68 re-recorded it again: the facts gained the exploit key (true when CISA or an NVD reference says an exploit is public, else null), so the recorded score, lookup and cve-detail answers that carry facts gained the one key; no other answer changed. The knowledge products gained their aliases (apple ios, oracle java, java se, oracle java se, splunk enterprise, mongodb server), so the environment answer and its ETag changed again; the product search reads a maker and a product together now, but the recorded /products answers did not change. Task 120 re-recorded it again: the environment data gained the short names administrators write (aliases on existing products and four new Cisco products) and joined.json the leftover short NVD names, so the environment answer and its ETag changed again; the recorded /products answers did not change. built_at is fixed in the past so meta.stale is always true.",
+ "note": "Recorded before the library/API split and re-recorded for task 25 (GET /environment gained layouts and its ETag changed with it), task 30 (the environment data gained tags, entities and products, so the ETag changed again), the near-field round (POST /lookup gained the near field, so every system answer changed, and GET /environment and the exported environment file gained the does table, so its ETag changed again), and task 38 (the lookup answers gained version_used and every Windows release and Java gained a version form in the environment data, so every system answer and the environment ETag changed again). Task 57 re-recorded it again: the update and near answers gained the own and own_urgent fields, the walk, the next real version of a later-than candidate and the another-product's-numbering rule, so the recorded lookup answers that carry an update gained the two fields. Task 59 re-recorded it again: every answer gained the cross-origin-resource-policy and cross-origin-opener-policy headers, so every recorded answer's headers gained the two. Task 66 re-recorded it again: GET /environment gained the places key (the served map of entity id to the kinds and jobs that fit its box), so the environment answer and its ETag changed, and the 304 revalidation with it. Task 67 re-recorded it again: the reporter's reading of the affected field changed (round 2), so the product data and the environment data it feeds changed, and the environment answer and its ETag changed with them. Task 68 re-recorded it again: the facts gained the exploit key (true when CISA or an NVD reference says an exploit is public, else null), so the recorded score, lookup and cve-detail answers that carry facts gained the one key; no other answer changed. The knowledge products gained their aliases (apple ios, oracle java, java se, oracle java se, splunk enterprise, mongodb server), so the environment answer and its ETag changed again; the product search reads a maker and a product together now, but the recorded /products answers did not change. Task 120 re-recorded it again: the environment data gained the short names administrators write (aliases on existing products and four new Cisco products) and joined.json the leftover short NVD names, so the environment answer and its ETag changed again; the recorded /products answers did not change. Task 126 re-recorded it again: the iPhone product is named \"iPhone (iOS)\" and gained the aliases \"ios\" and \"iphone os\", so the environment answer and its ETag changed again; the recorded lookup answers did not change, no recorded version carries a package part. built_at is fixed in the past so meta.stale is always true.",
  "snapshot": {
   "cves": [
    {
@@ -11480,8 +11480,8 @@
    "name": "environment",
    "status": 200,
    "headers": {
-    "etag": "\"ffa636422fe2a269469fb4db9aaa57e22eb88d9edd7a6f323e2481925d1a7f36\"",
-    "content-length": "68300",
+    "etag": "\"2618f1b02e0b965ae6bba2bf89ddc573549d4428b711dd76d9db17dcac8b7cc4\"",
+    "content-length": "68324",
     "content-type": "application/json",
     "vary": "Accept-Encoding",
     "x-content-type-options": "nosniff",
@@ -15278,10 +15278,12 @@
      },
      {
       "id": "iphone",
-      "name": "iPhone",
+      "name": "iPhone (iOS)",
       "role": "phone",
       "aliases": [
-       "apple ios"
+       "apple ios",
+       "ios",
+       "iphone os"
       ],
       "cpe": [
        "apple:iphone_os"
@@ -17268,8 +17270,8 @@
    "name": "environment_head",
    "status": 200,
    "headers": {
-    "etag": "\"ffa636422fe2a269469fb4db9aaa57e22eb88d9edd7a6f323e2481925d1a7f36\"",
-    "content-length": "68300",
+    "etag": "\"2618f1b02e0b965ae6bba2bf89ddc573549d4428b711dd76d9db17dcac8b7cc4\"",
+    "content-length": "68324",
     "content-type": "application/json",
     "vary": "Accept-Encoding",
     "x-content-type-options": "nosniff",
@@ -17286,7 +17288,7 @@
    "name": "environment_304",
    "status": 304,
    "headers": {
-    "etag": "\"ffa636422fe2a269469fb4db9aaa57e22eb88d9edd7a6f323e2481925d1a7f36\"",
+    "etag": "\"2618f1b02e0b965ae6bba2bf89ddc573549d4428b711dd76d9db17dcac8b7cc4\"",
     "x-content-type-options": "nosniff",
     "referrer-policy": "no-referrer",
     "x-frame-options": "DENY",
@@ -17301,8 +17303,8 @@
    "name": "environment_bad_etag",
    "status": 200,
    "headers": {
-    "etag": "\"ffa636422fe2a269469fb4db9aaa57e22eb88d9edd7a6f323e2481925d1a7f36\"",
-    "content-length": "68300",
+    "etag": "\"2618f1b02e0b965ae6bba2bf89ddc573549d4428b711dd76d9db17dcac8b7cc4\"",
+    "content-length": "68324",
     "content-type": "application/json",
     "vary": "Accept-Encoding",
     "x-content-type-options": "nosniff",
@@ -21099,10 +21101,12 @@
      },
      {
       "id": "iphone",
-      "name": "iPhone",
+      "name": "iPhone (iOS)",
       "role": "phone",
       "aliases": [
-       "apple ios"
+       "apple ios",
+       "ios",
+       "iphone os"
       ],
       "cpe": [
        "apple:iphone_os"

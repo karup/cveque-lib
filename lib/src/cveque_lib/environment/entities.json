@@ -176,7 +176,7 @@
     {"id":"firefox","name":"Firefox","role":"browser","cpe":["mozilla:firefox","mozilla:firefox_esr"],"tags":["browser","mozilla"]},
     {"id":"safari","name":"Safari","role":"browser","cpe":["apple:safari"],"tags":["browser","apple"]},
     {"id":"macos","name":"macOS","role":"laptop","cpe":["apple:macos"],"tags":["apple","operating system"],"cpe_not":[{"cpe":"apple:mac_os_x","reason":"the old name up to 10.15; its entries without an end would match every new version"}]},
-    {"id":"iphone","name":"iPhone","role":"phone","aliases":["apple ios"],"cpe":["apple:iphone_os"],"tags":["apple","mobile","operating system"]},
+    {"id":"iphone","name":"iPhone (iOS)","role":"phone","aliases":["apple ios","ios","iphone os"],"cpe":["apple:iphone_os"],"tags":["apple","mobile","operating system"]},
     {"id":"android","name":"Android","role":"phone","cpe":["google:android"],"tags":["google","mobile","operating system"]},
     {"id":"cisco_ios","name":"Cisco IOS","role":"network","cpe":["cisco:ios"],"tags":["cisco","network"]},
     {"id":"fortimanager","name":"FortiManager","role":"manage","cpe":["fortinet:fortimanager","fortinet:fortimanager_cloud","fortinet:fortimanager_firmware","fortinet:fortimanagercloud"],"tags":["fortinet","manage"]},

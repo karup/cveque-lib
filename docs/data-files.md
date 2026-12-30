@@ -636,6 +636,21 @@ the number after it:
 
 A `platform` row stays a maybe unless the patch rule puts it outside.
 
+### Package versions
+
+`2.4.52-1ubuntu4`, `2.4.52-3.el9`, `8.9p1-3ubuntu0.6`: the part from the
+first hyphen before a digit on is the number of the package, not of the
+program. When the rules above answer `no` for such a version, the row is
+judged once more against the version before that hyphen. If that is not a
+`no`, the answer is a maybe (reason `update`, or `platform` for a platform
+row), with the `fix` and `last` of the whole version: whether the package
+holds the repair cannot be known. A row that ends before the
+packaged version stays a `no`, and a `past` judgement skips this step. So
+does a row whose own `version` or `end` has such a hyphen behind an equal
+version ("before 13.1-49.15" for `13.1-51.15`): its maker counts that way,
+and the row decides. Behind another version it does not (`7.1-42661` against
+"before 7.1.1-42962" is a maybe). The hyphens of a date at the beginning (`2024-10-05`) are none.
+
 ### Merging the rows of one CVE
 
 `better(a, b)` picks the better judgement of two for one CVE:

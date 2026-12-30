@@ -1028,3 +1028,194 @@ def test_a_patch_number_of_any_length_never_raises():
     long_row = {"version": "9.7", "version_update": "p" + "1" * 5000}
     assert versions.judge(row, "9.7p" + "1" * 5000).verdict != versions.AFFECTED
     assert versions.judge(long_row, "9.7p1").verdict == versions.MAYBE
+
+
+# ------------------------------------------------- the package part
+#
+# A package version carries the number of its package after a hyphen that
+# is followed by a digit ("2.4.52-1ubuntu4", "2.4.52-3.el9",
+# "2.4.52-1~deb12u1"). That part is not the program's: a row that
+# holds the version the package was made from cannot put the version
+# outside, because whether the package holds the repair cannot be known.
+# One test per column of the table, over the eleven texts below.
+
+_PACKAGE_TEXTS = [
+    "2.4.52-1ubuntu4", "2.4.52-1ubuntu4.7", "2.4.52-1", "2.4.52-2+deb11u1",
+    "2.4.52-3.el9_1.2", "2.4.52-1~deb12u1", "2.4.52", "2.4.52.1", "2.4.52a",
+    "2.4.51-9", "2.4.53-1",
+]
+
+# the texts whose base is the end itself: only the package part lifts them
+# above an inclusive end at 2.4.52
+_PACKAGE_AT_BASE = {
+    "2.4.52-1ubuntu4", "2.4.52-1ubuntu4.7", "2.4.52-1", "2.4.52-2+deb11u1",
+    "2.4.52-3.el9_1.2", "2.4.52-1~deb12u1",
+}
+
+
+def _package_range(end, end_incl, **over):
+    """One range row over 2.4.0 to `end`, the shape of the table."""
+    return row(version="*", start="2.4.0", start_incl=1, end=end,
+               end_incl=end_incl, **over)
+
+
+def test_package_base_reads_the_version_before_a_hyphen_and_a_digit():
+    assert versions._package_base("2.4.52-1ubuntu4") == "2.4.52"
+    assert versions._package_base("2.4.52-3.el9_1.2") == "2.4.52"
+    assert versions._package_base("2.4.52-1~deb12u1") == "2.4.52"
+    # no hyphen before a digit: no package part
+    assert versions._package_base("2.4.52") is None
+    assert versions._package_base("2.4.52.1") is None
+    assert versions._package_base("2.4.52a") is None
+    assert versions._package_base("2.4.7-p3") is None      # a patch mark
+    assert versions._package_base("16.1-rc1") is None      # a pre-release
+    assert versions._package_base("-1ubuntu4") is None     # no base at all
+    assert versions._package_base("2024-10-05") is None    # a date
+    assert versions._package_base("2024-10") is None
+    assert versions._package_base("2024-10-05-2") == "2024-10-05"
+    assert versions._package_base("2024.1-2") == "2024.1"
+    assert versions._package_base(None) is None
+    assert versions._package_base(7) is None
+
+
+@pytest.mark.parametrize("text", _PACKAGE_TEXTS)
+def test_package_version_against_an_inclusive_end_at_the_base(text):
+    # the end at the base: a version above the end only because of its
+    # package part is a maybe (reason update); a text that is the base,
+    # below it or really above it answers as before
+    verdict = versions.judge(_package_range("2.4.52", 1), text)
+    if text in _PACKAGE_AT_BASE:
+        assert verdict == (versions.MAYBE, versions.WHY_UPDATE, None, None)
+    elif text in ("2.4.52", "2.4.51-9"):
+        # the base itself and a base below the end: affected, as before
+        assert verdict == (versions.AFFECTED, None, None, "2.4.52")
+    else:
+        # 2.4.52.1, 2.4.52a and 2.4.53-1 are really above the end
+        assert verdict == (versions.NO, None, None, None)
+
+
+@pytest.mark.parametrize("text", _PACKAGE_TEXTS)
+def test_package_version_against_an_inclusive_end_below(text):
+    # the end below every base here: every text is really above it, a "no"
+    # as before (the rule never turns a real "no" into a maybe)
+    assert versions.judge(_package_range("2.4.50", 1), text) == (
+        versions.NO, None, None, None
+    )
+
+
+@pytest.mark.parametrize("text", _PACKAGE_TEXTS)
+def test_package_version_against_an_inclusive_end_above(text):
+    # the end above the base: inside, affected as before; "2.4.53-1" meets
+    # the rule from above (its base is the end), so it is a maybe
+    verdict = versions.judge(_package_range("2.4.53", 1), text)
+    if text == "2.4.53-1":
+        assert verdict == (versions.MAYBE, versions.WHY_UPDATE, None, None)
+    else:
+        assert verdict == (versions.AFFECTED, None, None, "2.4.53")
+
+
+@pytest.mark.parametrize("text", _PACKAGE_TEXTS)
+def test_package_version_against_an_exclusive_end_at_the_base(text):
+    # an exclusive end is not touched: "2.4.52-1ubuntu4" is outside "before
+    # 2.4.52", because 2.4.52 is; only a base below the end stays inside
+    verdict = versions.judge(_package_range("2.4.52", 0), text)
+    if text == "2.4.51-9":
+        assert verdict == (versions.AFFECTED, None, "2.4.52", None)
+    else:
+        assert verdict == (versions.NO, None, None, None)
+
+
+@pytest.mark.parametrize("text", _PACKAGE_TEXTS)
+def test_package_version_against_an_exact_row_at_the_base(text):
+    # an exact row at the packaged version cannot say "no" either; where
+    # `begins_whole` already made it a maybe the reason stays "version"
+    expected = {
+        "2.4.52-1ubuntu4": (versions.MAYBE, versions.WHY_UPDATE, None, None),
+        "2.4.52-1ubuntu4.7": (versions.MAYBE, versions.WHY_UPDATE, None, None),
+        "2.4.52-1": (versions.MAYBE, versions.WHY_VERSION, None, None),
+        "2.4.52-2+deb11u1": (versions.MAYBE, versions.WHY_UPDATE, None, None),
+        "2.4.52-3.el9_1.2": (versions.MAYBE, versions.WHY_UPDATE, None, None),
+        "2.4.52-1~deb12u1": (versions.MAYBE, versions.WHY_UPDATE, None, None),
+        "2.4.52": (versions.AFFECTED, None, None, None),
+        "2.4.52.1": (versions.MAYBE, versions.WHY_VERSION, None, None),
+        "2.4.52a": (versions.NO, None, None, None),
+        "2.4.51-9": (versions.NO, None, None, None),
+        "2.4.53-1": (versions.NO, None, None, None),
+    }
+    assert versions.judge(row(version="2.4.52"), text) == expected[text]
+
+
+def test_package_version_on_a_platform_row_is_a_platform_maybe():
+    # the platform reason decides first, as today
+    verdict = versions.judge(
+        _package_range("2.4.52", 1, platform=1), "2.4.52-1ubuntu4"
+    )
+    assert verdict == (versions.MAYBE, versions.WHY_PLATFORM, None, None)
+
+
+def test_package_version_with_a_lower_limit_outside_stays_no():
+    # a lower limit that says outside still wins over the uncertain end
+    verdict = versions.judge(
+        row(version="*", start="2.4.53", start_incl=1,
+            end="2.4.52", end_incl=1),
+        "2.4.52-1ubuntu4",
+    )
+    assert verdict == (versions.NO, None, None, None)
+
+
+@pytest.mark.parametrize("bounds, inside, outside", [
+    ({"start": "13.1", "start_incl": 1, "end": "13.1-49.15"},
+     "13.1-49.13", "13.1-51.15"),
+    ({"end": "7.1.1-15", "end_incl": 1}, "7.1.1-15", "7.1.1-20"),
+])
+def test_a_maker_who_writes_the_hyphen_is_compared_as_before(
+        bounds, inside, outside):
+    # NetScaler and ImageMagick count behind the hyphen: a repaired version
+    # stays repaired, although the version before the hyphen is inside
+    held = row(version="*", **bounds)
+    assert versions.judge(held, inside).verdict == versions.AFFECTED
+    assert versions.judge(held, outside).verdict == versions.NO
+
+
+def test_a_hyphen_behind_another_version_does_not_decide():
+    # Synology: 7.1-42661 came before 7.1.1-42962, though 42661 is above 1
+    held = row(version="*", start="7.1", start_incl=1, end="7.1.1-42962")
+    assert versions.judge(held, "7.1-42661") == (
+        versions.MAYBE, versions.WHY_UPDATE, None, None)
+    assert versions.judge(held, "7.1.1-42962").verdict == versions.NO
+    assert versions.judge(held, "7.2-64570").verdict == versions.NO
+
+
+def test_package_version_judged_past_stays_as_it_was():
+    # past=True (the update advice) is untouched: an inclusive end at the
+    # version is outside for a version just after it
+    assert versions.judge(
+        _package_range("2.4.52", 1), "2.4.52-1ubuntu4", past=True
+    ) == (versions.NO, None, None, None)
+
+
+def test_base_and_patch_version_with_a_package_part():
+    # "8.9p1-3ubuntu0.6" against an inclusive end of "8.9p1": never "not
+    # affected" only because of the package part
+    assert versions.judge(
+        _package_range("8.9p1", 1) | {"start": "8.9"}, "8.9p1-3ubuntu0.6"
+    ) == (versions.MAYBE, versions.WHY_UPDATE, None, None)
+    # an exclusive end is untouched
+    assert versions.judge(
+        _package_range("8.9p1", 0) | {"start": "8.9"}, "8.9p1-3ubuntu0.6"
+    ) == (versions.NO, None, None, None)
+    # the same idea from the patch side: "9.7p1-3" against "9.7p1"
+    assert versions.judge(
+        _package_range("9.7p1", 1) | {"start": "9.7"}, "9.7p1-3"
+    ) == (versions.MAYBE, versions.WHY_UPDATE, None, None)
+
+
+def test_base_and_patch_row_with_an_update_stays_a_maybe():
+    # "8.9" with update "p1" against "8.9p1-3ubuntu0.6": the row already
+    # answered a maybe (reason update) before the rule, and it still does
+    assert versions.judge(
+        row(version="8.9", version_update="p1"), "8.9p1-3ubuntu0.6"
+    ) == (versions.MAYBE, versions.WHY_UPDATE, None, None)
+    # the plain "8.9p1" against the same row stays affected (the patch rule)
+    assert versions.judge(row(version="8.9", version_update="p1"), "8.9p1") \
+        == (versions.AFFECTED, None, None, None)

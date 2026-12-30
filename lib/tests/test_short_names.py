@@ -13,7 +13,13 @@ serves and the page searches: every new alias belongs to its product
 alone, and the new products stand in their roles with the cpe names the
 task lists. No network, no snapshot: a small built database for the
 search.
+
+Task 126 added the "iOS" tests at the bottom: "iOS" is the phone first,
+proved with the documented search rules read over the served environment
+(the same rules the page and the exported search cases follow).
 """
+
+import re
 
 import pytest
 
@@ -182,3 +188,214 @@ def test_debian_and_ubuntu_are_looked_up():
     assert products["ubuntu"] == [
         "canonical:ubuntu_linux", "ubuntu:ubuntu_linux",
     ]
+
+
+# ------------------------------------------------------- task 126: iOS
+#
+# "iOS" is the phone first. The library's Python search is gone, so the
+# order is proved here with the documented rules of docs/data-files.md
+# (the search.cases section), read over the served environment the same
+# way the page and the exported search cases follow them: equal, then at
+# the beginning, then at the beginning of a whole word inside one, then
+# one typing error from five letters on, ranked last; a part inside a
+# word never counts; text in brackets in a name counts as a name of its
+# own; several words must all match. Within one rank a product whose own
+# name or alias is equal to the whole query comes first, then the
+# entities, a name before an alias before a tag; then the other products;
+# then the name.
+
+_SEARCH_BRACKET_RE = re.compile(r"[(\[]([^)]+)[)]")
+
+
+def _search_terms(item):
+    """The lower case strings of one entry a query can match on, each as
+    (field, term): the name (and the text in its brackets, a name of its
+    own) as field 0, the aliases as field 1, the tags as field 2."""
+    out = []
+    for index, field in enumerate(("name", "aliases", "tags")):
+        values = item.get(field)
+        if field == "name":
+            values = [values] if isinstance(values, str) else []
+        for value in values or ():
+            if not (isinstance(value, str) and value):
+                continue
+            low = value.lower()
+            out.append((index, low))
+            if field == "name":
+                for piece in _SEARCH_BRACKET_RE.findall(value):
+                    piece = piece.strip().lower()
+                    if piece:
+                        out.append((index, piece))
+    return out
+
+
+def _search_words(text):
+    """The words of a text, split on anything that is not a letter or a
+    digit."""
+    return [w for w in re.split(r"[^a-z0-9]+", text) if w]
+
+
+def _search_within_one(a, b):
+    """True when a and b are within one editing step: a wrong letter, a
+    missing or an extra letter, or two neighbours swapped."""
+    if abs(len(a) - len(b)) > 1:
+        return False
+    prev2 = None
+    previous = list(range(len(b) + 1))
+    for index, char_a in enumerate(a, 1):
+        current = [index]
+        best = index
+        for other, char_b in enumerate(b, 1):
+            value = min(
+                previous[other] + 1, current[other - 1] + 1,
+                previous[other - 1] + (char_a != char_b),
+            )
+            if (
+                prev2 is not None and index > 1 and other > 1
+                and char_a == b[other - 2] and a[index - 2] == char_b
+            ):
+                value = min(value, prev2[other - 2] + 1)
+            current.append(value)
+            if value < best:
+                best = value
+        if best > 1:
+            return False
+        prev2 = previous
+        previous = current
+    return previous[-1] <= 1
+
+
+def _search_rank_as_is(term, word):
+    """0 equal, 1 at the beginning of the term, 2 at the beginning of a
+    whole word inside the term, 3 one typing error (a word of 5 letters
+    or more); None when the word does not match the term."""
+    if term == word:
+        return 0
+    if term.startswith(word):
+        return 1
+    for part in _search_words(term):
+        if part.startswith(word):
+            return 2
+    if len(word) >= 5 and _search_within_one(word, term):
+        return 3
+    return None
+
+
+def _search_word_rank(term, word):
+    """The best rank of one word against one term; a hyphen or a dot in
+    the query stands for a space, so the word as it is is tried first."""
+    best = _search_rank_as_is(term, word)
+    spaced = re.sub(r"[^a-z0-9]+", " ", word).strip()
+    if spaced and spaced != word:
+        alt = _search_rank_as_is(term, spaced)
+        if alt is not None and (best is None or alt < best):
+            best = alt
+    return best
+
+
+def _search_entry_rank(words, terms, whole):
+    """The best (rank, field) of one entry for the query words, or None
+    when any word matches nothing. The whole query as one phrase lifts
+    the rank when it is equal to one of the entry's terms."""
+    worst = None
+    for word in words:
+        word_best = None
+        for field, term in terms:
+            rank = _search_word_rank(term, word)
+            if rank is None:
+                continue
+            if word_best is None or (rank, field) < word_best:
+                word_best = (rank, field)
+        if word_best is None:
+            return None
+        if (
+            worst is None
+            or word_best[0] > worst[0]
+            or (word_best[0] == worst[0] and word_best[1] < worst[1])
+        ):
+            worst = word_best
+    if len(words) > 1:
+        for field, term in terms:
+            rank = _search_rank_as_is(term, whole)
+            if rank is None:
+                continue
+            if worst is None or (rank, field) < worst:
+                worst = (rank, field)
+    return worst
+
+
+def _search_items(served, query):
+    """The entity and product ids the query finds, best first."""
+    words = query.lower().split()
+    if not words:
+        return []
+    whole = " ".join(words)
+    ranked = []
+    # products first, so a product and an entity of one name keep that
+    # order when every key below is equal
+    for kind, items in (("product", served["products"]),
+                        ("entity", served["entities"])):
+        for item in items:
+            terms = _search_terms(item)
+            rank = _search_entry_rank(words, terms, whole)
+            if rank is not None:
+                ranked.append((rank, item, kind))
+
+    def key(triple):
+        (rank, field), item, kind = triple
+        is_product = kind == "product"
+        # a product whose own name or alias is equal to the whole query
+        # comes first; then the entities; then the other products
+        exact = is_product and any(
+            f in (0, 1) and t == whole for f, t in _search_terms(item)
+        )
+        group = 0 if exact else (2 if is_product else 1)
+        order = item.get("order")
+        if isinstance(order, bool) or not isinstance(order, (int, float)):
+            order = None
+        return (rank, group, field,
+                0 if order is None else order, item["name"].lower())
+
+    ranked.sort(key=key)
+    return [item["id"] for _rank, item, _kind in ranked]
+
+
+def test_the_iphone_entry_carries_the_phone_names(env_data):
+    """The phone entry is named "iPhone (iOS)" and carries the names the
+    phone is searched by; the id, the role and the cpe stay."""
+    served = environment.served(env_data)
+    iphone = next(
+        p for p in served["products"] if p["id"] == "iphone"
+    )
+    assert iphone["name"] == "iPhone (iOS)"
+    assert iphone["aliases"] == ["apple ios", "ios", "iphone os"]
+    assert iphone["role"] == "phone"
+    assert iphone["cpe"] == ["apple:iphone_os"]
+    # the new aliases belong to the phone alone in the served data
+    entries = served["entities"] + served["products"]
+    for alias in ("apple ios", "ios", "iphone os"):
+        owners = [
+            item["id"] for item in entries
+            if alias in item.get("aliases", [])
+        ]
+        assert owners == ["iphone"], (alias, owners)
+
+
+def test_ios_finds_the_phone_first(env_data):
+    """The word "ios" gives the phone first, and the Cisco device is
+    still in the list."""
+    ids = _search_items(environment.served(env_data), "ios")
+    assert ids[0] == "iphone"
+    assert "cisco_ios" in ids
+
+
+def test_cisco_ios_finds_the_cisco_device_first(env_data):
+    """The words "cisco ios" give the Cisco device first."""
+    ids = _search_items(environment.served(env_data), "cisco ios")
+    assert ids[0] == "cisco_ios"
+
+
+def test_iphone_finds_the_phone_first(env_data):
+    """The word "iphone" gives the phone first."""
+    ids = _search_items(environment.served(env_data), "iphone")
+    assert ids[0] == "iphone"

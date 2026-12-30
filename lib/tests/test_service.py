@@ -1850,3 +1850,103 @@ def test_lookup_without_the_plugin_tables_keeps_the_old_order(tmp_path):
         ]
     finally:
         conn.close()
+
+
+
+# ------------------------------------------------- the package version
+#
+# Task 126: "2.4.52-1ubuntu4" is the version 2.4.52 in an Ubuntu package.
+# A row that ends inclusively at 2.4.52 cannot say "not affected" for it
+# (whether the package holds the repair cannot be known), and the update
+# advice must still name a version after 2.4.52, never the version the
+# person has. One product with two CVEs: one ends inclusively at 2.4.52,
+# one ends exclusively at 2.4.53.
+
+_PACKAGE_ROWS = [
+    ("apache", "http_server", "CVE-2024-00001", "", "2.4.0", 1, "2.4.52", 1),
+    ("apache", "http_server", "CVE-2024-00002", "", "2.4.0", 1, "2.4.53", 0),
+]
+
+
+def _package_fixture(conn):
+    """The two CVEs and their rows, committed."""
+    add_cve(conn, "CVE-2024-00001", vendor="apache", product="http_server")
+    add_cve(conn, "CVE-2024-00002", vendor="apache", product="http_server")
+    _build_rows(conn, _PACKAGE_ROWS)
+    store.finish_products(conn)
+
+
+def test_lookup_package_version_is_a_maybe_and_the_update_stays_straight(
+    tmp_path
+):
+    conn = store.connect_new(tmp_path / "build.db")
+    try:
+        _package_fixture(conn)
+        systems = operations.lookup_systems([
+            {"ref": "t", "products": ["apache:http_server"],
+             "version": "2.4.52-1ubuntu4"},
+        ])
+        answer = service.lookup(
+            conn, systems, cvss_threshold=6.0, epss_threshold=0.2,
+            cvss_version=3,
+        )
+        sysans = answer["systems"][0]
+        # the CVE that ends inclusively at 2.4.52 is a maybe (reason
+        # update), never a silent "not affected"
+        assert [e["cve"] for e in sysans["maybe"]] == ["CVE-2024-00001"]
+        assert sysans["maybe"][0]["why"] == "update"
+        assert [e["cve"] for e in sysans["affected"]] == ["CVE-2024-00002"]
+        # the update names a version after 2.4.52, never the version the
+        # person has
+        update = sysans["update"]
+        assert update is not None
+        assert update["version"] == "2.4.53"
+        assert versions._compare(update["version"], "2.4.52") == 1
+        assert update["version"] != "2.4.52-1ubuntu4"
+    finally:
+        conn.close()
+
+
+def test_lookup_package_version_through_library(tmp_path):
+    # the same answer through the library's own lookup
+    from cveque_lib import Library, Settings
+
+    db_file = tmp_path / "threat-20261230T000000Z.db"
+    conn = store.connect_new(db_file)
+    try:
+        _package_fixture(conn)
+        store.set_meta_many(conn, {
+            "built_at": "2026-12-30T00:00:00Z", "epss_date": "2026-12-21",
+            "kev_version": "2026.12.18", "cve_count": "2",
+            "schema_version": store.SCHEMA_VERSION, "partial": "false",
+        })
+    finally:
+        conn.close()
+    (tmp_path / "current.txt").write_text(db_file.name, encoding="utf-8")
+    lib = Library(Settings(data_dir=tmp_path, auto_refresh=False))
+    answer = lib.lookup(systems=[
+        {"ref": "t", "products": ["apache:http_server"],
+         "version": "2.4.52-1ubuntu4"},
+    ])
+    sysans = answer["systems"][0]
+    assert [e["cve"] for e in sysans["maybe"]] == ["CVE-2024-00001"]
+    assert sysans["maybe"][0]["why"] == "update"
+    assert [e["cve"] for e in sysans["affected"]] == ["CVE-2024-00002"]
+    assert sysans["update"]["version"] == "2.4.53"
+    assert versions._compare(sysans["update"]["version"], "2.4.52") == 1
+
+
+def test_check_updates_keeps_the_package_version_advice_straight(tmp_path):
+    # the repair rule checked against itself: the advice at a package
+    # version is straight, and never older than the version given
+    from cveque_lib import check_updates
+
+    conn = store.connect_new(tmp_path / "build.db")
+    try:
+        _package_fixture(conn)
+        ok, detail = check_updates.check_one(
+            conn, "apache:http_server", "2.4.52-1ubuntu4", check_own=True
+        )
+        assert ok, detail
+    finally:
+        conn.close()

@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- A package version (`2.4.52-1ubuntu4`, `2.4.52-3.el9`,
+  `2.4.52-1~deb12u1`) is no longer read as newer than the version it
+  packages: a CVE that names `2.4.52` is a "check by hand" (maybe) for it,
+  never "not affected", because the part from the hyphen
+  on is the number of the package and whether the package holds the repair
+  cannot be known. The update advice still names a version after the one
+  the person has.
+- "iOS" finds the iPhone first: the product is named "iPhone (iOS)" and
+  carries the aliases "ios" and "iphone os". People with a Cisco device
+  write "Cisco IOS", and that still finds the Cisco device first.
+
 ## [1.0.0] - 2026-12-29
 
 The first release. The library ranks CVEs by patch priority from public data:

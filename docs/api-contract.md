@@ -153,7 +153,7 @@ Inside P2, the CVEs CISA itself calls automatable with total impact come first (
 in `estimated`), each half by EPSS and id. The order is the same whether or not `facts` was asked for. It changes no priority.
 `results` has every CVE named in `systems` once, with the content `/score` gives.
 `maybe` means the data cannot decide: `platform`, only together with other software; `update`, only a certain update or
-release candidate; `version`, no version was given, the versions cannot be compared, or one version is only the beginning
+release candidate, or the version is that of a package (`2.4.52-1ubuntu4`), which may hold the repair; `version`, no version was given, the versions cannot be compared, or one version is only the beginning
 of the other (a row that names `8.0` against `8.0.2` is a maybe, never a "no"). A version in another numbering is a maybe too: a build
 number such as `11305` cannot be ordered against the version `11.3` it is a build of, so it is never a wrong "no". A year numbering such as
 `2023.1` against an old `0.77` is not in this, and that "no" stays. Show these, never hide them.
