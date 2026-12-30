@@ -11480,8 +11480,8 @@
    "name": "environment",
    "status": 200,
    "headers": {
-    "etag": "\"2618f1b02e0b965ae6bba2bf89ddc573549d4428b711dd76d9db17dcac8b7cc4\"",
-    "content-length": "68324",
+    "etag": "\"608efc1ee24a45ffb2a6a2eabd008d01fefae768cb6cd69f31a1394123d60211\"",
+    "content-length": "71946",
     "content-type": "application/json",
     "vary": "Accept-Encoding",
     "x-content-type-options": "nosniff",
@@ -11698,7 +11698,11 @@
        "cisco_asa",
        "pan_os",
        "sonicos",
-       "cisco_secure_firewall"
+       "cisco_secure_firewall",
+       "juniper_junos",
+       "watchguard_firebox",
+       "sophos_firewall",
+       "checkpoint_gateway"
       ],
       "icon": "M3 5h18v14H3ZM3 9.700h18M3 14.300h18M9 5v4.700M15 5v4.700M6 9.700v4.600M12 9.700v4.600M18 9.700v4.600M9 14.300V19M15 14.300V19",
       "examples": [
@@ -11925,6 +11929,9 @@
        "secrets",
        "keys",
        "encryption"
+      ],
+      "products": [
+       "hashicorp_vault"
       ]
      },
      {
@@ -12133,7 +12140,10 @@
        "rocky_linux",
        "amazon_linux",
        "linux_kernel",
-       "aix"
+       "aix",
+       "centos",
+       "almalinux",
+       "fedora"
       ],
       "tags": [
        "centos",
@@ -12261,7 +12271,10 @@
       ],
       "icon": "M5 5h14v10H5ZM2.500 19h19",
       "products": [
-       "macos"
+       "macos",
+       "mac_os_x",
+       "acrobat",
+       "acrobat_reader"
       ],
       "tags": [
        "personal computer",
@@ -12338,7 +12351,8 @@
       ],
       "products": [
        "rabbitmq",
-       "kafka"
+       "kafka",
+       "activemq"
       ],
       "icon": "M3 8h4v8H3ZM9.500 8h4v8h-4ZM16 12h5M18.500 9.500 21 12l-2.500 2.500"
      },
@@ -13018,7 +13032,8 @@
       ],
       "products": [
        "craft_cms",
-       "experience_manager"
+       "experience_manager",
+       "typo3"
       ],
       "icon": "M4 4h16v16H4ZM4 9h16M9 9v11M4 14.500h5",
       "tags": [
@@ -13107,6 +13122,84 @@
       ]
      },
      {
+      "id": "checkpoint_gateway",
+      "name": "Check Point Gateway",
+      "role": "firewall",
+      "aliases": [
+       "check point security gateway",
+       "check point firewall",
+       "check point quantum",
+       "check point quantum security gateway",
+       "check point gaia"
+      ],
+      "cpe": [
+       "checkpoint:quantum_security_gateway",
+       "checkpoint:security_gateway",
+       "checkpoint:quantum_security_gateway_firmware",
+       "checkpoint:gaia_os",
+       "checkpoint:gaia_embedded"
+      ],
+      "tags": [
+       "checkpoint",
+       "vpn"
+      ]
+     },
+     {
+      "id": "sophos_firewall",
+      "name": "Sophos Firewall",
+      "role": "firewall",
+      "aliases": [
+       "sophos xg",
+       "sophos xg firewall",
+       "sfos"
+      ],
+      "cpe": [
+       "sophos:sfos",
+       "sophos:firewall_firmware",
+       "sophos:xg_firewall_firmware",
+       "sophos:firewall"
+      ],
+      "tags": [
+       "sophos"
+      ]
+     },
+     {
+      "id": "watchguard_firebox",
+      "name": "WatchGuard Firebox",
+      "role": "firewall",
+      "aliases": [
+       "firebox",
+       "fireware",
+       "fireware os",
+       "watchguard fireware"
+      ],
+      "cpe": [
+       "watchguard:fireware"
+      ],
+      "tags": [
+       "watchguard",
+       "vpn"
+      ]
+     },
+     {
+      "id": "juniper_junos",
+      "name": "Juniper Junos OS",
+      "role": "firewall",
+      "aliases": [
+       "junos os",
+       "junos",
+       "juniper junos"
+      ],
+      "cpe": [
+       "juniper:junos"
+      ],
+      "tags": [
+       "juniper",
+       "router",
+       "switch"
+      ]
+     },
+     {
       "id": "cloudflare",
       "name": "Cloudflare",
       "role": "waf",
@@ -13179,7 +13272,9 @@
       "name": "Apache HTTP",
       "role": "webserver",
       "aliases": [
-       "httpd"
+       "httpd",
+       "apache web server",
+       "apache2"
       ],
       "image": [
        "httpd",
@@ -13202,6 +13297,9 @@
       "id": "wordpress",
       "name": "WordPress",
       "role": "webapp",
+      "aliases": [
+       "wordpress core"
+      ],
       "goes_with": [
        "php",
        "mysql"
@@ -13218,6 +13316,9 @@
       "id": "drupal",
       "name": "Drupal",
       "role": "webapp",
+      "aliases": [
+       "drupal core"
+      ],
       "goes_with": [
        "php",
        "mysql"
@@ -13298,6 +13399,10 @@
       "id": "log4j",
       "name": "Log4j",
       "role": "library",
+      "aliases": [
+       "log4j2",
+       "apache log4j2"
+      ],
       "cpe": [
        "apache:log4j"
       ],
@@ -13377,6 +13482,56 @@
       "id": "alpine",
       "name": "Alpine",
       "role": "linux"
+     },
+     {
+      "id": "typo3",
+      "name": "TYPO3",
+      "role": "cms",
+      "aliases": [
+       "typo3 cms"
+      ],
+      "cpe": [
+       "typo3:typo3"
+      ],
+      "tags": [
+       "content management"
+      ]
+     },
+     {
+      "id": "fedora",
+      "name": "Fedora Linux",
+      "role": "linux",
+      "aliases": [
+       "fedora"
+      ],
+      "cpe": [
+       "fedoraproject:fedora"
+      ],
+      "tags": [
+       "linux"
+      ]
+     },
+     {
+      "id": "almalinux",
+      "name": "AlmaLinux",
+      "role": "linux",
+      "aliases": [
+       "alma linux",
+       "almalinux os"
+      ],
+      "tags": [
+       "linux",
+       "red-hat"
+      ]
+     },
+     {
+      "id": "centos",
+      "name": "CentOS",
+      "role": "linux",
+      "tags": [
+       "linux",
+       "red-hat"
+      ]
      },
      {
       "id": "docker",
@@ -13463,6 +13618,10 @@
       "id": "mysql",
       "name": "MySQL",
       "role": "database",
+      "aliases": [
+       "mysql server",
+       "mysql community server"
+      ],
       "image": [
        "mysql"
       ],
@@ -13539,6 +13698,25 @@
       ],
       "repos": [
        "apache/kafka"
+      ]
+     },
+     {
+      "id": "activemq",
+      "name": "Apache ActiveMQ",
+      "role": "queue",
+      "aliases": [
+       "activemq",
+       "activemq classic",
+       "apache activemq classic"
+      ],
+      "cpe": [
+       "apache:activemq",
+       "apache:activemq_broker",
+       "apache:activemq_all"
+      ],
+      "tags": [
+       "message broker",
+       "jms"
       ]
      },
      {
@@ -13624,11 +13802,19 @@
       "id": "jira",
       "name": "Jira",
       "role": "wiki",
+      "aliases": [
+       "jira software",
+       "jira server",
+       "jira data center",
+       "jira server and data center"
+      ],
       "cpe": [
        "atlassian:jira",
        "atlassian:jira_server",
        "atlassian:jira_data_center",
-       "atlassian:jira_software_data_center"
+       "atlassian:jira_software_data_center",
+       "atlassian:jira_server_and_data_center",
+       "atlassian:jira_core_data_center"
       ]
      },
      {
@@ -13650,7 +13836,12 @@
      {
       "id": "kong",
       "name": "Kong Gateway",
-      "role": "gateway"
+      "role": "gateway",
+      "cpe": [
+       "kong_inc.:kong_gateway_enterprise",
+       "konghq:kong_gateway",
+       "kong:kong_enterprise_gateway"
+      ]
      },
      {
       "id": "haproxy",
@@ -13712,12 +13903,32 @@
      {
       "id": "teleport",
       "name": "Teleport",
-      "role": "bastion"
+      "role": "bastion",
+      "cpe": [
+       "goteleport:teleport"
+      ]
      },
      {
       "id": "boundary",
       "name": "HashiCorp Boundary",
-      "role": "bastion"
+      "role": "bastion",
+      "aliases": [
+       "boundary"
+      ],
+      "cpe": [
+       "hashicorp:boundary"
+      ]
+     },
+     {
+      "id": "hashicorp_vault",
+      "name": "HashiCorp Vault",
+      "role": "vault",
+      "cpe": [
+       "hashicorp:vault"
+      ],
+      "tags": [
+       "secrets"
+      ]
      },
      {
       "id": "crowdstrike",
@@ -14606,6 +14817,9 @@
       "id": "cisco_ios_xe",
       "name": "Cisco IOS XE",
       "role": "network",
+      "aliases": [
+       "cisco ios xe software"
+      ],
       "cpe": [
        "cisco:ios_xe"
       ],
@@ -14774,7 +14988,14 @@
       "cpe": [
        "sap:netweaver",
        "sap:netweaver_application_server_abap",
-       "sap:netweaver_application_server_java"
+       "sap:netweaver_application_server_java",
+       "sap:netweaver_enterprise_portal",
+       "sap:netweaver_process_integration",
+       "sap:netweaver_abap",
+       "sap:netweaver_as_abap",
+       "sap:netweaver_as_internet_graphics_server",
+       "sap:netweaver_knowledge_management",
+       "sap:netweaver_application_server_for_java"
       ],
       "tags": [
        "sap",
@@ -14939,7 +15160,8 @@
       "name": "Chromium",
       "role": "browser",
       "cpe": [
-       "chromium:chromium"
+       "chromium:chromium",
+       "google:chrome"
       ],
       "repos": [
        "chromium/chromium"
@@ -15192,6 +15414,12 @@
       "id": "sonicwall_sma",
       "name": "SonicWall SMA",
       "role": "vpn",
+      "aliases": [
+       "sma100",
+       "sma 100",
+       "sonicwall sma100",
+       "sma1000"
+      ],
       "cpe": [
        "sonicwall:sma_210_firmware",
        "sonicwall:sma_410_firmware",
@@ -15262,6 +15490,9 @@
       "id": "macos",
       "name": "macOS",
       "role": "laptop",
+      "aliases": [
+       "apple macos"
+      ],
       "cpe": [
        "apple:macos"
       ],
@@ -15274,6 +15505,63 @@
         "cpe": "apple:mac_os_x",
         "reason": "the old name up to 10.15; its entries without an end would match every new version"
        }
+      ]
+     },
+     {
+      "id": "acrobat_reader",
+      "name": "Adobe Acrobat Reader",
+      "role": "laptop",
+      "aliases": [
+       "adobe reader",
+       "acrobat reader",
+       "acrobat reader dc",
+       "adobe acrobat reader dc"
+      ],
+      "cpe": [
+       "adobe:acrobat_reader_dc",
+       "adobe:acrobat_reader",
+       "adobe:reader"
+      ],
+      "tags": [
+       "adobe",
+       "pdf"
+      ]
+     },
+     {
+      "id": "acrobat",
+      "name": "Adobe Acrobat",
+      "role": "laptop",
+      "aliases": [
+       "acrobat",
+       "acrobat dc",
+       "acrobat pro",
+       "adobe acrobat pro",
+       "adobe acrobat dc"
+      ],
+      "cpe": [
+       "adobe:acrobat_dc",
+       "adobe:acrobat"
+      ],
+      "tags": [
+       "adobe",
+       "pdf"
+      ]
+     },
+     {
+      "id": "mac_os_x",
+      "name": "Mac OS X (up to 10.15)",
+      "role": "laptop",
+      "aliases": [
+       "os x",
+       "mac os x",
+       "apple os x"
+      ],
+      "cpe": [
+       "apple:mac_os_x"
+      ],
+      "tags": [
+       "apple",
+       "operating system"
       ]
      },
      {
@@ -15298,6 +15586,9 @@
       "id": "android",
       "name": "Android",
       "role": "phone",
+      "aliases": [
+       "android os"
+      ],
       "cpe": [
        "google:android"
       ],
@@ -15311,6 +15602,9 @@
       "id": "cisco_ios",
       "name": "Cisco IOS",
       "role": "network",
+      "aliases": [
+       "cisco ios software"
+      ],
       "cpe": [
        "cisco:ios"
       ],
@@ -15761,6 +16055,9 @@
       "id": "unifi_os",
       "name": "UniFi OS",
       "role": "network",
+      "aliases": [
+       "ubiquiti unifi os"
+      ],
       "cpe": [
        "ui:unifi_os_server"
       ],
@@ -17270,8 +17567,8 @@
    "name": "environment_head",
    "status": 200,
    "headers": {
-    "etag": "\"2618f1b02e0b965ae6bba2bf89ddc573549d4428b711dd76d9db17dcac8b7cc4\"",
-    "content-length": "68324",
+    "etag": "\"608efc1ee24a45ffb2a6a2eabd008d01fefae768cb6cd69f31a1394123d60211\"",
+    "content-length": "71946",
     "content-type": "application/json",
     "vary": "Accept-Encoding",
     "x-content-type-options": "nosniff",
@@ -17288,7 +17585,7 @@
    "name": "environment_304",
    "status": 304,
    "headers": {
-    "etag": "\"2618f1b02e0b965ae6bba2bf89ddc573549d4428b711dd76d9db17dcac8b7cc4\"",
+    "etag": "\"608efc1ee24a45ffb2a6a2eabd008d01fefae768cb6cd69f31a1394123d60211\"",
     "x-content-type-options": "nosniff",
     "referrer-policy": "no-referrer",
     "x-frame-options": "DENY",
@@ -17303,8 +17600,8 @@
    "name": "environment_bad_etag",
    "status": 200,
    "headers": {
-    "etag": "\"2618f1b02e0b965ae6bba2bf89ddc573549d4428b711dd76d9db17dcac8b7cc4\"",
-    "content-length": "68324",
+    "etag": "\"608efc1ee24a45ffb2a6a2eabd008d01fefae768cb6cd69f31a1394123d60211\"",
+    "content-length": "71946",
     "content-type": "application/json",
     "vary": "Accept-Encoding",
     "x-content-type-options": "nosniff",
@@ -17521,7 +17818,11 @@
        "cisco_asa",
        "pan_os",
        "sonicos",
-       "cisco_secure_firewall"
+       "cisco_secure_firewall",
+       "juniper_junos",
+       "watchguard_firebox",
+       "sophos_firewall",
+       "checkpoint_gateway"
       ],
       "icon": "M3 5h18v14H3ZM3 9.700h18M3 14.300h18M9 5v4.700M15 5v4.700M6 9.700v4.600M12 9.700v4.600M18 9.700v4.600M9 14.300V19M15 14.300V19",
       "examples": [
@@ -17748,6 +18049,9 @@
        "secrets",
        "keys",
        "encryption"
+      ],
+      "products": [
+       "hashicorp_vault"
       ]
      },
      {
@@ -17956,7 +18260,10 @@
        "rocky_linux",
        "amazon_linux",
        "linux_kernel",
-       "aix"
+       "aix",
+       "centos",
+       "almalinux",
+       "fedora"
       ],
       "tags": [
        "centos",
@@ -18084,7 +18391,10 @@
       ],
       "icon": "M5 5h14v10H5ZM2.500 19h19",
       "products": [
-       "macos"
+       "macos",
+       "mac_os_x",
+       "acrobat",
+       "acrobat_reader"
       ],
       "tags": [
        "personal computer",
@@ -18161,7 +18471,8 @@
       ],
       "products": [
        "rabbitmq",
-       "kafka"
+       "kafka",
+       "activemq"
       ],
       "icon": "M3 8h4v8H3ZM9.500 8h4v8h-4ZM16 12h5M18.500 9.500 21 12l-2.500 2.500"
      },
@@ -18841,7 +19152,8 @@
       ],
       "products": [
        "craft_cms",
-       "experience_manager"
+       "experience_manager",
+       "typo3"
       ],
       "icon": "M4 4h16v16H4ZM4 9h16M9 9v11M4 14.500h5",
       "tags": [
@@ -18930,6 +19242,84 @@
       ]
      },
      {
+      "id": "checkpoint_gateway",
+      "name": "Check Point Gateway",
+      "role": "firewall",
+      "aliases": [
+       "check point security gateway",
+       "check point firewall",
+       "check point quantum",
+       "check point quantum security gateway",
+       "check point gaia"
+      ],
+      "cpe": [
+       "checkpoint:quantum_security_gateway",
+       "checkpoint:security_gateway",
+       "checkpoint:quantum_security_gateway_firmware",
+       "checkpoint:gaia_os",
+       "checkpoint:gaia_embedded"
+      ],
+      "tags": [
+       "checkpoint",
+       "vpn"
+      ]
+     },
+     {
+      "id": "sophos_firewall",
+      "name": "Sophos Firewall",
+      "role": "firewall",
+      "aliases": [
+       "sophos xg",
+       "sophos xg firewall",
+       "sfos"
+      ],
+      "cpe": [
+       "sophos:sfos",
+       "sophos:firewall_firmware",
+       "sophos:xg_firewall_firmware",
+       "sophos:firewall"
+      ],
+      "tags": [
+       "sophos"
+      ]
+     },
+     {
+      "id": "watchguard_firebox",
+      "name": "WatchGuard Firebox",
+      "role": "firewall",
+      "aliases": [
+       "firebox",
+       "fireware",
+       "fireware os",
+       "watchguard fireware"
+      ],
+      "cpe": [
+       "watchguard:fireware"
+      ],
+      "tags": [
+       "watchguard",
+       "vpn"
+      ]
+     },
+     {
+      "id": "juniper_junos",
+      "name": "Juniper Junos OS",
+      "role": "firewall",
+      "aliases": [
+       "junos os",
+       "junos",
+       "juniper junos"
+      ],
+      "cpe": [
+       "juniper:junos"
+      ],
+      "tags": [
+       "juniper",
+       "router",
+       "switch"
+      ]
+     },
+     {
       "id": "cloudflare",
       "name": "Cloudflare",
       "role": "waf",
@@ -19002,7 +19392,9 @@
       "name": "Apache HTTP",
       "role": "webserver",
       "aliases": [
-       "httpd"
+       "httpd",
+       "apache web server",
+       "apache2"
       ],
       "image": [
        "httpd",
@@ -19025,6 +19417,9 @@
       "id": "wordpress",
       "name": "WordPress",
       "role": "webapp",
+      "aliases": [
+       "wordpress core"
+      ],
       "goes_with": [
        "php",
        "mysql"
@@ -19041,6 +19436,9 @@
       "id": "drupal",
       "name": "Drupal",
       "role": "webapp",
+      "aliases": [
+       "drupal core"
+      ],
       "goes_with": [
        "php",
        "mysql"
@@ -19121,6 +19519,10 @@
       "id": "log4j",
       "name": "Log4j",
       "role": "library",
+      "aliases": [
+       "log4j2",
+       "apache log4j2"
+      ],
       "cpe": [
        "apache:log4j"
       ],
@@ -19200,6 +19602,56 @@
       "id": "alpine",
       "name": "Alpine",
       "role": "linux"
+     },
+     {
+      "id": "typo3",
+      "name": "TYPO3",
+      "role": "cms",
+      "aliases": [
+       "typo3 cms"
+      ],
+      "cpe": [
+       "typo3:typo3"
+      ],
+      "tags": [
+       "content management"
+      ]
+     },
+     {
+      "id": "fedora",
+      "name": "Fedora Linux",
+      "role": "linux",
+      "aliases": [
+       "fedora"
+      ],
+      "cpe": [
+       "fedoraproject:fedora"
+      ],
+      "tags": [
+       "linux"
+      ]
+     },
+     {
+      "id": "almalinux",
+      "name": "AlmaLinux",
+      "role": "linux",
+      "aliases": [
+       "alma linux",
+       "almalinux os"
+      ],
+      "tags": [
+       "linux",
+       "red-hat"
+      ]
+     },
+     {
+      "id": "centos",
+      "name": "CentOS",
+      "role": "linux",
+      "tags": [
+       "linux",
+       "red-hat"
+      ]
      },
      {
       "id": "docker",
@@ -19286,6 +19738,10 @@
       "id": "mysql",
       "name": "MySQL",
       "role": "database",
+      "aliases": [
+       "mysql server",
+       "mysql community server"
+      ],
       "image": [
        "mysql"
       ],
@@ -19362,6 +19818,25 @@
       ],
       "repos": [
        "apache/kafka"
+      ]
+     },
+     {
+      "id": "activemq",
+      "name": "Apache ActiveMQ",
+      "role": "queue",
+      "aliases": [
+       "activemq",
+       "activemq classic",
+       "apache activemq classic"
+      ],
+      "cpe": [
+       "apache:activemq",
+       "apache:activemq_broker",
+       "apache:activemq_all"
+      ],
+      "tags": [
+       "message broker",
+       "jms"
       ]
      },
      {
@@ -19447,11 +19922,19 @@
       "id": "jira",
       "name": "Jira",
       "role": "wiki",
+      "aliases": [
+       "jira software",
+       "jira server",
+       "jira data center",
+       "jira server and data center"
+      ],
       "cpe": [
        "atlassian:jira",
        "atlassian:jira_server",
        "atlassian:jira_data_center",
-       "atlassian:jira_software_data_center"
+       "atlassian:jira_software_data_center",
+       "atlassian:jira_server_and_data_center",
+       "atlassian:jira_core_data_center"
       ]
      },
      {
@@ -19473,7 +19956,12 @@
      {
       "id": "kong",
       "name": "Kong Gateway",
-      "role": "gateway"
+      "role": "gateway",
+      "cpe": [
+       "kong_inc.:kong_gateway_enterprise",
+       "konghq:kong_gateway",
+       "kong:kong_enterprise_gateway"
+      ]
      },
      {
       "id": "haproxy",
@@ -19535,12 +20023,32 @@
      {
       "id": "teleport",
       "name": "Teleport",
-      "role": "bastion"
+      "role": "bastion",
+      "cpe": [
+       "goteleport:teleport"
+      ]
      },
      {
       "id": "boundary",
       "name": "HashiCorp Boundary",
-      "role": "bastion"
+      "role": "bastion",
+      "aliases": [
+       "boundary"
+      ],
+      "cpe": [
+       "hashicorp:boundary"
+      ]
+     },
+     {
+      "id": "hashicorp_vault",
+      "name": "HashiCorp Vault",
+      "role": "vault",
+      "cpe": [
+       "hashicorp:vault"
+      ],
+      "tags": [
+       "secrets"
+      ]
      },
      {
       "id": "crowdstrike",
@@ -20429,6 +20937,9 @@
       "id": "cisco_ios_xe",
       "name": "Cisco IOS XE",
       "role": "network",
+      "aliases": [
+       "cisco ios xe software"
+      ],
       "cpe": [
        "cisco:ios_xe"
       ],
@@ -20597,7 +21108,14 @@
       "cpe": [
        "sap:netweaver",
        "sap:netweaver_application_server_abap",
-       "sap:netweaver_application_server_java"
+       "sap:netweaver_application_server_java",
+       "sap:netweaver_enterprise_portal",
+       "sap:netweaver_process_integration",
+       "sap:netweaver_abap",
+       "sap:netweaver_as_abap",
+       "sap:netweaver_as_internet_graphics_server",
+       "sap:netweaver_knowledge_management",
+       "sap:netweaver_application_server_for_java"
       ],
       "tags": [
        "sap",
@@ -20762,7 +21280,8 @@
       "name": "Chromium",
       "role": "browser",
       "cpe": [
-       "chromium:chromium"
+       "chromium:chromium",
+       "google:chrome"
       ],
       "repos": [
        "chromium/chromium"
@@ -21015,6 +21534,12 @@
       "id": "sonicwall_sma",
       "name": "SonicWall SMA",
       "role": "vpn",
+      "aliases": [
+       "sma100",
+       "sma 100",
+       "sonicwall sma100",
+       "sma1000"
+      ],
       "cpe": [
        "sonicwall:sma_210_firmware",
        "sonicwall:sma_410_firmware",
@@ -21085,6 +21610,9 @@
       "id": "macos",
       "name": "macOS",
       "role": "laptop",
+      "aliases": [
+       "apple macos"
+      ],
       "cpe": [
        "apple:macos"
       ],
@@ -21097,6 +21625,63 @@
         "cpe": "apple:mac_os_x",
         "reason": "the old name up to 10.15; its entries without an end would match every new version"
        }
+      ]
+     },
+     {
+      "id": "acrobat_reader",
+      "name": "Adobe Acrobat Reader",
+      "role": "laptop",
+      "aliases": [
+       "adobe reader",
+       "acrobat reader",
+       "acrobat reader dc",
+       "adobe acrobat reader dc"
+      ],
+      "cpe": [
+       "adobe:acrobat_reader_dc",
+       "adobe:acrobat_reader",
+       "adobe:reader"
+      ],
+      "tags": [
+       "adobe",
+       "pdf"
+      ]
+     },
+     {
+      "id": "acrobat",
+      "name": "Adobe Acrobat",
+      "role": "laptop",
+      "aliases": [
+       "acrobat",
+       "acrobat dc",
+       "acrobat pro",
+       "adobe acrobat pro",
+       "adobe acrobat dc"
+      ],
+      "cpe": [
+       "adobe:acrobat_dc",
+       "adobe:acrobat"
+      ],
+      "tags": [
+       "adobe",
+       "pdf"
+      ]
+     },
+     {
+      "id": "mac_os_x",
+      "name": "Mac OS X (up to 10.15)",
+      "role": "laptop",
+      "aliases": [
+       "os x",
+       "mac os x",
+       "apple os x"
+      ],
+      "cpe": [
+       "apple:mac_os_x"
+      ],
+      "tags": [
+       "apple",
+       "operating system"
       ]
      },
      {
@@ -21121,6 +21706,9 @@
       "id": "android",
       "name": "Android",
       "role": "phone",
+      "aliases": [
+       "android os"
+      ],
       "cpe": [
        "google:android"
       ],
@@ -21134,6 +21722,9 @@
       "id": "cisco_ios",
       "name": "Cisco IOS",
       "role": "network",
+      "aliases": [
+       "cisco ios software"
+      ],
       "cpe": [
        "cisco:ios"
       ],
@@ -21584,6 +22175,9 @@
       "id": "unifi_os",
       "name": "UniFi OS",
       "role": "network",
+      "aliases": [
+       "ubiquiti unifi os"
+      ],
       "cpe": [
        "ui:unifi_os_server"
       ],

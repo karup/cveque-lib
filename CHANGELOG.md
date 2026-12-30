@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Names whose words differ now lead to their product too: "Adobe Reader",
+  "Ruby on Rails", "Junos OS", "Drupal core", "HashiCorp Vault", "Fedora
+  Linux", "WatchGuard Firebox", "Sophos Firewall", Arista EOS, Plesk,
+  Valkey and about 60 more. `joined.json` holds the names, and the
+  environment data has thirteen more products of its own. Kong Gateway,
+  Teleport and HashiCorp Boundary can be looked up now.
+- "Microsoft Project" finds Microsoft Project; "project" was read as a part
+  of the maker's name, so the biggest products of Microsoft came first.
 - A release filed two ways is one product in the lookup: NVD names some
   records with the release product itself (`windows_server_2012_r2`) and
   others with the general product and the release as its exact version
@@ -28,6 +36,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - "iOS" finds the iPhone first: the product is named "iPhone (iOS)" and
   carries the aliases "ios" and "iphone os". People with a Cisco device
   write "Cisco IOS", and that still finds the Cisco device first.
+- One product under two spellings is now one product. The records file the
+  same product under names that differ only in signs, in the maker's own
+  name, or in filler words (`cisco:ios` and `cisco:cisco_ios`,
+  `trend_micro:trend_micro_antivirus` and `trendmicro:antivirus`), and a
+  person who picks one name missed the CVEs of the other. At every refresh
+  a rule now works out the groups of such names and keeps them in the
+  snapshot, so a lookup of either name reads the CVEs of both, a search
+  shows one hit, and the overview and the export name the group. The
+  hand-written groups still decide: a name the file puts in two groups is
+  never joined by the rule, a "see" name never enters a rule group, and a
+  pair the file lists under "apart" is never put in one group. Every group
+  id stands once and every name stands in at most one "same" group.
 
 ## [1.0.0] - 2026-12-29
 

@@ -497,7 +497,9 @@ def _check_joined(joined, problems):
     """joined.json: version 1 and a list of groups; every group has an id
     and exactly one of `same` or `see`; the names are exact vendor:product
     ids; an id is used once; a product stands in at most one `same` group;
-    a `see` never points at itself or at another `see` id (no chains)."""
+    a `see` never points at itself or at another `see` id (no chains). The
+    optional `apart` is a list of pairs: names the spelling rule must never
+    put in one group, every pair of two different well-formed ids."""
     joined = _dict_of(joined)
     if not joined:
         return
@@ -509,6 +511,7 @@ def _check_joined(joined, problems):
     if not isinstance(groups, list):
         problems.append("joined.json: joined must be a list")
         return
+    _check_joined_apart(joined.get("apart"), problems)
     seen_ids = set()
     in_same = set()
     # every `see` id first, so a target that is another see id is caught no
@@ -578,6 +581,33 @@ def _check_joined_see(group, gid, label, see_ids, problems):
             problems.append(f"{label}: the see target is the id {gid}")
         elif name in see_ids:
             problems.append(f"{label}: the see target {name} chains")
+
+
+def _check_joined_apart(apart, problems):
+    """joined.json `apart`: the pairs of names the spelling rule must
+    never put in one group. Every entry a pair of two different
+    well-formed vendor:product ids; the field is optional and the shipped
+    file ships it as an empty list."""
+    if apart is None:
+        return
+    if not isinstance(apart, list):
+        problems.append("joined.json: apart must be a list")
+        return
+    for index, pair in enumerate(apart):
+        label = f"joined apart {index}"
+        if not isinstance(pair, list) or len(pair) != 2:
+            problems.append(f"{label}: must be a pair of two names")
+            continue
+        first, second = pair
+        well_formed = True
+        for name in (first, second):
+            if not _joined_id(name):
+                problems.append(
+                    f"{label}: {name!r} is not one vendor:product name"
+                )
+                well_formed = False
+        if well_formed and first == second:
+            problems.append(f"{label}: the two names must differ")
 
 
 def _check_entities(entities, products, weakness_groups, problems):
@@ -1344,7 +1374,40 @@ def version_forms(data):
     return out
 
 
-def joined_maps(data):
+def _spell_names(spelling, groups):
+    """The (name, group id) pairs of a spelling table that add something to
+    the file's `groups`: both texts, neither empty. `spelling` is {name:
+    group id} as `store.load_spelling` gives it, or anything else.
+
+    The file decides. A snapshot may be older than the file, so a name the
+    file has in a `same` group by now, and a `see` id, are left out here,
+    and a group whose id the file has in a `same` group goes to that group:
+    no name ever stands in two groups."""
+    if not spelling:
+        return ()
+    same_of = {}
+    see_ids = set()
+    for group in groups:
+        group = _dict_of(group)
+        if isinstance(group.get("same"), list):
+            for name in [group.get("id"), *group["same"]]:
+                same_of[name] = group.get("id")
+        else:
+            see_ids.add(group.get("id"))
+    found = []
+    for name, gid in spelling.items():
+        if not (
+            isinstance(name, str) and name
+            and isinstance(gid, str) and gid
+        ):
+            continue
+        if name in same_of or name in see_ids or gid in see_ids:
+            continue
+        found.append((name, same_of.get(gid, gid)))
+    return found
+
+
+def joined_maps(data, spelling=None):
     """The joined groups as the maps the lookup and the search use:
 
     - ``same_of``: {product id: its group id} for every name of a ``same``
@@ -1354,7 +1417,15 @@ def joined_maps(data):
     - ``names``: every id named anywhere in the file, so an asked id the
       group knows is never an ``unknown_product`` even without a snapshot.
 
-    Only well-formed groups count; ``check`` has already refused the rest."""
+    Only well-formed groups count; ``check`` has already refused the rest.
+
+    ``spelling`` is the snapshot's spelling table as {name: group id}
+    (``store.load_spelling``), or None: the groups the spelling rule makes
+    are added to the file's ones - a name of a group the file knows joins
+    that group, a new group joins its names - and the file's ``see``
+    groups are untouched. The table is read once per snapshot and kept by
+    the caller, not read at every request.
+    """
     groups = _list_of(_dict_of((data or {}).get("joined")).get("joined"))
     same_of = {}
     members = {}
@@ -1380,12 +1451,55 @@ def joined_maps(data):
             see_of[gid] = targets
             for name in targets:
                 names.add(name)
+    for name, gid in _spell_names(spelling, groups):
+        all_names = members.setdefault(gid, [gid])
+        if name not in all_names:
+            all_names.append(name)
+        same_of[name] = gid
+        names.add(name)
+        names.add(gid)
     return {
         "same_of": same_of,
         "members": members,
         "see_of": see_of,
         "names": names,
     }
+
+
+def merged_groups(data, spelling=None):
+    """The joined groups as one list, the file's and the snapshot's
+    spelling rule's merged: every ``same`` group of the file in the file's
+    order, with the names the rule added at the end of its ``same`` list;
+    every ``see`` group as it is; then the new groups the rule made, by
+    id. ``spelling`` is the snapshot's spelling table as {name: group id}
+    (``store.load_spelling``) or None. The export writes this list, each
+    group with its ``cves``; the lookup and the search read the same
+    groups through ``joined_maps``. Every id stands once and every name
+    stands in at most one ``same`` group, so a reader that refuses a file
+    with either twice takes this one."""
+    file_groups = _list_of(_dict_of((data or {}).get("joined")).get("joined"))
+    by_gid = {}
+    for name, gid in _spell_names(spelling, file_groups):
+        by_gid.setdefault(gid, []).append(name)
+    out = []
+    file_gids = set()
+    for group in file_groups:
+        group = _dict_of(group)
+        gid = group.get("id")
+        file_gids.add(gid)
+        if isinstance(group.get("same"), list):
+            same = list(group["same"])
+            known = {gid, *same}
+            added = sorted(
+                name for name in by_gid.get(gid, ()) if name not in known
+            )
+            out.append({"id": gid, "same": same + added})
+        else:
+            out.append({"id": gid, "see": list(group.get("see") or [])})
+    for gid in sorted(set(by_gid) - file_gids):
+        names = sorted(set(by_gid[gid]))
+        out.append({"id": gid, "same": [n for n in names if n != gid]})
+    return out
 
 
 # --------------------------------------------------------------- the version

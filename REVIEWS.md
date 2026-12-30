@@ -3,6 +3,20 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: one product under several names, 2026-12-30
+
+Found by typing 777 names of CISA's list and 281 products of endoflife.date into the search. 1,102 library and 447 API tests.
+
+| Seat | Severity | Finding | Result |
+|---|---|---|---|
+| Product | High | The records hold one product under two spellings, and a person who takes one misses the CVEs of the other | Fixed: a rule joins about 5,000 groups at every refresh. 190 random groups read one by one, each is one product |
+| Product | High | Names with other words led to a side product: "Adobe Reader" missed 1,832 CVEs, "Ruby on Rails" 148, "HashiCorp Vault" 85 | Fixed by hand: 77 more groups, 13 more products of our own |
+| Product | Medium | "Microsoft Project" showed Windows Server 2019 | Fixed in the search |
+| Code | High | A snapshot older than the data file could put a name in two groups, and the page refuses such a file | Fixed: the file decides, tested |
+| Code | Medium | "8+ Gen 2" and "8 Gen 2", 1.1 and 11, C, C# and C++ must stay apart | Kept apart, tested; `apart` in `joined.json` for any later mistake of the rule |
+| Code | Low | The environment file grows from 27 to about 110 KB packed | Accepted |
+| Security | None | Fixed patterns over names of the records, no new input from users, no new source | Checked |
+
 ## Unreleased: a release filed as a version, 2026-12-30
 
 Found while trying a repair with the real data. Measured on a copy of a full snapshot; 1,062 library and 447 API tests.

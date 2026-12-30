@@ -1073,24 +1073,24 @@ def _write_products(conn, tmp_dir, files, log):
 
 # ---------------------------------------------------------------- the answers
 
-def _joined_export(conn, env_data):
+def _joined_export(conn, env_data, spelling):
     """The joined groups, each with `cves`: the number of different CVEs of
-    the whole group (a CVE under two names is one CVE). A page without a
-    server reads this to merge the `same` groups in a search and to widen
-    the products in a lookup, the way the library does."""
-    joined = environment_module._dict_of(env_data.get("joined"))
-    groups = environment_module._list_of(joined.get("joined"))
+    the whole group (a CVE under two names is one CVE). The file's groups
+    and the snapshot's spelling rule's groups, merged by
+    `environment.merged_groups`, so the file holds the groups the API
+    merges in a lookup and a search; every id stands once and every name
+    stands in at most one `same` group. A page without a server reads this
+    to merge the `same` groups in a search and to widen the products in a
+    lookup, the way the library does."""
     out = []
-    for group in groups:
-        group = environment_module._dict_of(group)
-        gid = group.get("id")
-        entry = {"id": gid}
-        if isinstance(group.get("same"), list):
+    for group in environment_module.merged_groups(env_data, spelling):
+        entry = {"id": group["id"]}
+        if "same" in group:
             entry["same"] = group["same"]
-            names = [gid] + list(group["same"])
+            names = [group["id"]] + group["same"]
         else:
-            entry["see"] = list(group.get("see") or [])
-            names = [gid] + entry["see"]
+            entry["see"] = group["see"]
+            names = [group["id"]] + group["see"]
         entry["cves"] = store.distinct_cves_for_products(conn, names)
         out.append(entry)
     return {"version": 1, "joined": out}
@@ -1100,7 +1100,9 @@ def _write_operation_files(conn, tmp_dir, files, plugins, log):
     """The answers of the three operations, unchanged: the overviews of
     the three periods (stored, or computed once for a snapshot without
     them or with answers from before the product field), the environment
-    and the sources."""
+    and the sources. The spelling table is read once here, for the
+    overview and for the environment file alike."""
+    spelling = store.load_spelling(conn)
     for period in overview_module.PERIODS:
         answer = store.load_overview(conn, period)
         if not overview_module.usable_stored(answer):
@@ -1108,7 +1110,9 @@ def _write_operation_files(conn, tmp_dir, files, plugins, log):
             places, does = overview_module.from_environment(env_data)
             answer = overview_module.compute_period(
                 conn, period, places=places, does=does, plugins=plugins,
-                same_of=environment_module.joined_maps(env_data)["same_of"],
+                same_of=environment_module.joined_maps(env_data, spelling)[
+                    "same_of"
+                ],
             )
         writer = _Writer(tmp_dir, f"overview-{period}", ".json", hashed=True)
         writer.write(_json_dumps(answer))
@@ -1121,7 +1125,7 @@ def _write_operation_files(conn, tmp_dir, files, plugins, log):
     # without a server can merge the `same` groups in a search and widen the
     # products in a lookup the same way the library does; GET /environment
     # itself is unchanged (the joined keys are not in SERVED_KEYS)
-    env_body["joined"] = _joined_export(conn, env_data)
+    env_body["joined"] = _joined_export(conn, env_data, spelling)
     writer = _Writer(tmp_dir, "environment", ".json")
     writer.write(_json_dumps(env_body))
     name, size, digest = writer.close()

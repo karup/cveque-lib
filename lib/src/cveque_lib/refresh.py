@@ -19,6 +19,7 @@ from pathlib import Path
 
 from . import environment as environment_module
 from . import overview as overview_module
+from . import spelling as spelling_module
 from . import sources, store
 from .plugins import loader as plugins_loader
 from .plugins import runner as plugins_runner
@@ -514,6 +515,22 @@ def refresh(data_dir, *, years=None, session=None, log=None) -> dict:
             # counted for the API.
             store.add_release_rows(conn)
             store.finish_products(conn)
+            # One product under two spellings: the groups the spelling
+            # rule makes from the products and the joined.json file are
+            # worked out here and kept in the snapshot's spelling table,
+            # so the lookup, the search, the overview and the export merge
+            # them with the file's groups. Rebuilt every time, on the full
+            # and on the fast path; a snapshot without the table answers
+            # as today.
+            spelling_groups = spelling_module.spelling_groups(
+                (
+                    (product_id, cves)
+                    for _num, product_id, cves in store.iter_products(conn)
+                ),
+                environment_module.load_environment().get("joined"),
+            )
+            spelling_names = store.store_spelling(conn, spelling_groups)
+            log(f"spelling: {len(spelling_groups)} groups, {spelling_names} names")
             summary["products"] = store.count_products(conn)
             summary["cpe_skipped"] = unreadable
             if unreadable:
@@ -571,6 +588,9 @@ def refresh(data_dir, *, years=None, session=None, log=None) -> dict:
             # the first page's data: computed here for all three periods
             # and stored in the snapshot; the overview module owns it. It
             # reads the records and the values the plugins just wrote.
+            # The joined groups are the file's and the snapshot's spelling
+            # table's, merged, so a product filed under two spellings is
+            # one product here too.
             env_data = environment_module.load_environment()
             places, does = overview_module.from_environment(env_data)
             overview_module.build_overviews(
@@ -579,7 +599,9 @@ def refresh(data_dir, *, years=None, session=None, log=None) -> dict:
                 does=does,
                 plugins=plugins_loader.read_specs_env(),
                 log=log,
-                same_of=environment_module.joined_maps(env_data)["same_of"],
+                same_of=environment_module.joined_maps(
+                    env_data, store.load_spelling(conn)
+                )["same_of"],
             )
 
             # validation before the pointer swap

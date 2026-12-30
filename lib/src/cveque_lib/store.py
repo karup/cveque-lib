@@ -1320,7 +1320,9 @@ def _maker_and_product(cuts, v_forms, products, product):
         p_words, p_glue = p_info
         if p_glue == rest_glue:
             return "exact"
-        if all(any(pw.startswith(word) for pw in p_words) for word in rest):
+        if rest and all(
+            any(pw.startswith(word) for pw in p_words) for word in rest
+        ):
             part = True
     return "part" if part else None
 
@@ -1415,7 +1417,8 @@ def search_products(conn: sqlite3.Connection, query, *, limit, joined=None):
 
     - maker and product: a cut of the query whose glued words before the
       cut are one of the vendor's forms, and the words after the cut,
-      without their company words at the front, not empty; then the
+      without their company words at the front (when only company words
+      stand there: all of them, and only exact counts); then the
       product is exact when its glued words are the glued rest, and part
       when every word of the rest begins a word of the product. So
       "oracle virtualbox" finds "vm virtualbox" (part) and "mikrotik
@@ -1457,14 +1460,18 @@ def search_products(conn: sqlite3.Connection, query, *, limit, joined=None):
     q_forms = _forms(q_words) if q_words else frozenset()
     # The cuts of the query: per cut, the head glued before it, the rest
     # of the query without its company words at the front, and the glued
-    # rest. A cut with an empty rest is no cut.
+    # rest. Behind a cut may stand nothing but company words: then all of
+    # them are the rest, and only a product of just that name counts
+    # ("microsoft project" is Microsoft Project, "juniper networks" is no
+    # product and stays the maker).
     cuts = []
     for k in range(1, len(q_words)):
         rest = q_words[k:]
         while rest and rest[0] in _COMPANY_WORDS:
             rest = rest[1:]
-        if rest:
-            cuts.append((_glue(q_words[:k]), rest, _glue(rest)))
+        cuts.append((
+            _glue(q_words[:k]), rest, _glue(rest or q_words[k:])
+        ))
     rows = []
     vendors = {}  # vendor text -> (forms, is a maker), once per vendor
     products = {}  # product text -> (words, glue), once per product
@@ -1671,4 +1678,72 @@ def iter_all_affects(conn: sqlite3.Connection):
             yield dict(zip(_AFFECTS_COLUMNS, tuple(row)))
     finally:
         cursor.close()
+
+
+# ---------------------------------------------------------------- spelling
+#
+# One product under two spellings: the groups the spelling rule makes at
+# the end of a refresh (cveque_lib.spelling), kept here so a reader merges
+# them with the file's groups without recomputing. One small table, (name,
+# group id), every name of every group the rule makes or extends, the
+# group id included; a name stands once, in one group only. The table is
+# created with IF NOT EXISTS and SCHEMA_VERSION was not raised: a snapshot
+# without it (an older build) answers as today, with the file's groups
+# alone.
+
+_SPELLING_SCHEMA = """
+CREATE TABLE IF NOT EXISTS spelling (
+    name TEXT PRIMARY KEY,
+    group_id TEXT NOT NULL
+) WITHOUT ROWID
+"""
+
+
+def spelling_present(conn: sqlite3.Connection) -> bool:
+    """True when this snapshot has the spelling table (old ones do not)."""
+    return has_table(conn, "spelling")
+
+
+def store_spelling(conn: sqlite3.Connection, groups) -> int:
+    """Rebuild the spelling table from the groups the spelling rule made.
+
+    `groups` is the list `spelling.spelling_groups` returns: [{"id": group
+    id, "same": [the other names]}]. Every name of every group goes in,
+    the group id included; the table is emptied first, so it is rebuilt
+    every time, on the full and on the fast path. Returns the number of
+    rows. Not committed; the caller (the refresh) owns the transaction.
+    """
+    conn.execute(_SPELLING_SCHEMA)
+    conn.execute("DELETE FROM spelling")
+    rows = []
+    for group in groups or ():
+        if not isinstance(group, dict):
+            continue
+        gid = group.get("id")
+        if not (isinstance(gid, str) and gid):
+            continue
+        rows.append((gid, gid))
+        for name in group.get("same") or ():
+            if isinstance(name, str) and name and name != gid:
+                rows.append((name, gid))
+    conn.executemany(
+        "INSERT OR REPLACE INTO spelling (name, group_id) VALUES (?, ?)",
+        rows,
+    )
+    conn.commit()
+    return len(rows)
+
+
+def load_spelling(conn: sqlite3.Connection) -> dict:
+    """{name: group id} from the spelling table, ordered by name so a
+    reader merges the groups the same way every time; {} when the snapshot
+    has no table (an older build) or it holds none."""
+    if not spelling_present(conn):
+        return {}
+    return {
+        row[0]: row[1]
+        for row in conn.execute(
+            "SELECT name, group_id FROM spelling ORDER BY name"
+        )
+    }
 

@@ -73,6 +73,7 @@ class Library:
         self.last_refresh_error = None
         self._counts_cache = {"path": None, "counts": None}
         self._overview_cache = {"path": None, "answers": {}}
+        self._joined_cache = {"path": None, "maps": None}
         self._auto_thread = None
         self._auto_stop = threading.Event()
 
@@ -125,6 +126,23 @@ class Library:
         known = store.resolve_metric_nums(conn, metrics)
         if len(known) != len(metrics):
             raise LibraryError("validation", "unknown plugin metric")
+
+    def _joined_maps(self, conn, env_data):
+        """The joined groups of the environment file and of the snapshot's
+        spelling table, as the maps the lookup, the search and the overview
+        use. The table is small: it is read once per snapshot and kept,
+        not at every request; a snapshot without it answers with the file's
+        groups alone, as today."""
+        path = self._db_file()
+        cache = self._joined_cache
+        if cache["path"] == path and cache["maps"] is not None:
+            return cache["maps"]
+        maps = environment_module.joined_maps(
+            env_data, store.load_spelling(conn)
+        )
+        cache["path"] = path
+        cache["maps"] = maps
+        return maps
 
     # ------------------------------------------------------------- operations
 
@@ -232,9 +250,7 @@ class Library:
                 answer = overview.compute_period(
                     conn, period, places=places, does=does,
                     plugins=self.settings.plugins,
-                    same_of=environment_module.joined_maps(
-                        env_data
-                    )["same_of"],
+                    same_of=self._joined_maps(conn, env_data)["same_of"],
                 )
                 # best effort: keep it in the snapshot for the next reader
                 with suppress(sqlite3.Error):
@@ -311,7 +327,7 @@ class Library:
                     facts=facts,
                     plugins=self.settings.plugins,
                     version_forms=environment_module.version_forms(env_data),
-                    joined=environment_module.joined_maps(env_data),
+                    joined=self._joined_maps(conn, env_data),
                 )
             except service.TooManyResults as exc:
                 worst = ", ".join(
@@ -339,8 +355,8 @@ class Library:
         try:
             found = store.search_products(
                 conn, text, limit=limit_value,
-                joined=environment_module.joined_maps(
-                    environment_module.load_environment()
+                joined=self._joined_maps(
+                    conn, environment_module.load_environment()
                 ),
             )
         finally:

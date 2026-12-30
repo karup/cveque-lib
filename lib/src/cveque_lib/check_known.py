@@ -254,9 +254,13 @@ def check(lib, conn, cases):
     `lib` is the `Library` whose `lookup` answers, `conn` is a read connection
     to the same snapshot used only to tell an unknown product and no rows from
     a version the lookup judges. Each result carries a "category", one of
-    :data:`CATEGORIES`, and "ok", true for every category but "wrong".
+    :data:`CATEGORIES`, and "ok", true for every category but "wrong". The
+    joined groups are the file's and the snapshot's spelling table's, merged,
+    so the coverage probe reads the rows the public lookup judges.
     """
-    joined = environment_module.joined_maps(environment_module.load_environment())
+    joined = environment_module.joined_maps(
+        environment_module.load_environment(), store.load_spelling(conn)
+    )
     return [
         _check_one(lib, conn, case, joined) for case in cases
     ]

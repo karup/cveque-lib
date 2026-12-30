@@ -992,7 +992,7 @@ def test_check_environment_command_fine(capsys):
     code = main(["check-environment"])
     assert code == 0
     out = capsys.readouterr().out
-    assert "51 entities, 160 products, 16 table rows and 4 parsers are fine" in out
+    assert "51 entities, 173 products, 16 table rows and 4 parsers are fine" in out
 
 
 def test_check_environment_command_broken(tmp_path, capsys):

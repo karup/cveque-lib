@@ -951,6 +951,19 @@ NVD files one product under several names (`sudo_project:sudo` and
   `id`, one way only. A CVE that only a `see` name carries is at most a
   "maybe" (reason `version`).
 
+These groups are the hand-written ones and the ones a rule works out at
+every refresh, merged into one list. The rule joins the names that differ
+only in signs, in the maker's own name, or in filler words (two keys, one
+per name: a maker key and a product key; equal keys, one product), so a
+product the records file under a second spelling is found by either name.
+The hand-written groups decide first: a name the file already puts in two
+`same` groups is never joined by the rule, a `see` id never enters a rule
+group, and a pair the file lists under `apart` is never put in one group.
+Every id stands once in the list and every name stands in at most one
+`same` group, so a reader that refuses a file with either twice takes this
+one. The rule adds no group for a name that stands alone, and the
+`cves` of a merged group counts the CVEs of all its names once.
+
 A name without rows in the set is skipped. A set without `joined` is read
 as one without groups.
 

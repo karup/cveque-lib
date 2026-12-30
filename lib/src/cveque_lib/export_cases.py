@@ -104,15 +104,11 @@ _SEARCH_ORDER_QUERIES = [
     "juniper networks", "red hat openshift", "linux kernel",
     "canonical ubuntu", "apache http server", "veeam backup and replication",
     "check point gateway", "d-link dir-815", "docker desktop", "php group php",
+    "microsoft project",
 ]
 
 
-def _search_order_cases(conn):
-    from . import environment as environment_module
-
-    joined = environment_module.joined_maps(
-        environment_module.load_environment()
-    )
+def _search_order_cases(conn, joined):
     return [
         {
             "query": query,
@@ -126,7 +122,15 @@ def _search_order_cases(conn):
 
 def build(conn):
     """The cases dict; the same snapshot always gives the same file."""
+    from . import environment as environment_module
+
     rng = random.Random(SEED)
+    # The joined groups of the environment file and of the snapshot's
+    # spelling table, merged and read once here: the search and the update
+    # cases answer with them, the way the API does.
+    joined = environment_module.joined_maps(
+        environment_module.load_environment(), store.load_spelling(conn)
+    )
     return {
         "format": 1,
         "seed": SEED,
@@ -139,10 +143,12 @@ def build(conn):
             "comparisons": _comparison_cases(conn, rng),
             "judgements": _judgement_cases(conn, rng),
         },
-        "updates": {"cases": _update_cases(conn, rng)},
+        "updates": {
+            "cases": _update_cases(conn, rng, joined["same_of"])
+        },
         "search": {"cases": _search_cases()},
-        "search_order": {"cases": _search_order_cases(conn)},
-        "joined": _joined_cases(conn),
+        "search_order": {"cases": _search_order_cases(conn, joined)},
+        "joined": _joined_cases(conn, joined),
     }
 
 
@@ -161,12 +167,10 @@ _JOINED_WIDEN_SYSTEMS = [
 ]
 
 
-def _joined_cases(conn):
+def _joined_cases(conn, joined):
     """The joined cases: the grouped search of a few words and the widened
-    products of a few systems. Both come from the shipped joined groups."""
-    from . import environment as environment_module
-
-    joined = environment_module.joined_maps(environment_module.load_environment())
+    products of a few systems. Both come from the merged joined groups,
+    the file's and the snapshot's spelling table's."""
     search = []
     for query in _JOINED_SEARCH_QUERIES:
         search.append({
@@ -604,22 +608,19 @@ _TABLE_PRODUCTS = [
 ]
 
 
-def _update_cases(conn, rng):
+def _update_cases(conn, rng, same_of):
     """The update cases: the structural ones first, then the 13 products
     of the table (each over every CPE id it names, merged), then real
     products of the snapshot, each with a version picked from the rows'
-    own bounds."""
-    from . import environment as environment_module
-
+    own bounds. `same_of` is the merged joined map (the file's groups and
+    the snapshot's spelling table's), so the per-name exact-version sets
+    read the same groups the lookup reads."""
     cases = [
         _update_case(rows_by_cve, version)
         for rows_by_cve, version in _STRUCTURAL_ROW_CASES
     ]
-    cases.extend(_table_cases(conn))
+    cases.extend(_table_cases(conn, same_of))
     products = _real_update_products(conn, rng)
-    same_of = environment_module.joined_maps(
-        environment_module.load_environment()
-    )["same_of"]
     while len(cases) < UPDATE_COUNT:
         if not products:
             break
@@ -638,16 +639,11 @@ def _update_cases(conn, rng):
     return cases[:UPDATE_COUNT]
 
 
-def _table_cases(conn):
+def _table_cases(conn, same_of):
     """The 13 products of the table, each as one case over every CPE id
     the product names, at the version the table gives."""
-    from . import environment as environment_module
-
     by_num = {num: product_id for num, product_id, _cves in store.iter_products(conn)}
     nums = {product_id: num for num, product_id in by_num.items()}
-    same_of = environment_module.joined_maps(
-        environment_module.load_environment()
-    )["same_of"]
     cases = []
     for _primary, version, product_ids in _TABLE_PRODUCTS:
         numbers = [nums[pid] for pid in product_ids if pid in nums]

@@ -1114,3 +1114,22 @@ def test_snapshot_built_with_the_first_version_3(tmp_path):
         assert store.count_products(conn) == 0
     finally:
         conn.close()
+
+
+def test_search_products_a_product_named_by_a_company_word(tmp_path):
+    conn = store.connect_new(tmp_path / "build.db")
+    try:
+        numbers = {}
+        add_product(conn, numbers, "microsoft", "windows", 30, "W")
+        add_product(conn, numbers, "microsoft", "project", 12, "P")
+        add_product(conn, numbers, "microsoft", "project server", 11, "PS")
+        store.finish_products(conn)
+
+        # "project" is a company word, and here it is the product
+        found = store.search_products(conn, "microsoft project", limit=20)
+        assert found[0]["id"] == "microsoft:project"
+        # without a product of that name the text stays the maker's name
+        found = store.search_products(conn, "microsoft software", limit=20)
+        assert found[0]["id"] == "microsoft:windows"
+    finally:
+        conn.close()
