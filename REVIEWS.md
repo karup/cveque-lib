@@ -3,7 +3,15 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
-## Unreleased: a model number is not a version, 2026-12-30
+## 1.0.1: "nodejs" is Node.js, 2026-12-30
+
+| Review | Severity | Finding | Fix |
+|---|---|---|---|
+| Product | High | "nodejs" led to npm, which carried the word as a tag, so 8 CVEs stood in place of about 260 | Node.js carries "nodejs" as an alias; an alias stands before a tag. "libssl" and "libcrypto" lead to OpenSSL. All 492 names of our own products were asked: no other common one leads to a wrong product |
+| Security | None | Data only, no new input | |
+| Code | None | Two cases added to `search_cases.json`, which the page tests too | |
+
+## 1.0.1: a model number is not a version, 2026-12-30
 
 Found by typing names as people write them. 1,156 library and 447 API tests; 25 model numbers and real versions tried on the real data.
 
@@ -15,7 +23,7 @@ Found by typing names as people write them. 1,156 library and 447 API tests; 25 
 | Code | Checked | The rule reads the rows in the pass that is there; Chrome and the Linux kernel take the same time | Nothing to do |
 | Security | None | A pattern of fixed length on a text that is already limited, nothing more is asked or stored | Checked |
 
-## Unreleased: one product under several names, 2026-12-30
+## 1.0.1: one product under several names, 2026-12-30
 
 Found by typing 777 names of CISA's list and 281 products of endoflife.date into the search. 1,102 library and 447 API tests.
 
@@ -29,7 +37,7 @@ Found by typing 777 names of CISA's list and 281 products of endoflife.date into
 | Code | Low | The environment file grows from 27 to about 110 KB packed | Accepted |
 | Security | None | Fixed patterns over names of the records, no new input from users, no new source | Checked |
 
-## Unreleased: a release filed as a version, 2026-12-30
+## 1.0.1: a release filed as a version, 2026-12-30
 
 Found while trying a repair with the real data. Measured on a copy of a full snapshot; 1,062 library and 447 API tests.
 
@@ -41,7 +49,7 @@ Found while trying a repair with the real data. Measured on a copy of a full sna
 | Code | Low | A release whose own rows all go away keeps its added rows until the next full build | Accepted: they are "check by hand" and true |
 | Security | None | Fixed queries with bound values, no new input, 5 seconds more per refresh | Checked |
 
-## Unreleased: the version of a package, and iOS, 2026-12-30
+## 1.0.1: the version of a package, and iOS, 2026-12-30
 
 Found by a review of names and versions after 1.0.0. Checked with about a million answers over the bounds of real records.
 

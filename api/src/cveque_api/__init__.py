@@ -5,4 +5,4 @@ The API only passes through: it turns a request into a library call and sends
 the library's answer. All the work is in ``cveque_lib``.
 """
 
-__version__ = "1.0.0"
+__version__ = "1.0.1"

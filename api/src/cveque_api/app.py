@@ -156,7 +156,7 @@ def create_app(settings=None, library=None) -> FastAPI:
             )
 
     app = FastAPI(
-        title="CVEQue", version="1.0.0",
+        title="CVEQue", version="1.0.1",
         docs_url=None, redoc_url=None, openapi_url=None,
     )
     app.state.settings = settings
