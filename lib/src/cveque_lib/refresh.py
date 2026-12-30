@@ -508,8 +508,11 @@ def refresh(data_dir, *, years=None, session=None, log=None) -> dict:
                     f"nulled {values_nulled} scores or dates"
                 )
 
-            # Every year is in: products nothing points to are gone and the
-            # CVEs a lookup cannot find are counted for the API.
+            # Every year is in: the releases the exact-version rows name
+            # are filed under the release products, then products nothing
+            # points to are gone and the CVEs a lookup cannot find are
+            # counted for the API.
+            store.add_release_rows(conn)
             store.finish_products(conn)
             summary["products"] = store.count_products(conn)
             summary["cpe_skipped"] = unreadable

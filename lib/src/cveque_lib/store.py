@@ -11,6 +11,13 @@ has none of them. The write functions below do not commit; the refresh's
 plugin phase owns their transaction (one SAVEPOINT per plugin), so a
 failed plugin rolls back to the old values.
 
+The release_rows table is created the same way, by the release step
+(`add_release_rows`), which runs once at the end of a refresh, before
+`finish_products`: it holds the shapes of the rows that step adds under
+the release products, so a fast refresh reads the rows a build before
+added as its own rows and not as the record's, and so the overview names
+a CVE with the products it had before the step.
+
 The product tables (products, affects) came with SCHEMA_VERSION 3, so an
 old snapshot is rebuilt instead of served without them; the read side still
 tolerates a file that has none.
@@ -54,6 +61,7 @@ schema itself is unchanged.
 import json
 import re
 import sqlite3
+from functools import lru_cache
 from pathlib import Path
 
 SCHEMA_VERSION = "9"
@@ -954,6 +962,187 @@ def finish_products(conn: sqlite3.Connection) -> None:
     conn.commit()
 
 
+# ------------------------------------------------------------- release rows
+#
+# NVD files a release two ways: the product itself ("microsoft:
+# windows_server_2012_r2") and the general product with the release as its
+# exact version ("microsoft:windows_server_2012", version "r2"). The rows
+# of the second way name the release too, but under the general product, so
+# a lookup of the release product misses them. `add_release_rows`, the one
+# step at the end of a refresh before `finish_products`, files those rows
+# under the release product; `release_rows` keeps the shapes the step adds,
+# so a fast refresh reads the rows a build before added as its own rows and
+# not as the record's, and the overview names a CVE as it did before.
+
+_RELEASE_KEY_SIGNS_RE = re.compile(r"[^a-z0-9.]+")
+
+_RELEASE_ROWS_SCHEMA = """
+CREATE TABLE IF NOT EXISTS release_rows (
+    product INTEGER NOT NULL,
+    cve TEXT NOT NULL,
+    version_update TEXT NOT NULL,
+    platform INTEGER NOT NULL,
+    PRIMARY KEY (product, cve, version_update, platform)
+) WITHOUT ROWID
+"""
+
+# A row a release is made from: an exact version (not empty, "*" or "-")
+# and no start and no end. The vendor and the product come from the
+# products table; the columns are aliased apart, for a row holds no names.
+_RELEASE_SOURCE_SQL = (
+    "SELECT p.vendor AS vendor, p.product AS product, a.cve AS cve, "
+    "a.version AS version, a.version_update AS version_update, "
+    "a.platform AS platform "
+    "FROM affects a JOIN products p ON p.num = a.product "
+    "WHERE TRIM(a.version) NOT IN ('', '*', '-') "
+    "AND TRIM(a.start) = '' AND TRIM(a.end) = ''"
+)
+
+
+@lru_cache(maxsize=131072)
+def release_key(text):
+    """The key of a version or update text in a release product name:
+    lower case, every run of signs other than a-z, 0-9 and "." becomes one
+    "_", and none at the ends. "R2" gives "r2"; "se2021" stays.
+
+    The step asks the same version and update texts over and over, so the
+    key is memoised; the function is pure, a lost entry only costs one more
+    computation."""
+    if not isinstance(text, str):
+        return ""
+    return _RELEASE_KEY_SIGNS_RE.sub("_", text.lower()).strip("_")
+
+
+def _release_candidates(vendor, product, version, update):
+    """((product id, the update its row carries), ...) the release product
+    ids one eligible row names: the release of the version, and the
+    release of version and update when the row names one. The update of
+    the row stays on the release of the version; the release of version
+    and update names the update, so its row carries none."""
+    base = f"{vendor}:{product}_{release_key(version)}"
+    update_text = (update or "").strip()
+    if update_text in ("", "*", "-"):
+        return ((base, ""),)
+    return ((base, update), (f"{base}_{release_key(update)}", ""))
+
+
+def add_release_rows(conn: sqlite3.Connection) -> int:
+    """File under the release product the CVEs the exact-version rows name.
+
+    One step at the end of a refresh, before `finish_products`, on every
+    path that builds a snapshot. For every row of `affects` with an exact
+    version (not empty, "*" or "-") and no start and no end, the release
+    product is "<vendor>:<product>_<key(version)>", and, when the row names
+    an update, also "<vendor>:<product>_<key(version)>_<key(update)>", the
+    key being `release_key`. It must exist already as a product of its own;
+    no new product is ever made. The release product gets a row for this
+    CVE with version "-" (the record names the release and no build, so the
+    answer is "check by hand"), no range, the same platform, and the update
+    of the row, or no update when the update was part of the name - but
+    only when the release product has no row of its own for this CVE: its
+    own rows are more precise, and an uncertain row beside them would bring
+    back repaired CVEs. The rows of the general product stay.
+
+    Every row is added from what stood there before the step, so nothing
+    depends on an order. The shapes of the rows the step puts under the
+    release products are kept in `release_rows`: a fast refresh carries
+    them over with the rows they belong to and reads them as this step's
+    rows, so the step gives the same result as a full build, and
+    `products_of_cves` leaves them out, so the overview names a CVE with
+    the products it had before the step.
+
+    Returns the number of rows added.
+    """
+    if not product_tables_present(conn):
+        return 0
+    conn.execute(_RELEASE_ROWS_SCHEMA)
+    # The shapes the step added in the build before: a fast refresh carries
+    # the table over, and the rows they belong to are still the step's.
+    recorded = {
+        (product, cve, version_update, platform)
+        for product, cve, version_update, platform in conn.execute(
+            "SELECT product, cve, version_update, platform FROM release_rows"
+        )
+    }
+    # One pass: the release product ids the eligible rows name. The
+    # distinct (vendor, product, version, update) combinations are far
+    # fewer than the rows they come from, and the ids depend only on them.
+    candidate_ids = set()
+    for vendor, product, version, update in conn.execute(
+        "SELECT DISTINCT p.vendor, p.product, a.version, a.version_update "
+        "FROM affects a JOIN products p ON p.num = a.product "
+        "WHERE TRIM(a.version) NOT IN ('', '*', '-') "
+        "AND TRIM(a.start) = '' AND TRIM(a.end) = ''"
+    ):
+        for candidate_id, _update in _release_candidates(
+            vendor, product, version, update
+        ):
+            candidate_ids.add(candidate_id)
+    # The numbers of the ids that are products of their own.
+    numbers = {}
+    for chunk in _chunks(candidate_ids):
+        placeholders = ",".join("?" for _ in chunk)
+        for product_id, num in conn.execute(
+            f"SELECT id, num FROM products WHERE id IN ({placeholders})",
+            chunk,
+        ):
+            numbers[product_id] = num
+    # The (product, CVE) pairs the record itself names under the release
+    # products: a row whose shape is not one the step added in the build
+    # before.
+    own_pairs = set()
+    for chunk in _chunks(sorted(set(numbers.values()))):
+        placeholders = ",".join("?" for _ in chunk)
+        for num, cve, update, platform in conn.execute(
+            "SELECT product, cve, version_update, platform FROM affects "
+            f"WHERE product IN ({placeholders})",
+            chunk,
+        ):
+            if (num, cve, update, platform) not in recorded:
+                own_pairs.add((num, cve))
+    # One more pass: the rows to add, every one decided from what stood
+    # there before the step.
+    additions = []
+    wanted = set()
+    seen = set()
+    for vendor, product, cve, version, update, platform in conn.execute(
+        _RELEASE_SOURCE_SQL
+    ):
+        for candidate_id, candidate_update in _release_candidates(
+            vendor, product, version, update
+        ):
+            candidate_num = numbers.get(candidate_id)
+            if candidate_num is None:
+                continue  # no product of its own: none is made
+            if (candidate_num, cve) in own_pairs:
+                continue  # the release names this CVE itself: more precise
+            shape = (candidate_num, cve, candidate_update, platform)
+            if shape in seen:
+                continue
+            seen.add(shape)
+            wanted.add(shape)
+            additions.append((
+                candidate_num, cve, "-", candidate_update, "", 0, "", 0,
+                platform,
+            ))
+    # The table of this step's rows is rebuilt from what the step puts
+    # under the release products: the rows it adds and the rows a build
+    # before added that still hold.
+    conn.execute("DELETE FROM release_rows")
+    conn.executemany(
+        "INSERT INTO release_rows (product, cve, version_update, platform) "
+        "VALUES (?, ?, ?, ?)",
+        sorted(wanted),
+    )
+    cursor = conn.executemany(
+        "INSERT OR IGNORE INTO affects (" + ",".join(_AFFECTS_COLUMNS) + ") "
+        "VALUES (" + ",".join("?" for _ in _AFFECTS_COLUMNS) + ")",
+        additions,
+    )
+    conn.commit()
+    return cursor.rowcount if cursor.rowcount is not None else 0
+
+
 def count_without_products(conn: sqlite3.Connection) -> int:
     """CVEs that are not rejected and have no product data at all.
 
@@ -1003,15 +1192,19 @@ def lookup_product_numbers(conn: sqlite3.Connection, ids) -> dict:
 
 def products_of_cves(conn: sqlite3.Connection, ids) -> dict:
     """{cve: [(product id, vendor, product), ...]} the products the
-    snapshot's affects rows name for these CVEs: the tables the lookup
-    reads, so every id is one POST /lookup can ask for, and hardware is
-    never among them (the build leaves it out). One batch query per
-    chunk of ids, never one per CVE; {} when the tables are absent. A
-    product several rows of one CVE name is listed once."""
+    snapshot's affects rows name for these CVEs, without the rows the
+    release step added: the tables the lookup reads, so every id is one
+    POST /lookup can ask for, and hardware is never among them (the build
+    leaves it out). One batch query per chunk of ids, never one per CVE;
+    {} when the tables are absent. A product several rows of one CVE name
+    is listed once. The rows `add_release_rows` added are not named here:
+    the release product is not the product a CVE is shown with, and the
+    overview keeps the answer it had before the step."""
     ids = list(ids)
     out = {}
     if not ids or not product_tables_present(conn):
         return out
+    skip_added = has_table(conn, "release_rows")
     for chunk in _chunks(ids):
         placeholders = ",".join("?" for _ in chunk)
         sql = (
@@ -1019,6 +1212,13 @@ def products_of_cves(conn: sqlite3.Connection, ids) -> dict:
             "FROM affects a JOIN products p ON p.num = a.product "
             f"WHERE a.cve IN ({placeholders})"
         )
+        if skip_added:
+            sql += (
+                " AND NOT EXISTS (SELECT 1 FROM release_rows rr "
+                "WHERE rr.product = a.product AND rr.cve = a.cve "
+                "AND rr.version_update = a.version_update "
+                "AND rr.platform = a.platform)"
+            )
         for row in conn.execute(sql, chunk):
             out.setdefault(row[0], []).append((row[1], row[2], row[3]))
     return out

@@ -3,6 +3,18 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## Unreleased: a release filed as a version, 2026-12-30
+
+Found while trying a repair with the real data. Measured on a copy of a full snapshot; 1,062 library and 447 API tests.
+
+| Seat | Severity | Finding | Result |
+|---|---|---|---|
+| Product | High | NVD names Windows Server 2012 R2 mostly as version "r2" of Windows Server 2012, so a lookup of the release found 1 CVE and missed 5,201. The same for 142 more products, among them Windows 10 1607 and 1809, Office 2010 and ColdFusion 2023 | Fixed: a refresh files these CVEs under the release too, as "check by hand". 7,943 CVEs gain a product |
+| Product | Medium | An uncertain row beside a precise one would bring repaired CVEs back | Avoided: nothing is added where the release has a row of its own for the CVE |
+| Code | Medium | A fast refresh would have read the rows it added before as the record's own, and the overview could have shown another product name | Fixed: the added rows are kept apart, tested full against fast |
+| Code | Low | A release whose own rows all go away keeps its added rows until the next full build | Accepted: they are "check by hand" and true |
+| Security | None | Fixed queries with bound values, no new input, 5 seconds more per refresh | Checked |
+
 ## Unreleased: the version of a package, and iOS, 2026-12-30
 
 Found by a review of names and versions after 1.0.0. Checked with about a million answers over the bounds of real records.

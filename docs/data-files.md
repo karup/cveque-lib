@@ -438,6 +438,22 @@ and it keeps the row a maybe: a version of the same release is a maybe
 (reason `update`), a version of a different release is outside (`no`). The
 word `"package"` is never read as a version number.
 
+NVD files a release two ways: the product itself
+(`microsoft:windows_server_2012_r2`) and the general product with the
+release as its exact version (`microsoft:windows_server_2012`, version
+`r2`). At the end of a refresh, before the products are counted, every row
+of the second kind also gets a row under the release product
+`<vendor>:<product>_<key(version)>`, and, when the row names an update,
+also `<vendor>:<product>_<key(version)>_<key(update)>`; the key is the
+text lower case, every run of signs other than a-z, 0-9 and `.` folded to
+one `_`, none at the ends. The release product must exist already as a
+product; none is ever made. The added row names version `-` ("check by
+hand"), carries no range, the same platform, and the update of the row, or
+no update when the update was part of the name; it is added only when the
+release product has no row of its own for that CVE, because its own rows
+are more precise. The rows of the general product stay, and the overview
+names a CVE with the products it named before the step.
+
 ## Version comparison
 
 `compare_versions(a, b)` gives -1, 0 or 1, or `null` when the two texts

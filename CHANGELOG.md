@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A release filed two ways is one product in the lookup: NVD names some
+  records with the release product itself (`windows_server_2012_r2`) and
+  others with the general product and the release as its exact version
+  (`windows_server_2012`, version `r2`). The second kind now also files
+  its CVE under the release product, so a lookup of the release product
+  finds the CVEs it used to miss. The added rows say "check by hand" (a
+  maybe, never "affected"), a release product keeps its own rows, no new
+  product is made, and the overview and the export name a CVE with the
+  products they named before.
 - A package version (`2.4.52-1ubuntu4`, `2.4.52-3.el9`,
   `2.4.52-1~deb12u1`) is no longer read as newer than the version it
   packages: a CVE that names `2.4.52` is a "check by hand" (maybe) for it,
