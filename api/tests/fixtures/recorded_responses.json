@@ -11480,8 +11480,8 @@
    "name": "environment",
    "status": 200,
    "headers": {
-    "etag": "\"476388916bc68d0ec290235eb814c05264c6a287a1befd92a7f717d564a6de96\"",
-    "content-length": "72002",
+    "etag": "\"6d233aaa2df131d7e4749c9c3c0d5a30d1c557e23eb3162c50027684c7d839e3\"",
+    "content-length": "72056",
     "content-type": "application/json",
     "vary": "Accept-Encoding",
     "x-content-type-options": "nosniff",
@@ -13365,6 +13365,9 @@
       "id": "node",
       "name": "Node.js",
       "role": "runtime",
+      "aliases": [
+       "nodejs"
+      ],
       "image": [
        "node",
        "nodejs"
@@ -13445,6 +13448,10 @@
       "id": "openssl",
       "name": "OpenSSL",
       "role": "library",
+      "aliases": [
+       "libssl",
+       "libcrypto"
+      ],
       "cpe": [
        "openssl:openssl"
       ],
@@ -17570,8 +17577,8 @@
    "name": "environment_head",
    "status": 200,
    "headers": {
-    "etag": "\"476388916bc68d0ec290235eb814c05264c6a287a1befd92a7f717d564a6de96\"",
-    "content-length": "72002",
+    "etag": "\"6d233aaa2df131d7e4749c9c3c0d5a30d1c557e23eb3162c50027684c7d839e3\"",
+    "content-length": "72056",
     "content-type": "application/json",
     "vary": "Accept-Encoding",
     "x-content-type-options": "nosniff",
@@ -17588,7 +17595,7 @@
    "name": "environment_304",
    "status": 304,
    "headers": {
-    "etag": "\"476388916bc68d0ec290235eb814c05264c6a287a1befd92a7f717d564a6de96\"",
+    "etag": "\"6d233aaa2df131d7e4749c9c3c0d5a30d1c557e23eb3162c50027684c7d839e3\"",
     "x-content-type-options": "nosniff",
     "referrer-policy": "no-referrer",
     "x-frame-options": "DENY",
@@ -17603,8 +17610,8 @@
    "name": "environment_bad_etag",
    "status": 200,
    "headers": {
-    "etag": "\"476388916bc68d0ec290235eb814c05264c6a287a1befd92a7f717d564a6de96\"",
-    "content-length": "72002",
+    "etag": "\"6d233aaa2df131d7e4749c9c3c0d5a30d1c557e23eb3162c50027684c7d839e3\"",
+    "content-length": "72056",
     "content-type": "application/json",
     "vary": "Accept-Encoding",
     "x-content-type-options": "nosniff",
@@ -19488,6 +19495,9 @@
       "id": "node",
       "name": "Node.js",
       "role": "runtime",
+      "aliases": [
+       "nodejs"
+      ],
       "image": [
        "node",
        "nodejs"
@@ -19568,6 +19578,10 @@
       "id": "openssl",
       "name": "OpenSSL",
       "role": "library",
+      "aliases": [
+       "libssl",
+       "libcrypto"
+      ],
       "cpe": [
        "openssl:openssl"
       ],

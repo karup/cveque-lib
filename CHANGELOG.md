@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- "nodejs" finds Node.js; it led to npm, so the CVEs of Node.js were
+  missing. "libssl" and "libcrypto" find OpenSSL.
 - A model number is not a version: "FortiGate 60F", "Catalyst 9300" and
   "SMA 410" were read as versions newer than every repair, so the lookup
   said that nothing applies. A single number far above every version the
