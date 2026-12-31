@@ -2,5 +2,22 @@
 __pycache__/
 .pytest_cache/
 *.egg-info/
-.env
 data/
+
+# Keys and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+.netrc
+.npmrc
+.pypirc
+secrets.*
+credentials.*
+api_key*.txt
+*.log
