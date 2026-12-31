@@ -6,10 +6,8 @@ build-backend = "setuptools.build_meta"
 name = "cveque-lib"
 version = "1.0.1"
 description = "CVE prioritization library: snapshot store, refresh, scoring, facts and the decision table"
-# The second one is the licence of the priority rules (CVE_Prioritizer by
-# Mario Rojas Chinchilla); it ships beside rules.py and in the built package.
-license = "AGPL-3.0-or-later AND BSD-3-Clause"
-license-files = ["LICENSE", "NOTICE", "src/cveque_lib/LICENSE-CVE_Prioritizer"]
+license = "AGPL-3.0-or-later"
+license-files = ["LICENSE", "NOTICE"]
 requires-python = ">=3.11"
 authors = [{ name = "CVEQue contributors" }]
 keywords = ["CVE", "CVSS", "EPSS", "KEV", "vulnerability"]
@@ -28,6 +26,8 @@ classifiers = [
 dependencies = [
     "requests>=2.34",
     "ijson>=3.6",
+    # the priority rules, the same line as in ../requirements-core.txt
+    "cve-prioritizer @ https://github.com/karup/CVE_Prioritizer/archive/23b36907e30e139429e53c1f77504ca7e4a7140b.zip",
 ]
 
 [project.optional-dependencies]
@@ -51,7 +51,6 @@ cveque_lib = [
     "environment/*.json",
     "environment/parsers/*.json",
     "environment/README.md",
-    "LICENSE-CVE_Prioritizer",
     "search_cases.json",
     "reported_names.json",
 ]

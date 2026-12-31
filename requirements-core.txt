@@ -1,0 +1,3 @@
+# The priority rules: CVE_Prioritizer, our fork, one exact commit of its main
+# branch. lib/pyproject.toml names the same one; a test keeps the two equal.
+cve-prioritizer @ https://github.com/karup/CVE_Prioritizer/archive/23b36907e30e139429e53c1f77504ca7e4a7140b.zip

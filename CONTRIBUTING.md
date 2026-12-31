@@ -41,8 +41,12 @@ run the server locally for manual testing, follow the README's "Setup".
 - The API contract in `docs/api-contract.md` is fixed. Do not change request
   or response shapes in a pull request. Open an issue first; contract
   changes are decided before code.
-- Priority rules live in `lib/src/cveque_lib/rules.py` only; a change
-  there changes priorities, open an issue first.
+- The priority rules are not in this repository: they come from our fork
+  of CVE_Prioritizer (`scripts/scoring.py` in
+  <https://github.com/karup/CVE_Prioritizer>), and only
+  `lib/src/cveque_lib/rules.py` imports them. A change there changes
+  priorities, open an issue first. To take a newer commit, change it in
+  `requirements-core.txt` and `lib/pyproject.toml` together.
 - Every CVE id a user submits gets exactly one row back, with a status.
   Never drop one silently.
 - Never log request bodies or CVE lists.
@@ -78,7 +82,8 @@ repository.
 `start.py` installs the dependencies from `requirements.lock` with
 `--require-hashes`: the exact versions and sha256 hashes this repository
 was tested with, not whatever PyPI holds today. The two packages of this
-repository are installed separately, from the folder, with `--no-deps`.
+repository are installed separately, from the folder, with `--no-deps`,
+and so are the priority rules, from `requirements-core.txt`.
 The lock holds every wheel of this matrix: Windows (win32, win_amd64,
 win_arm64), macOS (x86_64, arm64, universal2), Linux (glibc manylinux and
 musl, x86_64 and aarch64), Python 3.11 to 3.14 (the cp311-cp314 wheels,

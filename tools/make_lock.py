@@ -51,9 +51,9 @@ PLATFORMS = (
     "musllinux_1_1_x86_64", "musllinux_1_2_x86_64",
     "musllinux_1_1_aarch64", "musllinux_1_2_aarch64",
 )
-# The packages of this repository: installed from the folder with
-# --no-deps, never from the lock.
-OWN_PACKAGES = {"cveque-lib", "cveque-api"}
+# Installed with --no-deps, never from the lock: the two packages of this
+# repository and the priority rules (requirements-core.txt).
+OWN_PACKAGES = {"cveque-lib", "cveque-api", "cve-prioritizer"}
 
 _PLATFORM_RE = re.compile(
     r"^(?:win32|win_amd64|win_arm64"

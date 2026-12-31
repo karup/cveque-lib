@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- The priority rules are no longer a copy in this repository. The library
+  installs CVE_Prioritizer, from our fork at one exact commit
+  (`requirements-core.txt`), and uses the rules from there. No priority
+  changes.
+
 ## [1.0.1] - 2026-12-30
 
 Repairs of names and versions that led to the wrong product or to a false

@@ -108,8 +108,8 @@ def test_every_action_is_named_by_a_commit_hash(start):
 
 
 def test_the_workflow_checks_out_this_repository_once(start):
-    # one checkout into the root, no other repository: the priority
-    # rules live in this repository now
+    # one checkout into the root, no other repository: pip brings the
+    # priority rules at the commit lib/pyproject.toml names
     text = WORKFLOW.read_text(encoding="utf-8")
     assert text.count("actions/checkout@") == 1
     assert "CVE_Prioritizer" not in text
@@ -124,8 +124,8 @@ def test_the_workflow_installs_the_two_packages(start):
 
 
 def test_install_packages_runs_the_two_steps(start, monkeypatch):
-    # the lock with --require-hashes, then the two packages with
-    # --no-deps --no-build-isolation
+    # the lock with --require-hashes, then the priority rules and the two
+    # packages with --no-deps --no-build-isolation
     seen = []
 
     class FakeResult:
@@ -147,6 +147,9 @@ def test_install_packages_runs_the_two_steps(start, monkeypatch):
     own_cmd = seen[1]
     assert "--no-deps" in own_cmd
     assert "--no-build-isolation" in own_cmd
+    assert own_cmd[own_cmd.index("-r") + 1] == str(
+        start.REPO / "requirements-core.txt"
+    )
     assert str(start.REPO / "lib") in own_cmd
     assert str(start.REPO / "api") in own_cmd
 
@@ -174,7 +177,7 @@ def test_install_packages_names_which_step_failed(start, monkeypatch):
     problem = start.install_packages(log=lambda line: None)
     assert problem and "locked packages" in problem
 
-    # the lock works, the two packages fail: one sentence naming them
+    # the lock works, the second step fails: one sentence naming what it installs
     monkeypatch.setattr(start.subprocess, "run", failing_on(2))
     problem = start.install_packages(log=lambda line: None)
     assert problem and "library and the API" in problem

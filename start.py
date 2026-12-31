@@ -133,8 +133,10 @@ def packages_installed():
 def install_packages(log=print):
     """The locked packages of ``requirements.lock`` with
     ``--require-hashes`` (the exact versions and hashes this repository
-    was tested with, nothing newer), then the library and the API with
-    ``--no-deps`` (their dependencies are the locked ones;
+    was tested with, nothing newer), then the priority rules (our fork
+    of CVE_Prioritizer, the commit in ``requirements-core.txt``), the
+    library and the API with ``--no-deps`` (their dependencies are the
+    locked ones; the rules need none, only the fork's own command does;
     ``--no-build-isolation`` builds them with the setuptools the lock
     just installed). None when all went well; one plain sentence when
     pip fails, never a traceback."""
@@ -151,17 +153,19 @@ def install_packages(log=print):
             "requirements.lock: the file and the package index do not "
             "agree."
         )
-    log("installing the library and the API")
+    log("installing the priority rules, the library and the API")
     try:
         subprocess.run(
             [str(venv_python()), "-m", "pip", "install", "--no-deps",
-             "--no-build-isolation", "-e", str(REPO / "lib"),
-             "-e", str(REPO / "api")], check=True,
+             "--no-build-isolation",
+             "-r", str(REPO / "requirements-core.txt"),
+             "-e", str(REPO / "lib"), "-e", str(REPO / "api")],
+            check=True,
         )
     except subprocess.CalledProcessError:
         return (
-            "Could not install the library and the API from this "
-            "repository."
+            "Could not install the priority rules (CVE_Prioritizer, from "
+            "github.com), the library and the API."
         )
     return None
 

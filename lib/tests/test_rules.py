@@ -4,8 +4,8 @@ from cveque_lib.rules import (
     is_attacked,
     prioritize,
     select_cvss,
-    severity_for,
 )
+from scripts.scoring import _format_percent, severity_for
 
 
 # ---------------------------------------------------------------------------
@@ -284,20 +284,4 @@ def test_prioritize_kev_reason():
     ],
 )
 def test_prioritize_epss_percentage_format(epss, expected):
-    from cveque_lib.rules import _format_percent
     assert _format_percent(epss) == expected
-
-
-def test_module_docstring_is_first_statement():
-    # The docstring must be the module's first statement, or it is
-    # not the module docstring: rules.__doc__ would be None and tools
-    # lose the description.
-    import ast
-    from pathlib import Path
-    from cveque_lib import rules
-
-    source = Path(rules.__file__).read_text(encoding="utf-8")
-    tree = ast.parse(source)
-    assert isinstance(tree.body[0], ast.Expr)
-    assert isinstance(tree.body[0].value, ast.Constant)
-    assert rules.__doc__ is not None

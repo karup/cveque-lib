@@ -56,8 +56,9 @@ it installs are:
 1. the locked dependencies of `requirements.lock`, with
    `--require-hashes`: the exact versions and hashes this repository
    was tested with.
-2. this repository's `lib` and `api`, from the folder, with
-   `--no-deps`.
+2. the priority rules, our fork of CVE_Prioritizer at the commit named in
+   `requirements-core.txt`, and this repository's `lib` and `api`, from
+   the folder, with `--no-deps`.
 
 Then it starts the server (automatic refresh on, the data files written
 after every refresh), serves the page when it finds one, prints the
@@ -98,7 +99,9 @@ python3 -m venv .venv
 ```
 
 The install needs the network: it downloads the dependencies from
-PyPI. `[dev]` adds the test tools; leave it out when you do not run
+PyPI and the priority rules from GitHub. This way also brings what the
+command line tool of CVE_Prioritizer needs (pandas among it); the short
+way leaves that out, because the rules do not use it. `[dev]` adds the test tools; leave it out when you do not run
 the tests.
 
 Then open http://127.0.0.1:8765. The server answers `no_data` until the
@@ -129,10 +132,10 @@ Linux `../cveque/site`).
 
 ## How ranking works
 
-Each CVE gets a priority. The rules live in
-`lib/src/cveque_lib/rules.py` and come from CVE_Prioritizer by Mario
-Rojas Chinchilla. The table is the same; four details differ from its
-command line tool: NVD's own score comes first when several sources rate
+Each CVE gets a priority. The rules are those of CVE_Prioritizer by Mario
+Rojas Chinchilla; the library installs them from
+[our fork](https://github.com/karup/CVE_Prioritizer) of it. The table is
+the same; four details differ from the original: NVD's own score comes first when several sources rate
 a CVE, a CVE with only a CVSS 4.0 score is scored too, a missing
 score gives "Unscored", and every answer has a reason.
 
@@ -154,8 +157,9 @@ version-3 request uses the 3.1 score, then 3.0, then 4.0, then 2.0; a
 version-4 request uses 4.0, then 3.1, 3.0, 2.0. Within one version, NVD's
 own score comes first, then the "Primary" rating, then the highest score.
 The first version list that holds a numeric score wins, so a CVE with
-only a 2.0 score is scored, not Unscored. The rules live in
-`lib/src/cveque_lib/rules.py`.
+only a 2.0 score is scored, not Unscored. The code is
+[scripts/scoring.py](https://github.com/karup/CVE_Prioritizer/blob/main/scripts/scoring.py)
+in the fork.
 
 The three data sources in one line each:
 
@@ -618,11 +622,10 @@ tools with it is welcome: they may read, run, explain and change it. The full
 notice is in [NOTICE](NOTICE), and every copy and every changed version must keep it
 (section 7(b) of the AGPL).
 
-The priority rules in `lib/src/cveque_lib/rules.py` come from
-CVE_Prioritizer by Mario Rojas Chinchilla,
+The priority rules are CVE_Prioritizer by Mario Rojas Chinchilla,
 <https://github.com/TURROKS/CVE_Prioritizer>, under its BSD 3-Clause
-licence; the licence file is
-`lib/src/cveque_lib/LICENSE-CVE_Prioritizer`.
+licence. They are not part of this repository; the install brings them
+from <https://github.com/karup/CVE_Prioritizer>.
 
 CVE is a trademark of The MITRE Corporation. CVEQue is not affiliated
 with MITRE or the CVE Program.

@@ -3,6 +3,19 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## The priority rules come from CVE_Prioritizer itself, 2026-12-31
+
+The copy in `rules.py` is gone; the library installs our fork at one exact commit. Checked by the lead, no separate reviewer.
+
+| Part | Checked | Result |
+|---|---|---|
+| Product | Does any answer change? | No. Two full exports from the same data, copy against fork: all files identical. 22,032 direct comparisons of priority and reason: equal |
+| Security | What does the install fetch now? | One more source, github.com/karup/CVE_Prioritizer, over https, pinned by its full commit. The archive has no separate hash, because GitHub does not promise the same bytes for good |
+| Code | Can the two places that name the commit differ? | A test keeps `requirements-core.txt` and `lib/pyproject.toml` equal; only `rules.py` may import the fork |
+| Code | Low: `scripts` is a general name, a folder of that name with an `__init__.py` in the current folder would be found first | Accepted: the start fails with an import error, it never gives a wrong answer |
+
+Tests: 1,155 library and 447 API tests pass. The install steps of `start.py` were tried in a fresh environment with a local archive of the same commit, because the commit is not public yet.
+
 ## 1.0.1: "nodejs" is Node.js, 2026-12-30
 
 | Review | Severity | Finding | Fix |

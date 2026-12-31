@@ -15,9 +15,9 @@ PYPROJECTS = (
     REPO / "lib" / "pyproject.toml",
     REPO / "api" / "pyproject.toml",
 )
-# The two packages of this repository: installed from the folder, never
-# from the lock.
-OWN = {"cveque-lib", "cveque-api"}
+# Installed with --no-deps, never from the lock: the two packages of this
+# repository and the priority rules (requirements-core.txt).
+OWN = {"cveque-lib", "cveque-api", "cve-prioritizer"}
 
 # One logical line of the lock: name==version, then every hash.
 LINE_RE = re.compile(
@@ -73,7 +73,7 @@ def test_every_dependency_is_in_the_lock():
         for dep in deps:
             name = _dep_name(dep)
             if name in OWN:
-                continue  # the two packages of this repository
+                continue  # not in the lock, see OWN
             assert name in lock_names, (
                 f"{name} of {path.parent.name}/pyproject.toml is not in "
                 "requirements.lock"
