@@ -190,6 +190,58 @@ def test_week_counts_the_window_only(db, env):
         + answer["counts"]["P4"] + answer["unscored"] == answer["total"]
 
 
+def day_snapshot(tmp_path, published, kev):
+    """A snapshot of plain rows: {id: publication time}, {id: KEV day}."""
+    conn = store.connect_new(tmp_path / "day.db")
+    store.insert_cves(conn, [{
+        "id": cve, "feed_year": 2026, "status": "ok", "published": when,
+        "modified": when, "vendor": None, "product": None,
+        "description": "A flaw.", "metrics": metrics(9.8, VECTOR_DIRECT),
+    } for cve, when in published.items()])
+    store.replace_epss(conn, [(cve, 0.9, 0.9) for cve in published])
+    store.replace_kev(conn, [{
+        "id": cve, "added": added, "due": None, "ransomware": 0, "name": None,
+    } for cve, added in kev.items()])
+    return conn
+
+
+def test_day_counts_24_hours_not_whole_days(tmp_path, env):
+    conn = day_snapshot(tmp_path, {
+        "CVE-2026-0001": "2026-12-31T17:15:09.120",  # the newest
+        "CVE-2026-0002": "2026-12-30T17:15:09.120",  # 24 hours before it
+        "CVE-2026-0003": "2026-12-30T17:15:09.119",  # just too old
+        "CVE-2024-0004": "2024-03-01T10:00:00.000",  # old, CISA's day counts
+        "CVE-2024-0005": "2024-03-01T10:00:00.000",  # old, listed too early
+    }, {"CVE-2024-0004": "2026-12-30", "CVE-2024-0005": "2026-12-29"})
+    answer = answer_for(conn, env, "day")
+    assert answer["since"] == "2026-12-30"  # a day, as in every period
+    assert answer["total"] == 3
+    assert [e["cve"] for e in answer["first"]] == [
+        "CVE-2024-0004", "CVE-2026-0001", "CVE-2026-0002",
+    ]
+    # each period holds the one before it
+    assert answer_for(conn, env, "week")["total"] == 5
+
+
+def test_day_over_new_year_and_a_later_kev_day(tmp_path, env):
+    conn = day_snapshot(tmp_path, {
+        "CVE-2027-0001": "2027-01-01T03:00:00.000",
+        "CVE-2024-0002": "2024-03-01T10:00:00.000",
+    }, {"CVE-2024-0002": "2027-01-02"})
+    answer = answer_for(conn, env, "day")
+    assert (answer["since"], answer["total"]) == ("2026-12-31", 2)
+
+
+def test_day_without_a_publication_time_uses_whole_days(tmp_path, env):
+    conn = day_snapshot(
+        tmp_path, {"CVE-2026-0001": None}, {"CVE-2026-0001": "2026-12-15"}
+    )
+    answer = answer_for(conn, env, "day")
+    assert (answer["since"], answer["total"]) == ("2026-12-14", 1)
+    empty = store.connect_new(tmp_path / "empty.db")
+    assert answer_for(empty, env, "day")["since"] is None
+
+
 def test_month_and_year_add_the_older_cve(db, env):
     # 0006 (published 2026-12-01) joins from the month on
     assert answer_for(db, env, "month")["total"] == 8
@@ -647,8 +699,8 @@ def test_packages_absent_is_empty(db, env):
 
 def test_build_and_load_round_trip(db, env):
     answers = overview.build_overviews(db, places=env[0], does=env[1])
-    assert set(answers) == {"week", "month", "year"}
-    for period in ("week", "month", "year"):
+    assert set(answers) == {"day", "week", "month", "year"}
+    for period in answers:
         loaded = store.load_overview(db, period)
         assert loaded is not None
         assert loaded == answers[period]

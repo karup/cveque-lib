@@ -1098,7 +1098,7 @@ def _joined_export(conn, env_data, spelling):
 
 def _write_operation_files(conn, tmp_dir, files, plugins, log):
     """The answers of the three operations, unchanged: the overviews of
-    the three periods (stored, or computed once for a snapshot without
+    the four periods (stored, or computed once for a snapshot without
     them or with answers from before the product field), the environment
     and the sources. The spelling table is read once here, for the
     overview and for the environment file alike."""

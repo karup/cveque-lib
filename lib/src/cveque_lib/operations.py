@@ -28,7 +28,7 @@ MAX_PRODUCTS = 40
 MAX_VERSION_LEN = 64
 
 # The GET /overview periods, from the contract.
-OVERVIEW_PERIODS = ("week", "month", "year")
+OVERVIEW_PERIODS = ("day", "week", "month", "year")
 
 
 # ---------------------------------------------------------------- the fields
@@ -339,6 +339,6 @@ def overview_period(raw):
         return "week"
     if raw not in OVERVIEW_PERIODS:
         raise LibraryError(
-            "validation", "'period' must be week, month or year"
+            "validation", "'period' must be day, week, month or year"
         )
     return raw

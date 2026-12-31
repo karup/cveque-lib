@@ -53,8 +53,9 @@ Guarantees the export keeps:
     out/products.<hash>.txt         product id and number of CVEs, one per line
     out/p/<00 to ff>.<hash>.json    version ranges by product, in buckets
     out/c/<000 to nnn>.<hash>.json  details of about 1,000 CVEs each
-    out/overview-week.<hash>.json   the answers of the three operations,
-    out/overview-month.<hash>.json  unchanged (see "The operation files")
+    out/overview-day.<hash>.json    the answers of the three operations,
+    out/overview-week.<hash>.json   unchanged (see "The operation files")
+    out/overview-month.<hash>.json
     out/overview-year.<hash>.json
     out/environment.<hash>.json
     out/sources.<hash>.json
@@ -914,10 +915,12 @@ The KEV entry: `added` and `due` are `YYYY-MM-DD` dates (`due` may be
 
 ## The operation files
 
-`overview-week.<hash>.json`, `overview-month.<hash>.json`,
-`overview-year.<hash>.json`, `environment.<hash>.json` and
+`overview-day.<hash>.json`, `overview-week.<hash>.json`,
+`overview-month.<hash>.json`, `overview-year.<hash>.json`,
+`environment.<hash>.json` and
 `sources.<hash>.json` hold the answers of those operations, unchanged:
-the same bytes the API serves for `GET /overview/week`,
+the same bytes the API serves for `GET /overview/day`,
+`GET /overview/week`,
 `GET /overview/month`, `GET /overview/year`, `GET /environment` and
 `GET /sources` (`docs/api-contract.md` describes their shapes). The
 sources file is the one exception to "the same bytes": it holds only the

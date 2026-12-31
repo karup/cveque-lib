@@ -423,11 +423,11 @@ CVE, `automatable` and `impact` are worked out from the CVSS vector and
 
 ## The first page
 
-`GET /api/v1/overview?period=week|month|year` (default week) is the data
+`GET /api/v1/overview?period=day|week|month|year` (default week) is the data
 of the first page: the newest CVEs, ranked. A CVE counts when it was
 published, or added to CISA's list, in the 7, 30 or 365 days before the
 newest date of the snapshot, not before today, so an old snapshot still
-shows something. The priorities come from the priority rules at the
+shows something; `day` is the 24 hours before the newest publication. The priorities come from the priority rules at the
 default thresholds, the same as `POST /score` works them out.
 
 `first` holds every P1+ and P1, most urgent first, at most 1,000

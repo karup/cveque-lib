@@ -3,6 +3,8 @@
 A CVE counts when it was published, or added to CISA's list, in the 7, 30
 or 365 days before the newest date of the snapshot (the newest published
 or KEV-added date, not today: an old snapshot still shows something). The
+period "day" counts 24 hours back from the newest publication time; CISA
+gives only a day, so its additions of the days those hours touch count. The
 priorities come from the rules in `rules.py` with the default
 thresholds, exactly as POST /score works them out. ``first`` holds
 every P1+ and P1 (P1+ first, then EPSS from high to low, at most 1,000;
@@ -30,7 +32,7 @@ answer from before the product field existed (its first entries carry no
 or without the ``next`` key is computed again, never served:
 ``usable_stored``.
 
-Computed at the end of a refresh for all three periods and stored in the
+Computed at the end of a refresh for all four periods and stored in the
 snapshot (``store.store_overview``); ``Library.overview`` answers from the
 stored data, and computes once for a snapshot that has none.
 """
@@ -48,8 +50,8 @@ from .places import Places
 from .rules import is_attacked, prioritize
 from .service import selected_cvss, utf8_safe
 
-PERIODS = ("week", "month", "year")
-PERIOD_DAYS = {"week": 7, "month": 30, "year": 365}
+PERIODS = ("day", "week", "month", "year")
+PERIOD_DAYS = {"day": 1, "week": 7, "month": 30, "year": 365}
 
 # The priorities, most urgent first; "Unscored" is not one of them.
 PRIORITIES = ("P1+", "P1", "P2", "P3", "P4")
@@ -80,6 +82,21 @@ def _anchor_date(day):
         return datetime.strptime(day, "%Y-%m-%d").replace(tzinfo=timezone.utc)
     except (ValueError, TypeError):
         return None
+
+
+def _window_start(conn, period):
+    """Where the period begins: a day, "YYYY-MM-DD", or for "day" the time
+    24 hours before the newest publication; None for an empty snapshot."""
+    back = timedelta(days=PERIOD_DAYS[period])
+    if period == "day":
+        try:
+            newest = datetime.fromisoformat(store.newest_published(conn))
+        except (ValueError, TypeError):
+            pass  # no time to count from: whole days, as the others
+        else:
+            return (newest - back).isoformat(timespec="milliseconds")[:23]
+    anchor = _anchor_date(store.snapshot_anchor(conn))
+    return (anchor - back).date().isoformat() if anchor else None
 
 
 def way_of(cvss):
@@ -257,19 +274,14 @@ def compute_period(conn, period, *, places, does, plugins=None,
     that stands in a `same` group answers with the group's id."""
     if period not in PERIOD_DAYS:
         raise ValueError(f"unknown period {period!r}")
-    days = PERIOD_DAYS[period]
-
-    anchor = store.snapshot_anchor(conn)
-    anchor_date = _anchor_date(anchor) if anchor else None
-    since = None
-    if anchor_date is not None:
-        since = (anchor_date - timedelta(days=days)).date().isoformat()
+    start = _window_start(conn, period)
+    since = start[:10] if start else None  # the answer names the day
 
     counts = {name: 0 for name in PRIORITIES}
     unscored = 0
     scored = []  # (priority index, -epss, row, score, epss, cvss)
-    if since is not None:
-        for row in store.window_rows(conn, since):
+    if start is not None:
+        for row in store.window_rows(conn, start):
             cvss = selected_cvss(row["metrics"], DEFAULT_CVSS_VERSION)
             score = cvss.get("score") if cvss else None
             attacked = bool(cvss) and bool(
@@ -373,8 +385,8 @@ def compute_period(conn, period, *, places, does, plugins=None,
 
 def build_overviews(conn, *, places, does, plugins=None, same_of=None,
                     log=None):
-    """Compute all three periods and store them in the snapshot; the
-    refresh calls this once, at the end of the build, and the three
+    """Compute all four periods and store them in the snapshot; the
+    refresh calls this once, at the end of the build, and the four
     answers are committed together here. Returns {period: answer}."""
     log = log if log is not None else (lambda message: None)
     answers = {}

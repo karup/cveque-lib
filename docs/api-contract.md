@@ -100,7 +100,7 @@ number, is no sentence.
 ## GET /overview
 The newest CVEs, ranked. For the first page.
 
-    GET /overview?period=week|month|year          default week
+    GET /overview?period=day|week|month|year      default week
     {"period": "week", "since": "2026-12-14", "total": 4904, "unscored": 445,
      "counts": {"P1+": 37, "P1": 0, "P2": 2934, "P3": 0, "P4": 1488}, "first_total": 37,
      "first": [{"cve": "CVE-2025-29927", "priority": "P1+", "name": "Next.js", "product": "vercel:next.js" | null, "kind": "lib-frame" | null, "way": "direct",
@@ -109,7 +109,7 @@ The newest CVEs, ranked. For the first page.
      "next_total": 206, "next": [ … entries as in "first", "priority": "P2" … ],
      "dots": [[2, 98, 41, 3]]}
 
-Counts a CVE when it was published, or added to CISA's list, in the 7, 30 or 365 days before the newest date in the snapshot.
+Counts a CVE when it was published, or added to CISA's list, in the 7, 30 or 365 days before the newest date in the snapshot. `day` counts 24 hours back from the newest publication time in the snapshot; CISA gives only a day, so what it added on the days those hours touch counts. `since` is always a day.
 `first` holds every P1+ and P1, most urgent first, at most 1,000. `dots` holds the others: index of the priority (2 to 4), CVSS times 10, cube root of EPSS times 220, number of CVEs.
 `next` holds the P2 CVEs CISA itself calls easy to automate with full control (`facts.automatable` true, `facts.impact` `total`, both said by CISA, never estimated), highest EPSS first, then id, at most 40; `next_total` gives the full number. The entries are as in `first`, and those CVEs stay counted in `dots` too. A reader that does not know `next` can ignore it.
 `product` is the id to ask `POST /lookup` with for that name: a product the snapshot lists for this CVE, or null when it lists none.

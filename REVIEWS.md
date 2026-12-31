@@ -3,6 +3,19 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## The first page can count 24 hours, 2026-12-31
+
+`period=day` beside week, month and year. Checked by the lead, no separate reviewer.
+
+| Part | Severity | Finding | Result |
+|---|---|---|---|
+| Product | Medium | Whole days, as the other periods count, would be up to 48 hours under the name "24 hours" | Counted to the millisecond from the newest publication in the data |
+| Product | Low | CISA gives a day and no time, so an entry can be a little older than 24 hours | Accepted and written down: a CVE under attack is shown rather than missed |
+| Security | None | One more fixed word is allowed for `period`, everything else is refused as before | Checked |
+| Code | Checked | New Year, a CISA day after the newest publication, a snapshot without times and an empty one | Tests |
+
+Real data of 2026-12-31: 499 CVEs, the same number as a separate count straight from the tables. Tests: 1,158 library and 447 API tests pass.
+
 ## The priority rules come from CVE_Prioritizer itself, 2026-12-31
 
 The copy in `rules.py` is gone; the library installs our fork at one exact commit. Checked by the lead, no separate reviewer.

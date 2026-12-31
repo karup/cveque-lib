@@ -739,10 +739,17 @@ def snapshot_anchor(conn: sqlite3.Connection):
     return max(dates) if dates else None
 
 
+def newest_published(conn: sqlite3.Connection):
+    """The newest publication time of the snapshot as the record gives it,
+    "YYYY-MM-DDTHH:MM:SS.mmm", or None."""
+    return conn.execute("SELECT MAX(published) FROM cves").fetchone()[0]
+
+
 def window_rows(conn: sqlite3.Connection, since: str):
-    """The CVEs published, or added to KEV, on or after `since` and not
-    rejected: the rows the overview computes from. One pass, ordered by id
-    for a stable computation. The KEV columns are aliased apart from the
+    """The CVEs published on or after `since`, a day or a time, or added to
+    KEV on or after its day (CISA gives no time), and not rejected: the rows
+    the overview computes from. One pass, ordered by id for a stable
+    computation. The KEV columns are aliased apart from the
     CPE ones; `published` is not needed by the answer."""
     return conn.execute(
         "SELECT c.id, c.metrics, c.description, "
@@ -755,7 +762,7 @@ def window_rows(conn: sqlite3.Connection, since: str):
         "WHERE c.status != 'rejected' "
         "AND (c.published >= ? OR k.added >= ?) "
         "ORDER BY c.id",
-        (since, since),
+        (since, since[:10]),
     )
 
 

@@ -585,7 +585,7 @@ def refresh(data_dir, *, years=None, session=None, log=None) -> dict:
                 built_at=started.strftime(BUILT_AT_FORMAT),
             )
 
-            # the first page's data: computed here for all three periods
+            # the first page's data: computed here for all four periods
             # and stored in the snapshot; the overview module owns it. It
             # reads the records and the values the plugins just wrote.
             # The joined groups are the file's and the snapshot's spelling

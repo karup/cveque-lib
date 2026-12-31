@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `GET /overview?period=day`, `lib.overview("day")` and the file
+  `overview-day.<hash>.json`: the CVEs of the 24 hours before the newest
+  publication, and what CISA listed on the days those hours touch.
+
 ### Changed
 
 - The priority rules are no longer a copy in this repository. The library
