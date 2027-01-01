@@ -149,8 +149,9 @@ score gives "Unscored", and every answer has a reason.
 | Unscored | No CVSS score of any version in the snapshot, or no EPSS score |
 
 The defaults are CVSS 6.0 and EPSS 0.2. You can change both per request.
-A CVE that is in KEV or EPSS but not in the NVD snapshot still gets a row,
-with status `not found`.
+A CVE that CISA lists before NVD publishes it is in the snapshot too, with
+CISA's description and status `awaiting analysis`. Any other CVE that is not
+in the NVD snapshot still gets a row, with status `not found`.
 
 Which CVSS score is used: a CVE can carry several CVSS versions. A
 version-3 request uses the 3.1 score, then 3.0, then 4.0, then 2.0; a

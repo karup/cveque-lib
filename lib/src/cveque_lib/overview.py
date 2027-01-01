@@ -256,7 +256,7 @@ def _first_entry(row, index, score, epss, cvss, places, does,
         "can": can_of(weakness, does),
         "weakness": utf8_safe(weakness) if weakness else None,
         "cvss": score,
-        "epss": round(epss, 4),
+        "epss": None if epss is None else round(epss, 4),
         "kev_added": row["kev_added"],
         "exploit": True if exploits.get(cve_id) else None,
         "description": utf8_safe(description)[:DESCRIPTION_MAX],
@@ -288,15 +288,12 @@ def compute_period(conn, period, *, places, does, plugins=None,
                 is_attacked(cvss, DEFAULT_CVSS_VERSION)
             )
             raw_epss = row["epss"]
-            numeric = isinstance(raw_epss, (int, float))
-            epss = raw_epss if numeric else 0.0  # shown as 0.0 when absent
-            # the raw value goes to the rules: a missing EPSS score is
-            # Unscored, exactly as POST /score passes it
+            epss = raw_epss if isinstance(raw_epss, (int, float)) else None
             priority, _reason = prioritize(
                 row["kev_added"] is not None,
                 attacked,
                 score,
-                raw_epss if numeric else None,
+                epss,
                 cvss_threshold=DEFAULT_CVSS_THRESHOLD,
                 epss_threshold=DEFAULT_EPSS_THRESHOLD,
             )
@@ -305,7 +302,8 @@ def compute_period(conn, period, *, places, does, plugins=None,
                 continue
             counts[priority] += 1
             scored.append(
-                (PRIORITIES.index(priority), -epss, row, score, epss, cvss)
+                (PRIORITIES.index(priority), -(epss or 0), row, score, epss,
+                 cvss)
             )
     scored.sort(key=lambda item: (item[0], item[1], item[2]["id"]))
 
@@ -364,7 +362,7 @@ def compute_period(conn, period, *, places, does, plugins=None,
             key = (
                 index,
                 round((score or 0) * 10),
-                round(epss ** (1 / 3) * 220),
+                round((epss or 0) ** (1 / 3) * 220),
             )
             buckets[key] = buckets.get(key, 0) + 1
     dots = [[*key, count] for key, count in buckets.items()]

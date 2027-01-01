@@ -161,6 +161,8 @@ CREATE TABLE IF NOT EXISTS affects (
 ) WITHOUT ROWID;
 """
 
+KEV_ONLY_YEAR = 0  # the feed year of the rows `add_kev_only` makes
+
 _CVE_COLUMNS = (
     "id",
     "feed_year",
@@ -267,6 +269,28 @@ def replace_kev(conn: sqlite3.Connection, rows) -> None:
         "UPDATE cves SET kev_added = (SELECT kev.added FROM kev WHERE kev.id = cves.id)"
     )
     conn.commit()
+
+
+def add_kev_only(conn: sqlite3.Connection, rows) -> int:
+    """Give every CVE of these KEV rows that no NVD feed holds yet a row of
+    its own, with CISA's words: CISA can list a CVE days before NVD
+    publishes it. Made anew each time, so it goes when the feed brings the
+    record. Call it after `replace_kev`. Returns how many there are."""
+    delete_feed_year(conn, KEV_ONLY_YEAR)
+    known = {row[0] for row in conn.execute(
+        "SELECT c.id FROM cves c JOIN kev k ON k.id = c.id"
+    )}
+    return insert_cves(conn, [
+        {
+            "id": row["id"],
+            "feed_year": KEV_ONLY_YEAR,
+            "status": "awaiting analysis",
+            "description": row.get("description"),
+            "kev_added": row["added"],
+        }
+        for row in rows
+        if row["id"] not in known
+    ])
 
 
 def set_meta(conn: sqlite3.Connection, key: str, value) -> None:

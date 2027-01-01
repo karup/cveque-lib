@@ -6,6 +6,7 @@ import hashlib
 import json
 import sqlite3
 import sys
+from datetime import datetime, timezone
 
 import pytest
 from .support import FakeFeeds, cve_payload, make_gz, simple_cve
@@ -644,8 +645,9 @@ def test_two_nvd_plugins_share_one_pass_per_year(tmp_path, monkeypatch, mod):
     feeds = build_feeds({2024: ["CVE-2024-0001"]})
     refresh.refresh(tmp_path, session=feeds.build())
 
-    # 3 years imported + 3 shared plugin passes (not 3 + 3 + 3)
-    assert len(passes) == 6
+    # every year imported once + one shared plugin pass each (not two each)
+    years = datetime.now(timezone.utc).year - 2024 + 1
+    assert len(passes) == 2 * years
     conn = store.open_read(current_db(tmp_path))
     try:
         assert plugin_values(conn, "nvdtest") == {"CVE-2024-0001": 13}
@@ -723,7 +725,7 @@ def test_import_failure_does_not_stop_the_refresh(tmp_path, monkeypatch, mod):
     lines = []
     summary = refresh.refresh(tmp_path, session=feeds.build(), log=lines.append)
 
-    assert summary["cve_count"] == 1
+    assert summary["cve_count"] == 2  # one of them only on CISA's list
     assert any("tpmod_never_written" in line for line in lines)
     conn = store.open_read(current_db(tmp_path))
     try:
@@ -744,7 +746,7 @@ def test_plain_name_load_failure_keeps_old_data_stale(tmp_path, monkeypatch, mod
     lines = []
     summary = refresh.refresh(tmp_path, session=feeds.build(), log=lines.append)
 
-    assert summary["cve_count"] == 1
+    assert summary["cve_count"] == 2  # one of them only on CISA's list
     assert any("rowp" in line for line in lines)
     conn = store.open_read(current_db(tmp_path))
     try:

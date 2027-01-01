@@ -474,6 +474,7 @@ def test_parse_kev(tmp_path):
                         "dateAdded": "2021-12-10",
                         "dueDate": "2021-12-24",
                         "knownRansomwareCampaignUse": "Known",
+                        "shortDescription": "Log4j2 runs code.",
                         "vendorProject": "Apache",
                         "product": "Log4J",
                     },
@@ -497,6 +498,7 @@ def test_parse_kev(tmp_path):
         "name": "Apache Log4j2 RCE",
         "vendor_project": "Apache",
         "product": "Log4J",
+        "description": "Log4j2 runs code.",
     }
     assert rows[1]["ransomware"] == 0
     assert rows[1]["vendor_project"] is None

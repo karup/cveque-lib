@@ -1017,7 +1017,7 @@ def parse_kev(path):
         if not isinstance(entry, dict):
             continue
         cve_id = entry.get("cveID")
-        if not isinstance(cve_id, str) or not cve_id:
+        if not isinstance(cve_id, str) or not CVE_ID_RE.fullmatch(cve_id):
             continue
         rows.append(
             {
@@ -1033,6 +1033,7 @@ def parse_kev(path):
                 "name": entry.get("vulnerabilityName"),
                 "vendor_project": entry.get("vendorProject"),
                 "product": entry.get("product"),
+                "description": entry.get("shortDescription"),
             }
         )
     return version, rows

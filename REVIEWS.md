@@ -3,6 +3,20 @@
 Every feature gets a product, a security and a code review before release. Findings and results are kept here.
 The reviews below were AI-assisted: independent first and final passes, then a maintainer check of each finding and fix.
 
+## A CVE that CISA lists before NVD has it, 2027-01-01
+
+Checked by the lead, no separate reviewer. Found in a check of the live data: CVE-2026-149358 was on CISA's list for three days and not in our data.
+
+| Part | Severity | Finding | Result |
+|---|---|---|---|
+| Product | High | The data took its CVEs only from NVD's files, so an attacked CVE could be missing for days | Fixed: it gets a row from CISA's list (P1+, CISA's description, "awaiting analysis") until NVD's file has it |
+| Product | Medium | The overview gave a missing EPSS score as 0, which the page showed as "under 1% likely" | Fixed: null |
+| Security | Low | CISA's file now makes rows, so an odd id in it could become one | Only real CVE ids are read. The description goes the way of NVD's: bound values, shown as text |
+| Code | Checked | The fast and the full build, NVD publishing the CVE, CISA taking it back, a build of a few years | Tests |
+| Code | Low | One test counted the years up to 2026 and failed on 1 January 2027 | Fixed: it counts up to the current year |
+
+Real data of 2027-01-01: one CVE more (457,236), all others with the same priority, severity and likelihood as on the live site. Tests: 1,162 library and 447 API tests pass.
+
 ## The first page can count 24 hours, 2026-12-31
 
 `period=day` beside week, month and year. Checked by the lead, no separate reviewer.

@@ -70,6 +70,7 @@ Invalid strings are cut to 64 characters.
                "network": true | false | null, "weakness": "CWE-89" | null, "exploit": true | null} | null}
 
 `extra` is only there when the request names `metrics`, and then has each of them. null means unknown, never "no".
+A CVE that CISA lists before NVD publishes it has a row too: status "awaiting analysis", CISA's description, `cvss` and `published` null, until NVD has it.
 `facts` is only there when the request has `"facts": true` (default false; also in `POST /lookup`), and always in `GET /cves/{id}`. They are
 the answers for the table of `GET /environment`. `estimated` names those worked out from the CVSS vector, or assumed as CISA
 does without one (not automatable, total), because CISA has not assessed the CVE. null for rejected and unknown CVEs.
@@ -105,7 +106,7 @@ The newest CVEs, ranked. For the first page.
      "counts": {"P1+": 37, "P1": 0, "P2": 2934, "P3": 0, "P4": 1488}, "first_total": 37,
      "first": [{"cve": "CVE-2025-29927", "priority": "P1+", "name": "Next.js", "product": "vercel:next.js" | null, "kind": "lib-frame" | null, "way": "direct",
        "packages": [{"ecosystem": "npm", "name": "next"}], "packages_total": 1, "can": "do things they have no right to" | null,
-       "weakness": "CWE-285" | null, "cvss": 9.1 | null, "epss": 0.997, "kev_added": "2026-12-16" | null, "exploit": true | null, "description": "…"}],
+       "weakness": "CWE-285" | null, "cvss": 9.1 | null, "epss": 0.997 | null, "kev_added": "2026-12-16" | null, "exploit": true | null, "description": "…"}],
      "next_total": 206, "next": [ … entries as in "first", "priority": "P2" … ],
      "dots": [[2, 98, 41, 3]]}
 

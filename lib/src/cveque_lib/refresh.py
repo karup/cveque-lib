@@ -557,6 +557,10 @@ def refresh(data_dir, *, years=None, session=None, log=None) -> dict:
             kev_version, kev_rows = sources.parse_kev(kev_path)
             kev_rows, nvd_kev = _merge_nvd_cisa(conn, kev_rows, log)
             store.replace_kev(conn, kev_rows)
+            if years is None:  # a partial build lacks most of NVD on purpose
+                kev_only = store.add_kev_only(conn, kev_rows)
+                if kev_only:
+                    log(f"kev: {kev_only} CVEs not in NVD's files yet")
             store.set_meta(conn, "kev_version", kev_version or "")
             summary["kev"] = len(kev_rows)
             summary["kev_from_nvd"] = nvd_kev

@@ -12,6 +12,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `GET /overview?period=day`, `lib.overview("day")` and the file
   `overview-day.<hash>.json`: the CVEs of the 24 hours before the newest
   publication, and what CISA listed on the days those hours touch.
+- A CVE that CISA lists as attacked before NVD publishes it is in the data at
+  once, as P1+ with CISA's description. Before, it was missing from the
+  overview and the data files until NVD had it, which can take days.
+
+### Fixed
+
+- `GET /overview`: an attacked CVE without an EPSS score has `epss` null, as
+  everywhere else. It said 0, which reads as "not likely".
 
 ### Changed
 

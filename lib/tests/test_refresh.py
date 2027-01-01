@@ -103,7 +103,7 @@ def test_full_refresh_builds_and_points(tmp_path, monkeypatch):
 
     summary = refresh.refresh(tmp_path, session=session)
 
-    assert summary["cve_count"] == 3
+    assert summary["cve_count"] == 4  # one of them only on CISA's list
     assert summary["epss"] == 1
     assert summary["kev"] == 1
     assert summary["partial"] is False
@@ -115,7 +115,7 @@ def test_full_refresh_builds_and_points(tmp_path, monkeypatch):
         assert meta["partial"] == "false"
         assert meta["epss_date"] == "2026-12-21"
         assert meta["kev_version"] == "2026.12.18"
-        assert meta["cve_count"] == "3"
+        assert meta["cve_count"] == "4"
         assert store.fetch_cve(conn, "CVE-2025-0001")["vendor"] == "vendor2025"
         assert store.integrity_ok(conn)
     finally:
@@ -342,7 +342,7 @@ def test_current_year_404_is_skipped(tmp_path, monkeypatch):
 
     summary = refresh.refresh(tmp_path, session=session)
 
-    assert summary["cve_count"] == 0
+    assert summary["cve_count"] == 1  # only CISA's
     conn = store.open_read(current_db(tmp_path))
     try:
         assert store.integrity_ok(conn)
@@ -691,7 +691,7 @@ def test_refresh_lock_is_released_when_holder_is_killed(tmp_path, monkeypatch):
                 if time.time() > deadline:
                     raise
                 time.sleep(0.2)
-        assert summary["cve_count"] == 1
+        assert summary["cve_count"] == 2  # one of them only on CISA's list
         assert lock_path.exists()  # the file stays, but blocks nothing
     finally:
         if child.poll() is None:
@@ -918,7 +918,7 @@ def test_a_build_fills_products_and_affects(tmp_path, monkeypatch):
         counts = dict(conn.execute("SELECT id, cves FROM products"))
         assert counts == {"f5:nginx": 1, "apache:log4j": 1}
         meta = store.get_meta(conn)
-        assert meta["without_products"] == "0"
+        assert meta["without_products"] == "1"  # CISA's, not in NVD
         assert meta["schema_version"] == store.SCHEMA_VERSION
     finally:
         conn.close()
@@ -1074,8 +1074,8 @@ def test_without_products_counts_the_cves_a_lookup_cannot_find(tmp_path, monkeyp
     }))
     conn = store.open_read(current_db(tmp_path))
     try:
-        assert store.get_meta(conn)["without_products"] == "1"
-        assert store.count_without_products(conn) == 1
+        assert store.get_meta(conn)["without_products"] == "2"  # one of them only on CISA's list
+        assert store.count_without_products(conn) == 2
     finally:
         conn.close()
 
@@ -1139,7 +1139,7 @@ def test_odd_records_are_skipped_and_counted(tmp_path, monkeypatch):
     })
     summary = refresh.refresh(tmp_path, session=session)
 
-    assert summary["cve_count"] == 3  # the three kept CVEs
+    assert summary["cve_count"] == 4  # the three kept CVEs and CISA's
     assert summary["nvd_skipped"] == {"ids": 1, "values": 2}
 
     conn = store.open_read(current_db(tmp_path))
@@ -1300,3 +1300,77 @@ def test_nvd_cisa_fields_join_the_kev(tmp_path, monkeypatch):
     from cveque_lib.config import Settings
     lib = Library(Settings(data_dir=tmp_path, auto_refresh=False))
     assert lib.meta()["kev_count"] == 2
+
+
+CISA_ONLY = {
+    "cveID": "CVE-2024-0500", "vendorProject": "CAREL", "product": "boss",
+    "vulnerabilityName": "CAREL boss weak credentials",
+    "shortDescription": "CISA's own words.",
+    "dateAdded": "2024-12-29", "dueDate": "2025-01-01",
+    "knownRansomwareCampaignUse": "Unknown",
+}
+
+
+def cisa_only_session(feed, *kev):
+    session = feeds_session({2024: [simple_cve(c, 2024) for c in feed]})
+    session.routes[sources.KEV_URL] = json.dumps({
+        "catalogVersion": "2024.12.29", "vulnerabilities": [
+            {"cveID": "CVE-2024-0001", "dateAdded": "2024-12-01"}, *kev,
+        ],
+    }).encode()
+    return session
+
+
+def test_a_cve_cisa_lists_before_nvd_has_a_row_until_nvd_publishes_it(
+    tmp_path, monkeypatch
+):
+    from cveque_lib import Library
+    from cveque_lib.config import Settings
+
+    monkeypatch.setattr(refresh, "FULL_BUILD_START_YEAR", 2024)
+    lib = Library(Settings(data_dir=tmp_path, auto_refresh=False))
+
+    # twice: the second, fast build must not add it again or lose it
+    for _ in range(2):
+        logs = []
+        summary = refresh.refresh(
+            tmp_path, session=cisa_only_session(["CVE-2024-0001"], CISA_ONLY),
+            log=logs.append,
+        )
+        assert summary["cve_count"] == 2
+        assert "kev: 1 CVEs not in NVD's files yet" in logs
+        row = lib.score(cves=["CVE-2024-0500"])["results"][0]
+        assert (row["priority"], row["status"]) == ("P1+", "awaiting analysis")
+        assert (row["vendor"], row["product"]) == ("CAREL", "boss")
+        assert row["cvss"] is None and row["published"] is None
+        assert lib.cve("CVE-2024-0500")["description"] == "CISA's own words."
+        first = {e["cve"]: e for e in lib.overview("week")["first"]}
+        assert first["CVE-2024-0500"]["priority"] == "P1+"
+        assert first["CVE-2024-0500"]["description"] == "CISA's own words."
+    assert summary["fast"] is True
+
+    # NVD publishes it: its record takes the place of CISA's words
+    summary = refresh.refresh(tmp_path, session=cisa_only_session(
+        ["CVE-2024-0001", "CVE-2024-0500"], CISA_ONLY
+    ))
+    assert summary["cve_count"] == 2
+    row = lib.score(cves=["CVE-2024-0500"])["results"][0]
+    assert (row["priority"], row["status"]) == ("P1+", "ok")
+    assert row["published"] is not None
+    assert lib.cve("CVE-2024-0500")["description"] != "CISA's own words."
+
+
+def test_a_cve_cisa_takes_back_loses_its_row(tmp_path, monkeypatch):
+    monkeypatch.setattr(refresh, "FULL_BUILD_START_YEAR", 2024)
+    for kev, count in (([CISA_ONLY], 2), ([], 1)):
+        session = cisa_only_session(["CVE-2024-0001"], *kev)
+        monkeypatch.setattr(refresh, "MIN_CVE_FRACTION", 0)
+        monkeypatch.setattr(refresh, "MIN_SOURCE_FRACTION", 0)
+        assert refresh.refresh(tmp_path, session=session)["cve_count"] == count
+
+
+def test_a_partial_build_gets_no_rows_from_cisa(tmp_path):
+    session = cisa_only_session(["CVE-2024-0001"], CISA_ONLY)
+    assert refresh.refresh(
+        tmp_path, years=[2024], session=session
+    )["cve_count"] == 1

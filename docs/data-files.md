@@ -250,7 +250,8 @@ The `awaiting analysis` bit is not a fact: it carries the status of the
 row, the one the contract allows beyond `ok` and `rejected`. The snapshot
 holds exactly the three statuses the format names (the 2026 snapshot:
 405,115 `ok`, 26,787 `awaiting analysis`, 19,554 `rejected`), so a row
-carries at most one of `rejected` and `awaiting analysis`.
+carries at most one of `rejected` and `awaiting analysis`. A CVE that CISA
+lists before NVD publishes it is a row with this bit, without a CVSS score.
 
 ### The status of a row
 

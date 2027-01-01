@@ -1396,3 +1396,20 @@ def test_library_overview_recomputes_an_answer_without_next(tmp_path, db):
     assert "next" in fresh
     assert "next_total" in fresh
     assert fresh["total"] == 7  # computed from the snapshot, not served
+
+
+def test_an_attacked_cve_without_epss_says_null_and_stands_last(tmp_path):
+    conn = _next_snapshot(tmp_path, "noepss.db", [
+        {"id": "CVE-2026-0001", "score": None, "epss": None,
+         "kev_added": "2026-12-14"},
+        {"id": "CVE-2026-0002", "score": 9.8, "epss": 0.001,
+         "kev_added": "2026-12-14"},
+        {"id": "CVE-2026-0003", "score": 9.8, "epss": 0.1,
+         "kev_added": "2026-12-14"},
+    ])
+    places, does = overview.from_environment({})
+    answer = overview.compute_period(conn, "week", places=places, does=does)
+    conn.close()
+    assert [(e["cve"], e["epss"]) for e in answer["first"]] == [
+        ("CVE-2026-0003", 0.1), ("CVE-2026-0002", 0.001), ("CVE-2026-0001", None),
+    ]
